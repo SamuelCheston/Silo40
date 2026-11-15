@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 )
 
@@ -126,10 +127,13 @@ type escapeRunner struct {
 	lastRepair    int
 }
 
-func newEscapeRunner(t *testing.T, line string, seed int64, prepLevel string) *escapeRunner {
+func newEscapeRunner(t *testing.T, line string, seed int64, prepLevel string, archetype ...string) *escapeRunner {
 	t.Helper()
 	svc := newGatedService(t, filepath.Join(t.TempDir(), line+"-escape.db"))
 	req := threeSiloRequest(seed)
+	if len(archetype) > 0 {
+		req.Archetype = archetype[0]
+	}
 	req.Profession = "Mechanical"
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game %s seed %d: %v", line, seed, err)
@@ -477,6 +481,20 @@ func (r *escapeRunner) rebellionEngine() bool {
 	if svc.silo.CurrentYear >= 126 {
 		target = 0.62 // underground's own +0.10 carries the snowball to the window
 	}
+	famineFullPrep := svc.silo.Archetype == engine.ArchetypeFamine && r.rec.PrepLevel == "full"
+	if famineFullPrep &&
+		(svc.silo.EscapePrep.SuitsFunctional < 20 ||
+			(svc.silo.EscapePrep.ReceptionStage != model.ReceptionConfirmed && svc.silo.EscapePrep.ReceptionStage != model.ReceptionStocked)) {
+		// 荒年先修齐最低出发规模并完成安全先遣，再把叛乱推过窗口阈值；
+		// 窗口后的反噬日历不足以修复防护服或受损路线。
+		target = 0
+	}
+	if famineFullPrep && r.actions["station_infiltrate"] < 3 &&
+		r.cardEnabled("STATION_INFILTRATE") && svc.agent.ActionPoints >= 25 {
+		// 小规模队伍承受不起市长阻挠的追缉折减。筹备期用真实策反削弱
+		// 现任正统性，改变既有立场权重；不直接指定或覆写立场抽签。
+		return r.execute("station_infiltrate", model.AgentAction{Type: model.ActionStationOperation, ActionID: "STATION_INFILTRATE"})
+	}
 	if svc.silo.Rebellion < target && r.cardEnabled("STATION_DECEIVE") && svc.agent.ActionPoints >= 22 {
 		return r.execute("station_deceive", model.AgentAction{Type: model.ActionStationOperation, ActionID: "STATION_DECEIVE"})
 	}
@@ -510,6 +528,17 @@ func (r *escapeRunner) routeActions() {
 	// Sparse preparation skips the vanguard: the route stays unconfirmed, the
 	// departure falls to the forced channel (capacity 30) and the survival
 	// rate to its floor — preparation must be visible in the headcount.
+	if r.rec.PrepLevel == "full" && svc.silo.Archetype == engine.ArchetypeFamine &&
+		r.rec.AdvanceDispatch == 0 && r.cardEnabled("ADVANCE_PARTY_DISPATCH") {
+		states := svc.contentStates[svc.silo.ID]
+		cannibalization := states["special:materials_cannibalization"]
+		collapse := states["crisis:lower_deck_collapse"]
+		// 材料拆用会固定调度四个月后的下层坍塌；等这次真实损害落地后再派遣，
+		// 利用其十二个月冷却覆盖先遣往返期，避免安全路线被同来源重复判损。
+		if !cannibalization.Triggered || collapse.LastTriggeredTimestamp < cannibalization.LastTriggeredTimestamp {
+			return
+		}
+	}
 	if r.rec.PrepLevel != "sparse" && r.cardEnabled("ADVANCE_PARTY_DISPATCH") && svc.agent.ActionPoints >= 6 {
 		r.execute("advance_party_dispatch", r.playerEvent("ADVANCE_PARTY_DISPATCH"))
 	}
@@ -571,9 +600,9 @@ func (r *escapeRunner) settle() {
 	}
 }
 
-func runEscapeLine(t *testing.T, line string, seed int64, level string) *escapeRecord {
+func runEscapeLine(t *testing.T, line string, seed int64, level string, archetype ...string) *escapeRecord {
 	t.Helper()
-	r := newEscapeRunner(t, line, seed, level)
+	r := newEscapeRunner(t, line, seed, level, archetype...)
 	svc := r.svc
 	r.beat("game created (profession=Mechanical, prep=" + level + ")")
 
@@ -610,6 +639,19 @@ func runEscapeLine(t *testing.T, line string, seed int64, level string) *escapeR
 		}
 
 		if !r.launched {
+			if r.window && level == "full" && svc.silo.Archetype != engine.ArchetypeFamine &&
+				svc.silo.TopStance.MayorStance() == model.TopStanceBlock &&
+				svc.silo.TopStance.ITStance() == model.TopStanceBlock {
+				// 双阻挠下先使用真实谈判链，而非把零出发当作既定抽签结果。
+				if r.actions["negotiation_open_channel"] == 0 && r.cardEnabled("NEGOTIATION_OPEN_CHANNEL") &&
+					svc.agent.ActionPoints >= 2 {
+					r.execute("negotiation_open_channel", r.playerEvent("NEGOTIATION_OPEN_CHANNEL"))
+				}
+				if r.actions["negotiation_open_channel"] > 0 && r.actions["negotiation_offer_terms"] == 0 &&
+					r.cardEnabled("NEGOTIATION_OFFER_TERMS") && svc.agent.ActionPoints >= 2 {
+					r.execute("negotiation_offer_terms", r.playerEvent("NEGOTIATION_OFFER_TERMS"))
+				}
+			}
 			// Window choices and the guarantee (once each) — both shape the
 			// launch draw, so they outrank the launch itself.
 			if r.window && !r.orderlyDone && r.cardEnabled("ESCAPE_WINDOW_ORDERLY") {
@@ -617,8 +659,11 @@ func runEscapeLine(t *testing.T, line string, seed int64, level string) *escapeR
 					r.orderlyDone = true
 				}
 			}
-			if r.window && !r.guaranteeDone && r.cardEnabled("ESCAPE_NEGOTIATION_GUARANTEE") &&
-				svc.agent.ActionPoints >= 6 {
+			famineTermsSettled := svc.silo.Archetype == engine.ArchetypeFamine && level == "full" &&
+				svc.silo.TopStance.MayorStance() == model.TopStanceCooperate &&
+				svc.silo.TopStance.ITStance() == model.TopStanceCooperate
+			if r.window && !r.guaranteeDone && !famineTermsSettled &&
+				r.cardEnabled("ESCAPE_NEGOTIATION_GUARANTEE") && svc.agent.ActionPoints >= 6 {
 				r.stanceTrigger = "guarantee"
 				if r.execute("negotiation_guarantee", r.playerEvent("ESCAPE_NEGOTIATION_GUARANTEE")) {
 					r.guaranteeDone = true
@@ -643,18 +688,33 @@ func runEscapeLine(t *testing.T, line string, seed int64, level string) *escapeR
 			// survivors — the repair campaign is cooldown-limited (one suit
 			// per 2 months) — so at most two warehouse months are worth it;
 			// without cooperation waiting only feeds fracture.
-			if r.window && r.orderlyDone && r.guaranteeDone && r.cardEnabled("ESCAPE_DEPARTURE_LAUNCH") {
+			if r.window && r.orderlyDone && (r.guaranteeDone || famineTermsSettled) && r.cardEnabled("ESCAPE_DEPARTURE_LAUNCH") {
 				prep := svc.silo.EscapePrep
 				itCoop := svc.silo.TopStance.ITStance() == model.TopStanceCooperate
 				sinceWindow := r.month() - r.rec.WindowMonth
+				minimumLaunchSuits := 0
+				famineFullLaunch := svc.silo.Archetype == engine.ArchetypeFamine && level == "full"
+				if famineFullLaunch {
+					// 荒年的非合作窗口不能以 16 套防护服仓促出发：先通过真实修复
+					// 备齐最低成规模群体，再接受出发时的立场抽签。
+					minimumLaunchSuits = 20
+				}
 				ready := false
 				switch {
-				case itCoop && (prep.SuitsFunctional >= 18 || sinceWindow >= 3):
+				case famineFullLaunch && prep.SuitsFunctional >= minimumLaunchSuits:
+					// 荒年在备齐前已压住主动叛乱；安全接应和防护服一旦完成，
+					// 就接收当月服库并出发，不再给反噬留下额外空月。
+					ready = true
+				case !famineFullLaunch && itCoop && (prep.SuitsFunctional >= 18 || sinceWindow >= 3):
 					ready = true // two warehouse months at most: 20+ survivors vs months outside
-				case !itCoop && sinceWindow >= 1:
+				case !famineFullLaunch && !itCoop && sinceWindow >= 1 && prep.SuitsFunctional >= minimumLaunchSuits:
 					ready = true
-				case r.calIndex() >= 128*12+9:
+				case !famineFullLaunch && r.calIndex() >= 128*12+9 && prep.SuitsFunctional >= minimumLaunchSuits:
 					ready = true
+				}
+				if svc.silo.Archetype == engine.ArchetypeFamine && level == "full" &&
+					prep.ReceptionStage != model.ReceptionConfirmed && prep.ReceptionStage != model.ReceptionStocked {
+					ready = false // 受损路线不能靠“先遣回报已发生”冒充已确认接应。
 				}
 				if ready && prep.SuppliesPacked >= 50 && prep.PlanCompleteness >= 0.5 {
 					r.stanceTrigger = "launch"
@@ -685,7 +745,7 @@ func runEscapeLine(t *testing.T, line string, seed int64, level string) *escapeR
 			// month, so the branches below fall through.
 			if r.willingness && svc.silo.EscapePrep.SuitsFunctional < suitTarget(level) &&
 				r.cardEnabled("ESCAPE_PREP_SUIT_REPAIR") && r.month()-r.lastRepair >= 2 &&
-				svc.agent.ActionPoints >= 6 {
+				svc.agent.ActionPoints >= 2 {
 				if r.execute("suit_repair", r.playerEvent("ESCAPE_PREP_SUIT_REPAIR")) {
 					r.lastRepair = r.month()
 				}

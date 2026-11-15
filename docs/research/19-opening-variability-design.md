@@ -224,7 +224,7 @@ Layer 1 与 §6 的测试账**同批合并**（ADR-0011 纪律）；不允许"�
 4. 不消耗游戏内 RNG 做原型派生；同种子双跑契约不变。
 5. 不追溯改写旧档；旧档零值行为逐位不变。
 6. 不动特质数值部分之外的既有特质语义（魅力非凡/资源充沛/信息泄漏/精神药物维持现状）。
-7. 本轮不改代码、事件、配置与数值；本册只产出机制设计与规格。
+7. §1–§10 为设计阶段规格，本身不改代码、事件、配置与数值；实际落地参数与验收记录另记于 §11。
 
 ## 10. 主要依据
 
@@ -236,3 +236,73 @@ Layer 1 与 §6 的测试账**同批合并**（ADR-0011 纪律）；不允许"�
 - 混沌教训与测试账纪律：本册 §1 事实 4、[ADR-0011](../../knowledge/adr/0011-opening-bias-needs-test-retuning.md)。
 - 正交机制与组合矩阵：[18-time-permeation-design.md](./18-time-permeation-design.md)。
 - 可玩路线测试族：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)、[personal_rule_chain_test.go](../../internal/service/personal_rule_chain_test.go)、[time_chain_test.go](../../internal/service/time_chain_test.go)、[ending_acceptance_harness_test.go](../../internal/service/ending_acceptance_harness_test.go)。
+
+## 11. 实装清账（2026-11-15）
+
+### 11.1 三档最终参数
+
+下表替换 §3.2 与 §8 中对应旋钮的 `TODO(balance)` 起点。未列出的旋钮保持基线；空原型仍不读取原型配置，旧档行为逐位不变。
+
+| 原型 | `W0Delta` | `WHalfLifeMonths` | `DetectionFactor` | `ResourceFactor` | `CrisisCooldownFactor` | `PanicRebellionAmp` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 磐石 `bedrock` | +2 | 9 | 1.10 | 1.00 | 1.00 | 1.000 |
+| 裂隙 `rift` | -8 | 基线 | 0.75 | 1.00 | 1.00 | 1.005 |
+| 荒年 `famine` | 0 | 基线 | 1.00 | 0.96 | 0.90 | 1.000 |
+
+号数仍由 `seed ^ 0x40a17` 的独立确定性流产生，再按 §3.3 固定查表派生原型，不消耗游戏内 RNG。测试通过 `CreateGameRequest.Archetype` 显式钉档；无声探查为双倍 AP、强制 `UNSAMPLED`，但不豁免目标戒备痕迹；地堡土著只对同阶层关系门免引荐，不豁免阶段门、部门准入门或事件门。
+
+### 11.2 可玩路线五元组
+
+下表每行都由 `runPlayableArchetypeMatrix` 在 `bedrock`、`rift`、`famine` 各真实建档执行一次；原型列不是按种子自然落档的推断，而是测试实际覆写并运行的三档。除《共证》外，每行每档一个组合；《共证》每档执行五职业 × 两种子的十个组合。因此每档共 22 个可玩子项，三档共 66 个。
+
+| 测试 | 路线 | 种子 | 职业 | 原型 |
+| --- | --- | --- | --- | --- |
+| `TestInformationEndingPlayableFromNewGame` | 《共证》 | 2401、2402 | IT、Judicial、Supply、Mechanical、Mines（笛卡尔积） | bedrock、rift、famine |
+| `TestRebellionLinePlayableFromNewGame` | 《越岭》 | 2402 | Mechanical（完整筹备） | bedrock、rift、famine |
+| `TestRuleOfLawLinePlayableFromNewGame` | 《公议》 | 2401 | Mines（起始年 120） | bedrock、rift、famine |
+| `TestPersonalRuleLinePlayableFromNewGame` | 《人治》 | 2401 | Judicial | bedrock、rift、famine |
+| `TestTimeLinePlayableFromNewGame` | 《寂堡》 | 3401 | Supply | bedrock、rift、famine |
+| `TestFractureEndingPlayableFromNewGame` | 《断层》 | 2601 | IT | bedrock、rift、famine |
+| `TestExclusionistEndingPlayableFromNewGame` | 《深闭》 | 2801 | IT（零输入） | bedrock、rift、famine |
+| `TestCompromisedEndingPlayableFromNewGame` | 《除名》 | 2801 | Mayor | bedrock、rift、famine |
+| `TestResetEndingPlayableFromNewGame` | 《遗忘》 | 2701 | IT | bedrock、rift、famine |
+| `TestResetCountermeasurePlayableFromNewGame` | 《遗忘》反制 | 2702 | IT | bedrock、rift、famine |
+| `TestDeathPhysicalStrikePlayableFromNewGame` | 《物理打击》 | 2101 | Supply | bedrock、rift、famine |
+| `TestTerminationChannelCountermeasurePlayableFromNewGame` | 《信道干扰》 | 2101 | Supply | bedrock、rift、famine |
+| `TestPurgeCountermeasurePlayableFromNewGame` | 《整肃反制》 | 2101 | Supply | bedrock、rift、famine |
+
+《共证》的 30 个五元组按下面的三行展开，每行均为“五职业 × 两种子”的笛卡尔积，不以某一职业或种子的通过代替整档：
+
+| 测试 | 路线 | 原型 | 职业集合 | 种子集合 |
+| --- | --- | --- | --- | --- |
+| `TestInformationEndingPlayableFromNewGame` | 《共证》 | bedrock | IT、Judicial、Supply、Mechanical、Mines | 2401、2402 |
+| `TestInformationEndingPlayableFromNewGame` | 《共证》 | rift | IT、Judicial、Supply、Mechanical、Mines | 2401、2402 |
+| `TestInformationEndingPlayableFromNewGame` | 《共证》 | famine | IT、Judicial、Supply、Mechanical、Mines | 2401、2402 |
+
+### 11.3 门控特质附加组合
+
+| 测试 | 路线 | 种子 | 职业 | 特质 | 原型 |
+| --- | --- | --- | --- | --- | --- |
+| `TestSilentProbeInformationEndingMatrix` | 《共证》 | 2401 | Judicial | shadowy | bedrock |
+| `TestSilentProbeInformationEndingMatrix` | 《共证》 | 2424 | Judicial | shadowy | rift |
+| `TestSilentProbeInformationEndingMatrix` | 《共证》 | 2404 | Judicial | shadowy | famine |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4101 | Judicial | native | bedrock |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4102 | Police | native | bedrock |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4201 | Judicial | native | rift |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4202 | Police | native | rift |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4301 | Judicial | native | famine |
+| `TestNativeRuleOfLawPlayablePerArchetype` | 《公议》 | 4302 | Police | native | famine |
+
+Police 组合开局对 Judicial 的真实关系为 0.15，低于接触卡的 0.20 门槛，用于证明免引荐实际承重。无声探查组合另由三档可见性、双倍成本、零怀疑与失败仍抬戒备的定向测试锁定门控边界。
+
+### 11.4 荒年首月与首次危机
+
+`TestFamineOpeningAndFirstCrisisPerceptible` 以种子 2401、职业 Supply 分别建立磐石控制组与荒年组。断言建档时 Energy、Materials、Supplies 均满足 `famine = control × 0.96`；第一次真实月度推进后，荒年三项资源仍逐项低于控制组；两组都在 72 个月内真实触发 `crisis:food_poisoning` 或 `crisis:water_leak`，且荒年首次危机时间严格等于开局时间加一个自然月，即首个真实行动窗口之后。该判据不要求荒年比已经处于最早合法时点的控制组“更早”，也不改动任何其他路线地平线或结局断言。
+
+### 11.5 验证记录
+
+- 以 §11.2 的 13 个 `PlayableFromNewGame` 测试逐原型定向运行：`bedrock`、`rift`、`famine` 各 22 个真实可玩组合，合计 66/66 通过；其中《共证》的五职业 × 两种子 × 三原型为 30/30。所有组合均使用真实动作与真实月度推进，未写白盒结局、关系、`W` 或内容完成事实，未提高循环地平线。
+- `runPlayableArchetypeMatrix` 将每个原型交给当前测试二进制的独立子进程，三档并行、父测试逐项回传子进程输出与失败；不在同一进程内并行游戏，避免引擎进程级 RNG 串流。子进程直接执行所选原型的完整路线，组合数与断言不变。
+- 《共证》30 组合、《越岭》三档及既有筹备梯度的定向命令通过（175.257s）；原型派生/覆写、无声探查三档门控与三组合《共证》、地堡土著门控边界与六组合《公议》、荒年首月资源及首次危机的定向命令通过（124.120s）。
+- `python3 scripts/check_public_content.py` 通过：扫描 571 个跟踪文件，无阻断内容。
+- 前端 `npm run build` 通过：TypeScript 与 Vite 生产构建成功（3727 个模块，7.07s）；仅有单 chunk 超过 500 kB 的非阻断提示。
