@@ -953,6 +953,127 @@ func upgradeV13ToPermeation(tx *gorm.DB) error {
 	return nil
 }
 
+const stewardshipSaveVersion = 15
+
+// UpgradeV14ToStewardshipSave adds the Silo 1 stewardship layer (22 设计卷):
+// World.Silo1Stewardship (指标一/二/三台账与决策日志), Silo.SelfPreservation
+// (执行层自保倾向) 与 Silo.SafeguardIncidents (引擎侧后果事件登记簿)。
+// Nothing could write stewardship state before v15, so upgraded saves keep
+// their exact pre-upgrade behaviour: 新字段零值 = 未启用 (调度器早退、执行层
+// 完全按 order 办事)，不回填任何推测状态。
+//
+// 语义变化 (数值不动)：旧档 Silo.SafeguardRisk 的累积值自此语义为"1 号指派值"
+// (22 设计卷 §8.1)——原直接累加风险度的各累加点改为登记后果事件，由 1 号决策层
+// 月度权衡后改写指派值。迁移不改任何数值，只升版本并重放新序列化列。
+//
+// Chains on top of the v14 permeation upgrade: v12 saves reach v15 via
+// UpgradeV12ToNegotiationSave and UpgradeV13ToPermeationSave then this step;
+// v14 saves come straight here. Same safety contract as v13→v14: backup +
+// one transaction + readback verification.
+//
+// 版本冲突记录：并行轨 feat/opening-variability (未合入) 已在其分支声明 v15
+// (archetypeSaveVersion)；本轨按任务指定取 v15。冲突在集成时裁决：先合入者
+// 保留 v15，后者顺延。
+func UpgradeV14ToStewardshipSave(db *gorm.DB, dbPath string) (bool, error) {
+	var meta model.SaveMeta
+	err := db.First(&meta, "`key` = ?", saveMetaKey).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("v15 stewardship upgrade: read save meta: %w", err)
+	}
+	if meta.SaveVersion != 14 {
+		return false, nil
+	}
+	backupPath := fmt.Sprintf("%s.bak-%s-v15stewardship", dbPath, time.Now().Format("20060102-150405"))
+	if err := backupSaveFile(db, backupPath); err != nil {
+		return false, fmt.Errorf("v15 stewardship upgrade: backup to %s failed: %w（数据库未改动）", backupPath, err)
+	}
+	if err := db.Transaction(upgradeV14ToStewardship); err != nil {
+		return false, fmt.Errorf("v15 stewardship upgrade: %w（数据库未改动，备份保留在 %s，可用它还原）", err, backupPath)
+	}
+	log.Printf("v14 save upgraded to v15 stewardship model (backup: %s)——权衡层零值起步 (未启用)，SafeguardRisk 数值不动 (语义自此为 1 号指派值)，不回填推测状态", backupPath)
+	return true, nil
+}
+
+func upgradeV14ToStewardship(tx *gorm.DB) error {
+	var worlds []model.World
+	if err := tx.Order("id ASC").Find(&worlds).Error; err != nil {
+		return fmt.Errorf("load worlds: %w", err)
+	}
+	var silos []model.Silo
+	if err := tx.Order("id ASC").Find(&silos).Error; err != nil {
+		return fmt.Errorf("load silos: %w", err)
+	}
+	legacyRisk := make(map[uint]float64, len(silos))
+	for i := range silos {
+		legacyRisk[silos[i].ID] = silos[i].SafeguardRisk
+	}
+	for i := range worlds {
+		// Re-save so the new serialized stewardship column exists explicitly;
+		// the zero Silo1StewardshipState is the documented v14 semantics
+		// (未启用), so no guessed state is backfilled.
+		if err := tx.Save(&worlds[i]).Error; err != nil {
+			return fmt.Errorf("resave world %d: %w", worlds[i].ID, err)
+		}
+	}
+	for i := range silos {
+		// Re-save so the new serialized incident ledger column exists
+		// explicitly; 不逐堡改写任何数值——SafeguardRisk 原样保留，语义变化
+		// (自此为"1 号指派值") 由读取侧承担。
+		if err := tx.Save(&silos[i]).Error; err != nil {
+			return fmt.Errorf("resave silo %d: %w", silos[i].ID, err)
+		}
+	}
+	if err := tx.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: stewardshipSaveVersion}).Error; err != nil {
+		return fmt.Errorf("bump save meta: %w", err)
+	}
+
+	var checkWorlds []model.World
+	if err := tx.Order("id ASC").Find(&checkWorlds).Error; err != nil {
+		return fmt.Errorf("post-write verification failed: reload worlds: %w", err)
+	}
+	if len(checkWorlds) != len(worlds) {
+		return fmt.Errorf("post-write verification failed: world count changed")
+	}
+	for i := range checkWorlds {
+		stewardship := checkWorlds[i].Silo1Stewardship
+		if stewardship.Initialized || len(stewardship.Assignments) != 0 || len(stewardship.Decisions) != 0 ||
+			stewardship.Experiment.FulfillmentDeficit != 0 || stewardship.Experiment.DiversityLoss != 0 ||
+			len(stewardship.Experiment.Scheduled) != 0 || len(stewardship.Experiment.Cleared) != 0 ||
+			len(stewardship.Experiment.Missed) != 0 || len(stewardship.Experiment.Misses) != 0 ||
+			stewardship.Lifespan.Initialized || stewardship.Lifespan.AvgLifespan != 0 ||
+			len(stewardship.Lifespan.Postures) != 0 {
+			return fmt.Errorf("post-write verification failed: world %d gained stewardship state during migration", checkWorlds[i].ID)
+		}
+	}
+	var checkSilos []model.Silo
+	if err := tx.Order("id ASC").Find(&checkSilos).Error; err != nil {
+		return fmt.Errorf("post-write verification failed: reload silos: %w", err)
+	}
+	if len(checkSilos) != len(silos) {
+		return fmt.Errorf("post-write verification failed: silo count changed")
+	}
+	for i := range checkSilos {
+		silo := &checkSilos[i]
+		if silo.SelfPreservation != 0 || len(silo.SafeguardIncidents) != 0 {
+			return fmt.Errorf("post-write verification failed: silo %d gained stewardship state during migration", silo.ID)
+		}
+		if silo.SafeguardRisk != legacyRisk[silo.ID] {
+			return fmt.Errorf("post-write verification failed: silo %d SafeguardRisk changed during migration", silo.ID)
+		}
+	}
+	var checkMeta model.SaveMeta
+	if err := tx.First(&checkMeta, "`key` = ?", saveMetaKey).Error; err != nil {
+		return fmt.Errorf("post-write verification failed: meta missing: %w", err)
+	}
+	if checkMeta.SaveVersion != stewardshipSaveVersion {
+		return fmt.Errorf("post-write verification failed: version = %d, want %d", checkMeta.SaveVersion, stewardshipSaveVersion)
+	}
+	return nil
+}
+
 // legacyUnaffiliatedSignature 与 engine.unaffiliatedSignature 一致 (跨包不导出，
 // 升级器按字面值对齐)。
 const legacyUnaffiliatedSignature = "special:unaffiliated"
