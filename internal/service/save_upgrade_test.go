@@ -658,7 +658,7 @@ func TestUpgradeV9ToPreparationSave(t *testing.T) {
 		}
 	}
 
-	// 启动链继续 v10 → v11 → v12 → v13 → v14，Resume 才接受存档。
+	// 启动链继续 v10 → v11 → v12 → v13 → v14 → v15，Resume 才接受存档。
 	upgradedV11, err := UpgradeV10ToOutsideSave(svc.db, dbPath)
 	if err != nil || !upgradedV11 {
 		t.Fatalf("v10 outside upgrade failed: upgraded=%v err=%v", upgradedV11, err)
@@ -675,15 +675,19 @@ func TestUpgradeV9ToPreparationSave(t *testing.T) {
 	if err != nil || !upgradedV14 {
 		t.Fatalf("v13 permeation upgrade failed: upgraded=%v err=%v", upgradedV14, err)
 	}
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v14 save: %v", err)
+		t.Fatalf("resume migrated v15 save: %v", err)
 	}
 
 	again, err := UpgradeV9ToPreparationSave(svc.db, dbPath)
 	if err != nil || again {
-		t.Fatalf("v14 save must skip v9 migration: upgraded=%v err=%v", again, err)
+		t.Fatalf("v15 save must skip v9 migration: upgraded=%v err=%v", again, err)
 	}
 }
 
@@ -719,7 +723,7 @@ func TestUpgradeV10ToOutsideSave(t *testing.T) {
 		}
 	}
 
-	// 启动链继续 v11 → v12 → v13 → v14，Resume 才接受存档。
+	// 启动链继续 v11 → v12 → v13 → v14 → v15，Resume 才接受存档。
 	upgradedV12, err := UpgradeV11ToLineShiftsSave(svc.db, dbPath)
 	if err != nil || !upgradedV12 {
 		t.Fatalf("v11 line-shift upgrade failed: upgraded=%v err=%v", upgradedV12, err)
@@ -732,15 +736,19 @@ func TestUpgradeV10ToOutsideSave(t *testing.T) {
 	if err != nil || !upgradedV14 {
 		t.Fatalf("v13 permeation upgrade failed: upgraded=%v err=%v", upgradedV14, err)
 	}
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v14 save: %v", err)
+		t.Fatalf("resume migrated v15 save: %v", err)
 	}
 
 	again, err := UpgradeV10ToOutsideSave(svc.db, dbPath)
 	if err != nil || again {
-		t.Fatalf("v14 save must skip migration: upgraded=%v err=%v", again, err)
+		t.Fatalf("v15 save must skip migration: upgraded=%v err=%v", again, err)
 	}
 }
 
@@ -774,7 +782,7 @@ func TestUpgradeV11ToLineShiftsSave(t *testing.T) {
 		}
 	}
 
-	// 启动链继续 v12 → v13 → v14，Resume 才接受存档。
+	// 启动链继续 v12 → v13 → v14 → v15，Resume 才接受存档。
 	upgradedV13, err := UpgradeV12ToNegotiationSave(svc.db, dbPath)
 	if err != nil || !upgradedV13 {
 		t.Fatalf("v12 negotiation upgrade failed: upgraded=%v err=%v", upgradedV13, err)
@@ -783,15 +791,19 @@ func TestUpgradeV11ToLineShiftsSave(t *testing.T) {
 	if err != nil || !upgradedV14 {
 		t.Fatalf("v13 permeation upgrade failed: upgraded=%v err=%v", upgradedV14, err)
 	}
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v14 save: %v", err)
+		t.Fatalf("resume migrated v15 save: %v", err)
 	}
 
 	again, err := UpgradeV11ToLineShiftsSave(svc.db, dbPath)
 	if err != nil || again {
-		t.Fatalf("v14 save must skip migration: upgraded=%v err=%v", again, err)
+		t.Fatalf("v15 save must skip migration: upgraded=%v err=%v", again, err)
 	}
 }
 
@@ -833,20 +845,24 @@ func TestUpgradeV12ToNegotiationSave(t *testing.T) {
 		}
 	}
 
-	// 启动链继续 v13 → v14，Resume 才接受存档。
+	// 启动链继续 v13 → v14 → v15，Resume 才接受存档。
 	upgradedV14, err := UpgradeV13ToPermeationSave(svc.db, dbPath)
 	if err != nil || !upgradedV14 {
 		t.Fatalf("v13 permeation upgrade failed: upgraded=%v err=%v", upgradedV14, err)
 	}
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v14 save: %v", err)
+		t.Fatalf("resume migrated v15 save: %v", err)
 	}
 
 	again, err := UpgradeV12ToNegotiationSave(svc.db, dbPath)
 	if err != nil || again {
-		t.Fatalf("v14 save must skip v12 migration: upgraded=%v err=%v", again, err)
+		t.Fatalf("v15 save must skip v12 migration: upgraded=%v err=%v", again, err)
 	}
 }
 
@@ -900,13 +916,208 @@ func TestUpgradeV13ToPermeationSave(t *testing.T) {
 		t.Fatalf("seeded belief lost during migration: found %d", seeded)
 	}
 
+	// 启动链继续 v14 → v15，Resume 才接受存档。
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
+
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v14 save: %v", err)
+		t.Fatalf("resume migrated v15 save: %v", err)
 	}
 
 	again, err := UpgradeV13ToPermeationSave(svc.db, dbPath)
 	if err != nil || again {
-		t.Fatalf("v14 save must skip migration: upgraded=%v err=%v", again, err)
+		t.Fatalf("v15 save must skip migration: upgraded=%v err=%v", again, err)
+	}
+}
+
+// v14 → v15：1 号权衡层零值起步 (22 设计卷 §7)。权衡层状态在 v14 时代没有任何
+// 写入方，升级不回填推测状态：World.Silo1Stewardship 零值 = 未启用 (调度器早退)，
+// Silo.SelfPreservation/SafeguardIncidents 零值 = 执行层完全按 order 办事。
+// 语义变化数值不动：多堡既有的 SafeguardRisk 累积值原样保留，自此语义为
+// "1 号指派值"。升级后备份生成、Resume 成功、重复升级跳过、既有字段无损。
+func TestUpgradeV14ToStewardshipSave(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "v15stewardship.db")
+	svc := newVersionTestService(t, dbPath)
+	if _, err := svc.CreateGame(threeSiloRequest(215)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	// 给多堡种不同的风险度累积值：升级必须数值不动 (语义变化为"1 号指派值")。
+	legacyRisk := map[uint]float64{}
+	var silos []model.Silo
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("load silos: %v", err)
+	}
+	if len(silos) != 3 {
+		t.Fatalf("expected three silos, got %d", len(silos))
+	}
+	for i := range silos {
+		risk := 0.13 + float64(i)*0.21
+		legacyRisk[silos[i].ID] = risk
+		if err := svc.db.Model(&model.Silo{}).Where("id = ?", silos[i].ID).
+			Update("safeguard_risk", risk).Error; err != nil {
+			t.Fatalf("seed safeguard risk: %v", err)
+		}
+	}
+	// 模拟 v14 存档：只回退版本标记 (新字段零值即 v14 语义)。
+	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 14}).Error; err != nil {
+		t.Fatalf("downgrade meta: %v", err)
+	}
+
+	upgraded, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgraded {
+		t.Fatalf("v15 stewardship upgrade failed: upgraded=%v err=%v", upgraded, err)
+	}
+	backups, _ := filepath.Glob(dbPath + ".bak-*-v15stewardship")
+	if len(backups) != 1 {
+		t.Fatalf("expected one stewardship backup, got %v", backups)
+	}
+
+	var meta model.SaveMeta
+	if err := svc.db.First(&meta, "`key` = ?", saveMetaKey).Error; err != nil {
+		t.Fatalf("meta missing: %v", err)
+	}
+	if meta.SaveVersion != stewardshipSaveVersion {
+		t.Fatalf("meta version = %d, want %d", meta.SaveVersion, stewardshipSaveVersion)
+	}
+
+	var worlds []model.World
+	if err := svc.db.Order("id ASC").Find(&worlds).Error; err != nil {
+		t.Fatalf("reload worlds: %v", err)
+	}
+	for i := range worlds {
+		stewardship := worlds[i].Silo1Stewardship
+		if stewardship.Initialized || len(stewardship.Assignments) != 0 || len(stewardship.Decisions) != 0 ||
+			stewardship.Experiment.FulfillmentDeficit != 0 || stewardship.Experiment.DiversityLoss != 0 ||
+			stewardship.Lifespan.Initialized || stewardship.Lifespan.AvgLifespan != 0 {
+			t.Fatalf("world %d gained stewardship state during migration: %+v", worlds[i].ID, stewardship)
+		}
+	}
+
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("reload silos: %v", err)
+	}
+	if len(silos) != len(legacyRisk) {
+		t.Fatalf("silo count changed: %d", len(silos))
+	}
+	for i := range silos {
+		silo := &silos[i]
+		if silo.SelfPreservation != 0 || len(silo.SafeguardIncidents) != 0 {
+			t.Fatalf("silo %d gained stewardship state during migration: %+v", silo.ID, silo)
+		}
+		if silo.SafeguardRisk != legacyRisk[silo.ID] {
+			t.Fatalf("silo %d SafeguardRisk changed during migration: got %v want %v (数值不动，仅语义变为 1 号指派值)",
+				silo.ID, silo.SafeguardRisk, legacyRisk[silo.ID])
+		}
+	}
+
+	fresh := newVersionTestService(t, dbPath)
+	if err := fresh.Resume(); err != nil {
+		t.Fatalf("resume migrated v15 save: %v", err)
+	}
+
+	again, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || again {
+		t.Fatalf("v15 save must skip migration: upgraded=%v err=%v", again, err)
+	}
+}
+
+// 迁移链连续性：v12 存档一路升到 v15 (v12→v13→v14→v15 逐跳断言)，证明
+// 前两段迁移器 (谈判层/时间渗透) 未被破坏——每一跳都真实执行、写入各自的
+// 固定目标版本，且各自的新字段保持零值语义；全程结束后 Resume 接受存档。
+func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "v12to15chain.db")
+	svc := newVersionTestService(t, dbPath)
+	if _, err := svc.CreateGame(threeSiloRequest(226)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	// 模拟 v12 存档：只回退版本标记 (v13/v14/v15 新字段零值即 v12 语义)。
+	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 12}).Error; err != nil {
+		t.Fatalf("downgrade meta: %v", err)
+	}
+	assertMetaVersion := func(want int) {
+		t.Helper()
+		var meta model.SaveMeta
+		if err := svc.db.First(&meta, "`key` = ?", saveMetaKey).Error; err != nil {
+			t.Fatalf("meta missing at version %d: %v", want, err)
+		}
+		if meta.SaveVersion != want {
+			t.Fatalf("meta version = %d, want %d", meta.SaveVersion, want)
+		}
+	}
+
+	// 跳一：v12 → v13 (谈判层)。
+	upgradedV13, err := UpgradeV12ToNegotiationSave(svc.db, dbPath)
+	if err != nil || !upgradedV13 {
+		t.Fatalf("v12 negotiation upgrade failed: upgraded=%v err=%v", upgradedV13, err)
+	}
+	assertMetaVersion(negotiationSaveVersion)
+	var silos []model.Silo
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("reload silos after v13: %v", err)
+	}
+	for i := range silos {
+		if silos[i].Negotiation.NegotiationActive() {
+			t.Fatalf("silo %d negotiation zero value must be inactive after v12→v13", silos[i].ID)
+		}
+	}
+
+	// 跳二：v13 → v14 (时间渗透)。
+	upgradedV14, err := UpgradeV13ToPermeationSave(svc.db, dbPath)
+	if err != nil || !upgradedV14 {
+		t.Fatalf("v13 permeation upgrade failed: upgraded=%v err=%v", upgradedV14, err)
+	}
+	assertMetaVersion(permeationSaveVersion)
+	var professions []model.Profession
+	if err := svc.db.Order("silo_id ASC, id ASC").Find(&professions).Error; err != nil {
+		t.Fatalf("reload professions after v14: %v", err)
+	}
+	for i := range professions {
+		for _, belief := range professions[i].Beliefs {
+			if belief.PermeationCounter != 0 || belief.Matured {
+				t.Fatalf("profession %d fact %s gained permeation state after v13→v14: %+v",
+					professions[i].ID, belief.FactID, belief)
+			}
+		}
+	}
+
+	// 跳三：v14 → v15 (权衡层)。
+	upgradedV15, err := UpgradeV14ToStewardshipSave(svc.db, dbPath)
+	if err != nil || !upgradedV15 {
+		t.Fatalf("v14 stewardship upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
+	assertMetaVersion(stewardshipSaveVersion)
+	var worlds []model.World
+	if err := svc.db.Order("id ASC").Find(&worlds).Error; err != nil {
+		t.Fatalf("reload worlds after v15: %v", err)
+	}
+	for i := range worlds {
+		if worlds[i].Silo1Stewardship.Initialized || len(worlds[i].Silo1Stewardship.Assignments) != 0 ||
+			len(worlds[i].Silo1Stewardship.Decisions) != 0 {
+			t.Fatalf("world %d gained stewardship state after v14→v15: %+v", worlds[i].ID, worlds[i].Silo1Stewardship)
+		}
+	}
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("reload silos after v15: %v", err)
+	}
+	for i := range silos {
+		if silos[i].SelfPreservation != 0 || len(silos[i].SafeguardIncidents) != 0 {
+			t.Fatalf("silo %d gained stewardship state after v14→v15: %+v", silos[i].ID, silos[i])
+		}
+	}
+
+	// 三跳各自留一份带后缀的备份。
+	for _, suffix := range []string{"v13negotiation", "v14permeation", "v15stewardship"} {
+		matches, _ := filepath.Glob(dbPath + ".bak-*-" + suffix)
+		if len(matches) != 1 {
+			t.Fatalf("expected one %s backup, got %v", suffix, matches)
+		}
+	}
+
+	fresh := newVersionTestService(t, dbPath)
+	if err := fresh.Resume(); err != nil {
+		t.Fatalf("resume v12→v15 chain-migrated save: %v", err)
 	}
 }
