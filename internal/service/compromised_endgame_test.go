@@ -5,12 +5,17 @@ import (
 	"reflect"
 	"testing"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 )
 
 func TestCompromisedEndingPlayableFromNewGame(t *testing.T) {
+	runPlayableArchetypeMatrix(t, testCompromisedEndingPlayableFromNewGame)
+}
+
+func testCompromisedEndingPlayableFromNewGame(t *testing.T, archetype string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "compromised-playable.db"))
-	req := threeSiloRequest(2801)
+	req := threeSiloArchetypeRequest(2801, archetype)
 	req.Profession = "Mayor"
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game: %v", err)
@@ -58,10 +63,13 @@ func TestCompromisedEndingPlayableFromNewGame(t *testing.T) {
 	for i := 0; i < 2; i++ {
 		execute(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Mayor"})
 		execute(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Mechanical"})
+		execute(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Supply"})
 	}
 	execute(model.AgentAction{Type: model.ActionConductPropaganda})
 
 	infiltrations, suspicionBuilds := 0, 0
+	extraTraceOps := []string{StationOpDeceive, StationOpTrade, StationOpIntel}
+	extraTrace := 0
 	for month := 1; month <= 120 && !svc.gameOver(); month++ {
 		progressResetCountermeasureForRoute(t, svc, execute)
 		if svc.gameOver() {
@@ -69,7 +77,22 @@ func TestCompromisedEndingPlayableFromNewGame(t *testing.T) {
 		}
 
 		actions := svc.availablePlayerActions()
-		if infiltrations == 0 {
+		extraTracePending := svc.silo.Archetype == engine.ArchetypeRift && extraTrace < len(extraTraceOps) &&
+			infiltrations >= 2 && suspicionBuilds >= 50
+		if extraTracePending {
+			operationID := extraTraceOps[extraTrace]
+			operation := actionByID(actions, operationID)
+			if operation != nil && operation.Enabled && svc.agent.ActionPoints >= float64(operation.APCost) {
+				execute(model.AgentAction{Type: model.ActionStationOperation, ActionID: operationID})
+				extraTrace++
+				continue
+			}
+		}
+		// 裂隙降低普通建联的抽样怀疑后，单次隐蔽行动不足以完成身份追查；
+		// 完成首轮关系建设后再执行一次真实策反，而不是改写终局资格。
+		wantInfiltration := infiltrations == 0 ||
+			(svc.silo.Archetype == engine.ArchetypeRift && infiltrations < 2 && suspicionBuilds >= 10)
+		if wantInfiltration {
 			infiltrate := actionByID(actions, StationOpInfiltrate)
 			if infiltrate != nil && infiltrate.Enabled && svc.agent.ActionPoints >= float64(infiltrate.APCost) {
 				execute(model.AgentAction{Type: model.ActionStationOperation, ActionID: StationOpInfiltrate})
@@ -79,7 +102,7 @@ func TestCompromisedEndingPlayableFromNewGame(t *testing.T) {
 					svc.agent.ActionPoints, svc.silo.MayorLegitimacy(), svc.silo.Cohesion, svc.silo.Rebellion)
 				continue
 			}
-		} else {
+		} else if !extraTracePending {
 			build := actionByID(actions, "action_build_connection")
 			buildAction := model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Mayor"}
 			if err := svc.resolveActionCost(&buildAction); err != nil {
@@ -117,8 +140,8 @@ func TestCompromisedEndingPlayableFromNewGame(t *testing.T) {
 	}
 	if svc.silo.VictoryStatus == nil || svc.silo.VictoryStatus.Decision == nil ||
 		svc.silo.VictoryStatus.Decision.Selected != endingCompromised {
-		t.Fatalf("real route did not settle as AGENT_COMPROMISED at %d-%02d after %d infiltration and %d connection builds: status=%+v suspicion=%.3f legitimacy=%.3f cohesion=%.3f rebellion=%.3f omens=%v",
-			svc.silo.CurrentYear, svc.silo.CurrentMonth, infiltrations, suspicionBuilds,
+		t.Fatalf("real route did not settle as AGENT_COMPROMISED at %d-%02d after %d infiltration, %d connection builds and %d extra ops: status=%+v suspicion=%.3f legitimacy=%.3f cohesion=%.3f rebellion=%.3f omens=%v",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth, infiltrations, suspicionBuilds, extraTrace,
 			svc.silo.VictoryStatus, svc.agent.SuspicionLevel, svc.silo.MayorLegitimacy(),
 			svc.silo.Cohesion, svc.silo.Rebellion, omenOrder)
 	}
