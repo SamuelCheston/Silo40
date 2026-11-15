@@ -533,7 +533,7 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 	station.EscapePrep = model.EscapePreparation{
 		Initialized: true, SuitsFunctional: 200, SuppliesPacked: 600,
 		MaterialsPacked: 80, PlanCompleteness: 4.0 / 6.0,
-		PlanRoles: []string{"agricultural", "mechanical", "medical", "supply"},
+		PlanRoles:  []string{"agricultural", "mechanical", "medical", "supply"},
 		DrillLevel: 0.6, CareReady: 0.5, ProductionStart: true,
 		ReceptionStage: model.ReceptionConfirmed,
 	}
@@ -601,7 +601,11 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 // action itself. A departure that settles before any outside month is a
 // false green, whatever the headcount.
 func TestRebellionLinePlayableFromNewGame(t *testing.T) {
-	rec := runEscapeLine(t, "rebellion-strict", 2402, "full")
+	runPlayableArchetypeMatrix(t, testRebellionLinePlayableFromNewGame)
+}
+
+func testRebellionLinePlayableFromNewGame(t *testing.T, archetype string) {
+	rec := runEscapeLine(t, "rebellion-strict", 2402, "full", archetype)
 
 	t.Logf("strict rebellion route: seed=%d prep=%s ending=%s won=%v departed=%d survivors=%d months_out=%d demise=%q group_at_settlement=%d surviving=%v stance_at_launch=%s",
 		rec.Seed, rec.PrepLevel, rec.Ending, rec.Won, rec.Departed, rec.Survivors,
@@ -615,8 +619,8 @@ func TestRebellionLinePlayableFromNewGame(t *testing.T) {
 	}
 	// The ending must settle, and it must be 《越岭》.
 	if rec.Ending != endingRebellion || !rec.Won {
-		t.Fatalf("settled %q (won=%v), want REBELLION; pool=%v scores=%v excluded=%v reason=%q",
-			rec.Ending, rec.Won, rec.Pool, rec.Scores, rec.Excluded, rec.Reason)
+		t.Fatalf("settled %q (won=%v), want REBELLION; pool=%v scores=%v excluded=%v ledger=%+v actions=%v reason=%q",
+			rec.Ending, rec.Won, rec.Pool, rec.Scores, rec.Excluded, rec.LedgerAtLaunch, rec.Actions, rec.Reason)
 	}
 	// Strict ordering lock: sustenance runs before the victory check in the
 	// monthly pipeline and never again once the game is over, so a settled

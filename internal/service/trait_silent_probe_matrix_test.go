@@ -168,14 +168,13 @@ func departmentAlertness(t *testing.T, svc *GameService, name string) float64 {
 // 是参考路线（TestInformationEndingPlayableFromNewGame）的原型适配版：
 //   - 开局与加深确信用无声探查（免怀疑的跨域取材），流通/核验/发布照旧；
 //   - 发布尊重 2 个月冷却（内容事件 canTrigger 的真实守卫）；
-//   - 全部门各 3 个健康槽位落齐后停手等待渗透成熟（淡忘未启用，渗透是纯
-//     时间门），把动作痕迹压到最低。
+//   - 全部门各 3 个健康槽位落齐后，以真实分享维护濒危连续渗透并等待成熟，
+//     把动作痕迹压到最低。
 //
-// 组合实测（种子/职业/原型/结算月）：
-//   - 2401 / Judicial / bedrock（磐石）→ 128-11（IT 反击怀疑压力最大，靠提速跑赢）
-//   - 2404 / Judicial / famine（荒年）→ 127-07
-//   - 2424 / Judicial / rift（裂隙）→ 127-10（裂隙叛乱放大轴下只有部分种子可赢，
-//     见报告：秩序波动轴是裂隙档的卡点）
+// 组合实测（种子/职业/原型）：
+//   - 2401 / Judicial / bedrock（磐石）
+//   - 2404 / Judicial / famine（荒年）
+//   - 2424 / Judicial / rift（裂隙）
 func TestSilentProbeInformationEndingMatrix(t *testing.T) {
 	cases := []struct {
 		archetype string

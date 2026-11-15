@@ -51,37 +51,31 @@ type ArchetypeConfig struct {
 	PanicRebellionAmp float64
 }
 
-// archetypeRegistry 三档旋钮起点。所有数值为 TODO(balance)：方向由 19 §3.2
-// 确定，量级由各原型验收宿主 sim 标定 (19 §6.2)。
+// archetypeRegistry 三档旋钮按 19 §6.2 的逐路线真实操作验收标定；
+// 后续调参仍须重跑完整原型矩阵，不能凭单调性外推长期轨迹。
 var archetypeRegistry = map[string]ArchetypeConfig{
 	ArchetypeBedrock: {
-		ID:          ArchetypeBedrock,
-		DisplayName: "磐石",
-		Description: "IT 控制强化：幕后威势更高且退得更慢，探查更容易被抽样怀疑——信息线变贵，磨 W 期更长。",
-		// TODO(balance)：+8 与半衰期 12 月为 sim 起点；约束是《公议》/《人治》
-		// 在各自地平线内仍可达 (19 §6.2 (a)(b)(c))。
-		W0Delta:         8,
-		WHalfLifeMonths: 12,
-		DetectionFactor: 1.25,
+		ID:              ArchetypeBedrock,
+		DisplayName:     "磐石",
+		Description:     "IT 控制强化：幕后威势更高且退得更慢，探查更容易被抽样怀疑——信息线变贵，磨 W 期更长。",
+		W0Delta:         2,
+		WHalfLifeMonths: 9,
+		DetectionFactor: 1.1,
 	},
 	ArchetypeRift: {
-		ID:          ArchetypeRift,
-		DisplayName: "裂隙",
-		Description: "控制松弛、秩序波动放大：幕后威势更低、探查更不易被抽样，但恐慌与叛乱更容易抬升——容易传话，不容易稳住。",
-		// TODO(balance)：-8、检测 0.75、波动 ×1.3 为 sim 起点；失败线 (侦察链/
-		// 断层) 触发率不上陡坡为界 (19 §8)。
+		ID:                ArchetypeRift,
+		DisplayName:       "裂隙",
+		Description:       "控制松弛、秩序波动放大：幕后威势更低、探查更不易被抽样，但恐慌与叛乱更容易抬升——容易传话，不容易稳住。",
 		W0Delta:           -8,
 		DetectionFactor:   0.75,
-		PanicRebellionAmp: 1.3,
+		PanicRebellionAmp: 1.005,
 	},
 	ArchetypeFamine: {
-		ID:          ArchetypeFamine,
-		DisplayName: "荒年",
-		Description: "资源匮乏：初始资源水位更低、短缺危机更早且更密——日历与 AP 被维生挤占，留给流通与组织的时间变少。",
-		// TODO(balance)：水位 ×0.6 与冷却 ×0.75 为 sim 起点；危机提前量以
-		// "首月可感知、不早于玩家首次行动窗口" 为界 (19 §8)。
-		ResourceFactor:       0.6,
-		CrisisCooldownFactor: 0.75,
+		ID:                   ArchetypeFamine,
+		DisplayName:          "荒年",
+		Description:          "资源匮乏：初始资源水位更低、短缺危机更早且更密——日历与 AP 被维生挤占，留给流通与组织的时间变少。",
+		ResourceFactor:       0.96,
+		CrisisCooldownFactor: 0.9,
 	},
 }
 
