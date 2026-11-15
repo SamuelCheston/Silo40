@@ -62,7 +62,13 @@ const (
 //     地板满渗透月数后事实成熟，《共证》资格门改读成熟计数。零值 = 未渗透
 //     = 旧档"信念门未达成"的状态一致，不回填任何推测进度；v13 存档经
 //     备份+单事务+回读校验升级 (v12 旧档先经 v13 谈判层升级接力)。
-const CurrentSaveVersion = 14
+//   - v15: 1 号权衡层 (22 设计卷)。World 携带权衡层总状态 (Silo1Stewardship：
+//     指标一/二/三台账与决策日志)，Silo 携带执行层自保倾向 (SelfPreservation)
+//     与后果事件登记簿 (SafeguardIncidents)。新字段零值 = 未启用，与 v14 旧档
+//     语义一致 (调度器早退、执行层完全按 order 办事)，不回填任何推测状态；
+//     旧档 Silo.SafeguardRisk 的累积值自此语义为"1 号指派值" (数值不动)；
+//     v14 存档经备份+单事务+回读校验升级。
+const CurrentSaveVersion = 15
 
 // SaveMeta 存档级元数据，与具体游戏记录解耦的版本标记。
 type SaveMeta struct {

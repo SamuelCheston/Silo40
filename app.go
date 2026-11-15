@@ -117,6 +117,12 @@ func (a *App) startup(ctx context.Context) {
 	if _, err := service.UpgradeV13ToPermeationSave(a.db, dbFileName); err != nil {
 		log.Fatalf("v13 permeation upgrade failed: %v", err)
 	}
+	// v14 permeation saves gain the Silo 1 stewardship layer (22 设计卷);
+	// zero state = disabled = behaviour unchanged. SafeguardRisk keeps its
+	// value; only its reading semantics changes to the Silo 1 assignment.
+	if _, err := service.UpgradeV14ToStewardshipSave(a.db, dbFileName); err != nil {
+		log.Fatalf("v14 stewardship upgrade failed: %v", err)
+	}
 
 	// 有状态游戏会话服务 (后端为唯一事实来源)
 	a.gameService = service.NewGameService(db)
