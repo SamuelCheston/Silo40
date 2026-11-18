@@ -87,10 +87,13 @@ type acceptanceRunner struct {
 	actions map[string]int
 }
 
-func newAcceptanceRunner(t *testing.T, line string, seed int64, profession string) *acceptanceRunner {
+func newAcceptanceRunner(t *testing.T, line string, seed int64, profession string, archetype ...string) *acceptanceRunner {
 	t.Helper()
 	svc := newGatedService(t, filepath.Join(t.TempDir(), line+"-acceptance.db"))
 	req := threeSiloRequest(seed)
+	if len(archetype) > 0 {
+		req.Archetype = archetype[0]
+	}
 	req.Profession = profession
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game %s seed %d: %v", line, seed, err)
@@ -336,18 +339,23 @@ func (r *acceptanceRunner) investigateLagging() {
 // for the forced-horizon top-ups where the game ends at Silo 1's destruction
 // anyway — the hard-failure line is suspicion 1.0 (除名), so 0.85 still leaves
 // margin for one IT counter-investigate hit (+0.08).
-func (r *acceptanceRunner) exposeBurst(m int, exposes, lastExpose *int, cap int, maxSuspicion float64) {
+func (r *acceptanceRunner) exposeBurst(m int, exposes, lastExpose *int, cap int, maxSuspicion float64, apFloors ...float64) {
 	svc := r.svc
 	if svc.agent.SuspicionLevel >= maxSuspicion {
 		return
+	}
+	apFloor := 20.0
+	if len(apFloors) > 0 {
+		apFloor = apFloors[0]
 	}
 	beliefFloor := func(factID string) bool {
 		belief := engine.BeliefFor(svc.agent, factID)
 		return belief != nil && belief.B >= 0.6
 	}
-	if *exposes < cap && m-*lastExpose >= 3 && svc.agent.ActionPoints >= 20 &&
+	if *exposes < cap && m-*lastExpose >= 3 && svc.agent.ActionPoints >= apFloor &&
 		(beliefFloor("Judicial_1") || beliefFloor("Judicial_2")) {
-		if r.execute("expose_execution_failure", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "expose_execution_failure"}) {
+		ok := r.execute("expose_execution_failure", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "expose_execution_failure"})
+		if ok {
 			*exposes++
 			*lastExpose = m
 		}
@@ -530,9 +538,9 @@ func runContentionAcceptance(t *testing.T, seed int64) *acceptanceRecord {
 	return runRuleOfLawFamily(t, "contention", seed, true)
 }
 
-func runRuleOfLawFamily(t *testing.T, line string, seed int64, withMayorRoute bool) *acceptanceRecord {
+func runRuleOfLawFamily(t *testing.T, line string, seed int64, withMayorRoute bool, archetype ...string) *acceptanceRecord {
 	t.Helper()
-	r := newAcceptanceRunner(t, line, seed, "Judicial")
+	r := newAcceptanceRunner(t, line, seed, "Judicial", archetype...)
 	svc := r.svc
 	r.beat("game created (profession=Judicial)")
 
@@ -654,13 +662,13 @@ func runRuleOfLawFamily(t *testing.T, line string, seed int64, withMayorRoute bo
 	return r.rec
 }
 
-func playPersonalRuleAcceptance(t *testing.T, seed int64) *acceptanceRunner {
+func playPersonalRuleAcceptance(t *testing.T, seed int64, archetype ...string) *acceptanceRunner {
 	t.Helper()
 	// Judicial profession: the single-RNG stream means the profession choice
 	// shifts every downstream draw; this seed+profession station keeps its
 	// supplies healthy (no rationing spiral) while the evidence route stays
 	// the line's pressure engine.
-	r := newAcceptanceRunner(t, "personalrule", seed, "Judicial")
+	r := newAcceptanceRunner(t, "personalrule", seed, "Judicial", archetype...)
 	svc := r.svc
 	r.beat("game created (profession=Judicial)")
 
@@ -733,6 +741,20 @@ func playPersonalRuleAcceptance(t *testing.T, seed int64) *acceptanceRunner {
 		// IT maintenance outpaces affordable erosion, so the bar is only held
 		// transiently and the timing is the play.
 		horizon := svc.silo.CurrentYear >= 129
+		maintenanceExposeCap := 12
+		if svc.silo.Archetype == engine.ArchetypeFamine {
+			maintenanceExposeCap = 13
+		}
+		if svc.silo.Archetype == engine.ArchetypeBedrock {
+			// 磐石的终局顶升吃紧：维护期少做一次曝光，把 20 AP 留给结算前
+			// 那次能把 W 压到 30 以下的曝光。
+			maintenanceExposeCap = 11
+		}
+		if svc.silo.Archetype != "" && !horizon && exposes < maintenanceExposeCap && m-lastExpose >= 3 &&
+			svc.agent.SuspicionLevel < 0.85 && svc.agent.ActionPoints >= 20 {
+			// 原型轨迹下持续维持公开压力，同时保留终局地平线的 W 顶升额度。
+			r.exposeBurst(m, &exposes, &lastExpose, maintenanceExposeCap, 0.85)
+		}
 		if svc.silo.Rebellion < 0.7 {
 			r.evidenceRoute(false, false, false, 0)
 			switch {
@@ -740,15 +762,30 @@ func playPersonalRuleAcceptance(t *testing.T, seed int64) *acceptanceRunner {
 				// Expose timing outranks the supply buffer in the final months
 				// (rationing is a Supply-profession action anyway — a Judicial
 				// agent cannot ration, so it must never shadow the top-up).
-				if svc.agent.ActionPoints >= 20 {
+				apFloor := 20.0
+				if svc.silo.Archetype == engine.ArchetypeBedrock {
+					// 磐石局的月度 AP 余额在结算前会卡在 19 左右；曝光动作本身
+					// 只花 ~14 AP，末月按实际可负担性发起，不做多余的 20 AP 预留。
+					apFloor = 14
+				}
+				if svc.agent.ActionPoints >= apFloor {
 					// Time the top-ups to the forced settlement (Y130M1): one
 					// expose ~6 months out drops W toward the bar, the second
 					// ~2 months out lands W under 30 and the post-shock drift
 					// keeps it there through settlement (W_eq ~43 drifts back
 					// only ~2 points over the last 2 months).
 					cal := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
-					if 130*12+1-cal <= 8 {
-						r.exposeBurst(m, &exposes, &lastExpose, 14, 0.6)
+					horizonLeadMonths := 8
+					exposeCap := 14
+					if svc.silo.Archetype != "" {
+						exposeCap = 16
+					}
+					leadMonths := 130*12 + 1 - cal
+					if leadMonths <= horizonLeadMonths &&
+						(svc.silo.Archetype != engine.ArchetypeFamine || exposes < maintenanceExposeCap+1 || leadMonths <= 3) {
+						// 荒年的 AP 只够两次终局曝光：第一次促成司法转换，最后一次
+						// 提前一个月发起，让持续动作在结算前完成并保住 W 与司法窗口。
+						r.exposeBurst(m, &exposes, &lastExpose, exposeCap, 0.6, apFloor)
 					}
 				}
 				if resourceAmount(svc.silo, "Supplies") < 500 && svc.agent.ActionPoints >= 15 {

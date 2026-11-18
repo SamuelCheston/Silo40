@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -247,9 +248,23 @@ func TestInformationProgressExposedInState(t *testing.T) {
 }
 
 func TestInformationEndingPlayableFromNewGame(t *testing.T) {
+	professions := []string{"IT", "Judicial", "Supply", "Mechanical", "Mines"}
+	seeds := []int64{2401, 2402}
+	runPlayableArchetypeMatrix(t, func(t *testing.T, archetype string) {
+		for _, profession := range professions {
+			for _, seed := range seeds {
+				t.Run(fmt.Sprintf("%s/seed-%d", profession, seed), func(t *testing.T) {
+					testInformationEndingPlayableFromNewGame(t, archetype, seed, profession)
+				})
+			}
+		}
+	})
+}
+
+func testInformationEndingPlayableFromNewGame(t *testing.T, archetype string, seed int64, profession string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "information-playable.db"))
-	req := threeSiloRequest(2401)
-	req.Profession = "Judicial"
+	req := threeSiloArchetypeRequest(seed, archetype)
+	req.Profession = profession
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game: %v", err)
 	}
@@ -273,14 +288,31 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 		FragmentIds: []string{svc.agent.KnownFragments[0]},
 	})
 
+	// 非司法职业通过真实建联取得同一条调查入口；不借职业矩阵改写关系值。
+	for i := 0; i < 2; i++ {
+		investigate := actionByID(svc.availablePlayerActions(), "investigate_dispatch")
+		if investigate != nil && investigate.Enabled {
+			break
+		}
+		execute(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Judicial"})
+	}
+
 	// Let the real bailiff observation chain run until the player's belief in
-	// Judicial_2 reaches the publish floor.
+	// Judicial_2 reaches the publish floor. Professions without the Judicial
+	// opening knowledge use the same real investigation action as the other
+	// evidence routes to deepen the observed material.
+	publishFloor := engine.DefaultInformationConfig().QualPublish
 	for month := 0; month < 12 && svc.silo.Authority.Judicial.PublicEvidenceQ <= 0 && !svc.gameOver(); month++ {
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance bailiff public evidence at month %d: %v", month, err)
 		}
+		belief := engine.BeliefFor(svc.agent, "Judicial_2")
+		investigate := actionByID(svc.availablePlayerActions(), "investigate_dispatch")
+		if belief != nil && belief.B >= 0.6 && belief.B < publishFloor &&
+			investigate != nil && investigate.Enabled && svc.agent.ActionPoints >= 15 {
+			execute(model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "investigate_dispatch"})
+		}
 	}
-	publishFloor := engine.DefaultInformationConfig().QualPublish
 	judicialBelief := engine.BeliefFor(svc.agent, "Judicial_2")
 	if judicialBelief == nil || judicialBelief.B < publishFloor {
 		t.Fatalf("real actions did not reach the Judicial_2 publish floor %.2f: belief=%+v, known=%v, AP=%v", publishFloor, judicialBelief, svc.agent.KnownFragments, svc.agent.ActionPoints)
@@ -405,11 +437,49 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 	// stall) must not be re-shared forever while other departments wait for a
 	// third fact — the loop gathers instead and grows the portfolio.
 	shareAttempts := map[string]int{}
-	// Permeation upkeep cap: a running streak only needs re-circulation when
-	// forgetting threatens to break it before maturity (18-time-permeation
-	// §3.3/§5). The cap stays an anti-deadlock bound, never a play target.
 	upkeepAttempts := map[string]int{}
 	rotation := []string{"IT", "Supply", "Mechanical", "Medical", "Judicial", "Mayor", "Police", "Mines", "Agricultural"}
+	gatherCost := model.ACTION_COSTS[model.ActionGatherInfo]
+	allSeeded := func() bool {
+		for i := range svc.silo.Professions {
+			if informationActiveSlots(&svc.silo.Professions[i]) < informationGateFactCount {
+				return false
+			}
+		}
+		return true
+	}
+	maintainHealthyStreaks := func() {
+		for svc.agent.ActionPoints >= model.ACTION_COSTS[model.ActionShareInfo] {
+			maintained := false
+			for i := range svc.silo.Professions {
+				dept := &svc.silo.Professions[i]
+				fragment, ok := endangeredStreakCandidate(svc.agent, dept, upkeepAttempts)
+				if !ok {
+					continue
+				}
+				action := model.AgentAction{
+					Type: model.ActionShareInfo, TargetDept: dept.Name,
+					FragmentIds: []string{fragment},
+				}
+				if err := svc.resolveActionCost(&action); err != nil {
+					// 目标部门联系人正在被监视 (T3-2)：本月跳过这条维护，
+					// 换下一个部门，不浪费 AP，也不放宽任何门控。
+					continue
+				}
+				if svc.agent.ActionPoints < action.Cost {
+					continue
+				}
+				upkeepAttempts[dept.Name+":"+fragment]++
+				if attemptCirculation(action) {
+					maintained = true
+					break
+				}
+			}
+			if !maintained {
+				break
+			}
+		}
+	}
 	for month := 1; month <= 96 && !svc.gameOver(); month++ {
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance INFORMATION line at month %d: %v", month, err)
@@ -418,30 +488,29 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 			break
 		}
 		progressResetCountermeasureForRoute(t, svc, execute)
+		// Once all 27 real slots are above the floor and permeating, switch
+		// from new coverage to streak maintenance and let the monthly clock
+		// mature them. If a streak breaks, allSeeded reopens coverage next month.
+		if allSeeded() {
+			maintainHealthyStreaks()
+			continue
+		}
 
 		// Permeation-aware circulation (18-time-permeation §7 fair retune):
-		// the gate now reads matured facts, so the strategy front-loads the
-		// opening AP into circulation (every share needs a full permeation
-		// window before it counts) and spends upkeep shares to keep running
-		// streaks alive against forgetting until they mature. No new actions,
-		// no cost changes, loop cap unchanged (criterion 3/4).
+		// the gate reads matured facts, so the strategy front-loads the opening
+		// AP into coverage instead of starving late departments to maintain
+		// slots that are already healthy. No new actions, no cost changes, loop
+		// cap unchanged (criterion 3/4).
 		shareCost := model.ACTION_COSTS[model.ActionShareInfo]
-		gatherCost := model.ACTION_COSTS[model.ActionGatherInfo]
 		// 流通摩擦 (T1-2) 让戒备 ≥ 0.30 的部门更贵；路线按服务端权威成本决定
-		// 此刻付不付得起，避免把一整个月浪费在必被拒的尝试上。
-		shareCostFor := func(dept string) float64 {
-			action := model.AgentAction{Type: model.ActionShareInfo, TargetDept: dept, FragmentIds: []string{"probe"}}
-			if err := svc.resolveActionCost(&action); err != nil {
-				t.Fatalf("resolve share cost: %v", err)
-			}
-			return action.Cost
-		}
-		buildCostFor := func(dept string) float64 {
+		// 此刻付不付得起，避免把一整个月浪费在必被拒的尝试上。ok=false 表示
+		// 该部门此刻不可接触 (T3-2 联系人监视未到期)——与"付不起"同样跳过。
+		buildCostFor := func(dept string) (float64, bool) {
 			action := model.AgentAction{Type: model.ActionBuildConnection, TargetDept: dept}
 			if err := svc.resolveActionCost(&action); err != nil {
-				t.Fatalf("resolve build cost: %v", err)
+				return 0, false
 			}
-			return action.Cost
+			return action.Cost, true
 		}
 		gatherFrom := rotation[month%len(rotation)]
 		if svc.silo.Rebellion >= 0.7 {
@@ -449,6 +518,15 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 			continue
 		}
 		circulated := false
+		shareDeferred := false
+		// Keep a small real portfolio before the third-slot wave arrives. Gather
+		// only when the same month can still afford a share, so sourcing never
+		// displaces coverage or repeats the publication-window AP regression.
+		if len(svc.agent.KnownFragments) < 6 && svc.agent.ActionPoints >= shareCost+gatherCost {
+			if attemptCirculation(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: gatherFrom}) {
+				circulated = true
+			}
+		}
 		for svc.agent.ActionPoints >= shareCost {
 			// Neediness reads the gate: fewest matured first, then fewest
 			// healthy slots (a department mid-permeation is needier than one
@@ -467,20 +545,6 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 				if informationMaturedFacts(dept) >= informationGateFactCount {
 					continue
 				}
-				// Upkeep FIRST: a running streak about to break is months of
-				// invested calendar — protecting it outranks planting a new
-				// slot (18-time-permeation §3.3 第 2 条: 淡忘是渗透的天敌).
-				if fragment, ok := endangeredStreakCandidate(svc.agent, dept, upkeepAttempts); ok &&
-					svc.agent.ActionPoints >= shareCostFor(dept.Name) {
-					upkeepAttempts[dept.Name+":"+fragment]++
-					if attemptCirculation(model.AgentAction{
-						Type: model.ActionShareInfo, TargetDept: dept.Name,
-						FragmentIds: []string{fragment},
-					}) {
-						shared = true
-						break
-					}
-				}
 				// Three healthy slots (matured or mid-permeation): stop
 				// investing here — extra facts would only dilute the AP the
 				// needier departments still need for their first seeds.
@@ -491,8 +555,8 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 				// absorbs ≈ the floor itself and dies within months, so trust
 				// is invested first while the seeding window is still open
 				// (the share action's own contract: 没有信任的部门接不住事实).
-				if month <= 30 && svc.pendingOperation == nil &&
-					agentConnectionTo(svc, dept) < 0.3 && svc.agent.ActionPoints >= buildCostFor(dept.Name) {
+				if buildCost, ok := buildCostFor(dept.Name); month <= 30 && svc.pendingOperation == nil &&
+					agentConnectionTo(svc, dept) < 0.3 && ok && svc.agent.ActionPoints >= buildCost {
 					if attemptCirculation(model.AgentAction{
 						Type: model.ActionBuildConnection, TargetDept: dept.Name,
 					}) {
@@ -507,11 +571,22 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 				if fragment, ok := strongestShareableFactExcluding(svc.agent, dept, func(fact string) bool {
 					return shareAttempts[dept.Name+":"+fact] >= 4
 				}); ok {
-					// A seed only takes if the agent's own conviction is strong
-					// enough to absorb past the floor at this connection —
-					// otherwise gather the source department first to deepen it
-					// (a sub-floor seed just dies and wastes the slot).
-					if agentBelief := engine.BeliefFor(svc.agent, fragment); agentBelief != nil && agentBelief.B < 0.80 &&
+					// Start with the opening knowledge's 0.65 conviction, but do not
+					// spend a share that the real receiver cannot absorb above the floor.
+					// Low-connection/low-receptivity departments need deeper sourcing;
+					// ordinary receivers keep the earlier 0.65 strategy rather than the
+					// old blanket 0.80 delay. The 0.02 buffer survives monthly forgetting.
+					sourceFloor := 0.65
+					transmit := 0.5 + 0.5*agentConnectionTo(svc, dept)
+					receptivity := 0.5 + 0.5*dept.Ideologies["pro_foreign"]
+					absorptionFloor := (engine.DefaultInformationConfig().QualRumor + 0.02) / (transmit * receptivity)
+					if absorptionFloor > sourceFloor {
+						sourceFloor = absorptionFloor
+					}
+					if sourceFloor > 1 {
+						sourceFloor = 1
+					}
+					if agentBelief := engine.BeliefFor(svc.agent, fragment); agentBelief != nil && agentBelief.B < sourceFloor &&
 						svc.agent.ActionPoints >= gatherCost {
 						if attemptCirculation(model.AgentAction{
 							Type: model.ActionGatherInfo, TargetDept: fragmentDepartment(fragment),
@@ -525,11 +600,15 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 						FragmentIds: []string{fragment},
 					}
 					if err := svc.resolveActionCost(&shareAction); err != nil {
-						t.Fatalf("resolve share cost: %v", err)
+						// 目标部门联系人正在被监视 (T3-2)：本月换下一个部门，
+						// 不浪费 AP，也不放宽任何门控。
+						shareDeferred = true
+						continue
 					}
 					if svc.agent.ActionPoints < shareAction.Cost {
-						// 戒备上浮后暂时付不起这一格：换下一个部门试，
-						// 别把整个月的剩余 AP 一起放弃。
+						// 戒备上浮后暂时付不起这一格：换下一个部门试；
+						// 若没有其他可执行覆盖，保留 AP 到下月，而非兜底探查耗光。
+						shareDeferred = true
 						continue
 					}
 					shareAttempts[dept.Name+":"+fragment]++
@@ -544,11 +623,11 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 			}
 			circulated = true
 		}
-		if circulated {
+		if circulated || shareDeferred {
 			continue
 		}
 		switch {
-		case svc.agent.ActionPoints >= buildCostFor("Judicial") && month < 12:
+		case month < 12 && func() bool { cost, ok := buildCostFor("Judicial"); return ok && svc.agent.ActionPoints >= cost }():
 			attemptCirculation(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Judicial"})
 		case svc.agent.ActionPoints >= gatherCost:
 			// Nothing shareable: gather — the portfolio must keep growing, a
@@ -556,6 +635,10 @@ func TestInformationEndingPlayableFromNewGame(t *testing.T) {
 			// population Mayor) needs for its third matured belief.
 			attemptCirculation(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: gatherFrom})
 		}
+		// Coverage keeps first claim on AP. Only spare capacity after new seeds
+		// and gathering protects an existing streak, avoiding the old upkeep-first
+		// starvation while preventing an early slot from breaking at the finish.
+		maintainHealthyStreaks()
 	}
 	if circulationActions == 0 {
 		t.Fatal("playable line reached its ending without any sustained circulation action")
