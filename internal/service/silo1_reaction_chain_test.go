@@ -284,8 +284,12 @@ func selectsFlagGuard(def engine.ContentEventDefinition, flag string) bool {
 // scheduled strike lands. No metric, content fact, escape group, ending status,
 // or delay task is seeded by the test.
 func TestDeathPhysicalStrikePlayableFromNewGame(t *testing.T) {
+	runPlayableArchetypeMatrix(t, testDeathPhysicalStrikePlayableFromNewGame)
+}
+
+func testDeathPhysicalStrikePlayableFromNewGame(t *testing.T, archetype string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "death-physical-strike.db"))
-	req := threeSiloRequest(2101)
+	req := threeSiloArchetypeRequest(2101, archetype)
 	req.Profession = "Supply"
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game: %v", err)
@@ -350,6 +354,12 @@ func TestDeathPhysicalStrikePlayableFromNewGame(t *testing.T) {
 		return false
 	}
 	deceives, rations := 0, 0
+	deceiveLimit := 2
+	if archetype == engine.ArchetypeRift {
+		// 裂隙的后续地下协同已足以维持叛乱，第二次策反只会把
+		// FRACTURE 提前到物理打击落地之前。
+		deceiveLimit = 1
+	}
 	for month := 1; month <= 120 && !svc.gameOver(); month++ {
 		progressResetCountermeasureForRoute(t, svc, execute)
 		observe()
@@ -361,8 +371,11 @@ func TestDeathPhysicalStrikePlayableFromNewGame(t *testing.T) {
 		buildingRebellion := buildupOpen && svc.silo.Rebellion < 0.82
 		pending := deceivePending()
 		deceive := actionByID(svc.availablePlayerActions(), StationOpDeceive)
-		energyGuard := svc.silo.Rebellion >= 0.6 && resourceAmount(svc.silo, "Energy") < 1500
-		if buildingRebellion && deceives < 2 && !pending && !energyGuard && deceive != nil && deceive.Enabled &&
+		selfTest := svc.contentStates[svc.silo.ID]["special:termination_channel_test"]
+		reconEnergyGuard := selfTest.Triggered && !contentTriggered(svc, "special:strike_reconnaissance") &&
+			gameTimestamp(svc.silo.CurrentYear, svc.silo.CurrentMonth)-selfTest.LastTriggeredTimestamp >= 3*daysPerMonth
+		energyGuard := (svc.silo.Rebellion >= 0.6 || reconEnergyGuard) && resourceAmount(svc.silo, "Energy") < 1500
+		if buildingRebellion && deceives < deceiveLimit && !pending && !energyGuard && deceive != nil && deceive.Enabled &&
 			svc.agent.ActionPoints >= float64(deceive.APCost+15) {
 			execute(model.AgentAction{Type: model.ActionStationOperation, ActionID: StationOpDeceive})
 			deceives++
@@ -479,8 +492,12 @@ func TestDeathPhysicalStrikePlayableFromNewGame(t *testing.T) {
 // maintenance-night action. The jam lands a month later; the physical channel
 // still kills the silo, which is the point of the per-channel discipline.
 func TestTerminationChannelCountermeasurePlayableFromNewGame(t *testing.T) {
+	runPlayableArchetypeMatrix(t, testTerminationChannelCountermeasurePlayableFromNewGame)
+}
+
+func testTerminationChannelCountermeasurePlayableFromNewGame(t *testing.T, archetype string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "termination-jam.db"))
-	req := threeSiloRequest(2101)
+	req := threeSiloArchetypeRequest(2101, archetype)
 	req.Profession = "Supply"
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game: %v", err)
@@ -546,6 +563,11 @@ func TestTerminationChannelCountermeasurePlayableFromNewGame(t *testing.T) {
 		}
 
 		buildupOpen := svc.silo.CurrentYear >= 128
+		if archetype == engine.ArchetypeRift {
+			// 裂隙的信道自检更早；在真实自检窗口前先使用既有策反，
+			// 而不是等到自检和干扰都已经结束后才补记动作。
+			buildupOpen = svc.silo.CurrentYear >= 127
+		}
 		buildingRebellion := buildupOpen && svc.silo.Rebellion < 0.82
 		deceive := actionByID(svc.availablePlayerActions(), StationOpDeceive)
 		energyGuard := svc.silo.Rebellion >= 0.6 && resourceAmount(svc.silo, "Energy") < 1500
@@ -729,8 +751,12 @@ func TestPurgeExecutionIntensityModulatesShare(t *testing.T) {
 // The execution's graded toll is locked separately in
 // TestPurgeExecutionGradesOnCountermeasure.
 func TestPurgeCountermeasurePlayableFromNewGame(t *testing.T) {
+	runPlayableArchetypeMatrix(t, testPurgeCountermeasurePlayableFromNewGame)
+}
+
+func testPurgeCountermeasurePlayableFromNewGame(t *testing.T, archetype string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "purge-countermeasure.db"))
-	req := threeSiloRequest(2101)
+	req := threeSiloArchetypeRequest(2101, archetype)
 	req.Profession = "Supply"
 	if _, err := svc.CreateGame(req); err != nil {
 		t.Fatalf("create game: %v", err)

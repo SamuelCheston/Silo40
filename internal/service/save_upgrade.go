@@ -957,8 +957,8 @@ func upgradeV13ToPermeation(tx *gorm.DB) error {
 // 升级器必须写固定目标版本而不是 model.CurrentSaveVersion——后续版本各自有
 // 自己的升级步，不能由更早的升级步越级顶替。
 //
-// 版本冲突记录：并行轨 feat/opening-variability 亦声明 v15；按合入顺序裁决，
-// 先合入者保留 v15，后者顺延。
+// 版本冲突记录：并行轨 feat/opening-variability 亦曾声明 v15；按合入顺序裁决，
+// 先合入者保留 v15 (黑箱线)，开局线顺延为 v16 (openingSaveVersion)。
 const blackBoxSaveVersion = 15
 
 // UpgradeV14ToBlackBoxSave adds the Silo 1 black-box learning layer
@@ -1094,6 +1094,81 @@ func upgradeV14ToBlackBox(tx *gorm.DB) error {
 	}
 	if checkMeta.SaveVersion != blackBoxSaveVersion {
 		return fmt.Errorf("post-write verification failed: version = %d, want %d", checkMeta.SaveVersion, blackBoxSaveVersion)
+	}
+	return nil
+}
+
+// openingSaveVersion 是 v15→v16 升级的目标版本 (开局可变性 / 驻地原型)。
+// 与 v15 黑箱层分开：两条线各自的字段绝不塞进同一个"v15"。
+const openingSaveVersion = 16
+
+// UpgradeV15ToOpeningSave adds the station-archetype fact on the silo
+// (19-opening-variability §3.3): the archetype is written once at game
+// creation (deterministic station-number lookup or request override) and never
+// re-derived monthly. Zero value = no archetype = the old save's behaviour
+// stays bit-identical, so the upgrade backfills no guessed tier. Chains on top
+// of the v15 black-box upgrade: v12 saves reach v16 via the negotiation →
+// permeation → black-box → opening steps; v15 saves come straight here. Same
+// safety contract as v14→v15: backup + one transaction + readback verification.
+func UpgradeV15ToOpeningSave(db *gorm.DB, dbPath string) (bool, error) {
+	var meta model.SaveMeta
+	err := db.First(&meta, "`key` = ?", saveMetaKey).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("v16 opening upgrade: read save meta: %w", err)
+	}
+	if meta.SaveVersion != 15 {
+		return false, nil
+	}
+	backupPath := fmt.Sprintf("%s.bak-%s-v16opening", dbPath, time.Now().Format("20060102-150405"))
+	if err := backupSaveFile(db, backupPath); err != nil {
+		return false, fmt.Errorf("v16 opening upgrade: backup to %s failed: %w（数据库未改动）", backupPath, err)
+	}
+	if err := db.Transaction(upgradeV15ToOpening); err != nil {
+		return false, fmt.Errorf("v16 opening upgrade: %w（数据库未改动，备份保留在 %s，可用它还原）", err, backupPath)
+	}
+	log.Printf("v15 save upgraded to v16 opening model (backup: %s)——原型字段零值起步 (无原型)，不回填推测档位，黑箱/盲区状态原样保留", backupPath)
+	return true, nil
+}
+
+func upgradeV15ToOpening(tx *gorm.DB) error {
+	var silos []model.Silo
+	if err := tx.Order("id ASC").Find(&silos).Error; err != nil {
+		return fmt.Errorf("load silos: %w", err)
+	}
+	for i := range silos {
+		// Re-save so the new archetype column round-trips explicitly; the zero
+		// value is the documented v15 semantics (no archetype), so no guessed
+		// tier is injected.
+		if err := tx.Save(&silos[i]).Error; err != nil {
+			return fmt.Errorf("resave silo %d: %w", silos[i].ID, err)
+		}
+	}
+	if err := tx.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: openingSaveVersion}).Error; err != nil {
+		return fmt.Errorf("bump save meta: %w", err)
+	}
+
+	var checkSilos []model.Silo
+	if err := tx.Order("id ASC").Find(&checkSilos).Error; err != nil {
+		return fmt.Errorf("post-write verification failed: reload silos: %w", err)
+	}
+	if len(checkSilos) != len(silos) {
+		return fmt.Errorf("post-write verification failed: silo count changed")
+	}
+	for i := range checkSilos {
+		if checkSilos[i].Archetype != "" {
+			return fmt.Errorf("post-write verification failed: silo %d gained archetype %q during migration",
+				checkSilos[i].ID, checkSilos[i].Archetype)
+		}
+	}
+	var checkMeta model.SaveMeta
+	if err := tx.First(&checkMeta, "`key` = ?", saveMetaKey).Error; err != nil {
+		return fmt.Errorf("post-write verification failed: meta missing: %w", err)
+	}
+	if checkMeta.SaveVersion != openingSaveVersion {
+		return fmt.Errorf("post-write verification failed: version = %d, want %d", checkMeta.SaveVersion, openingSaveVersion)
 	}
 	return nil
 }

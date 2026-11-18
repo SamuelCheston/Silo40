@@ -94,9 +94,9 @@ r 采用指派月索引：月 t 指派、月 t+1 本地相生效（`LastAssigned
 
 ## 6. 存档升级 v14 → v15
 
-- `CurrentSaveVersion = 15`；`UpgradeV14ToBlackBoxSave`（仅 `SaveVersion == 14` 执行；备份 + 单事务 + 回读校验；固定目标版本）。版本与并行轨协调：opening-variability 分支亦声明 v15，按合入顺序裁决，先合入者保留。
+- 本层固定占用 v15：`CurrentSaveVersion` 在开局线落地后为 16；`UpgradeV14ToBlackBoxSave`（仅 `SaveVersion == 14` 执行；备份 + 单事务 + 回读校验；固定目标版本）。版本与并行轨协调：opening-variability 亦声明 v15，按合入顺序裁决先合入者保留 v15，开局线顺延为 v16（`UpgradeV15ToOpeningSave`）。
 - 升级器不回填任何推测状态：新字段零值写入，零值 = 功能未启用 = 旧档逐位不变；`Belief` 先验初始化发生在运行时首次启用（黑箱系列 01 卷 §8）。
-- 迁移链连续：v12→v13（谈判）→ v14（渗透）→ v15，前两段语义不动。
+- 迁移链连续：v12→v13（谈判）→ v14（渗透）→ v15（黑箱）→ v16（开局原型），前置语义不动。
 
 ## 7. 玩家侧呈现（黑箱系列 04 卷权威）
 

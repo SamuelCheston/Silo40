@@ -126,6 +126,11 @@ func (a *App) startup(ctx context.Context) {
 	if _, err := service.UpgradeV14ToBlackBoxSave(a.db, dbFileName); err != nil {
 		log.Fatalf("v14 black-box upgrade failed: %v", err)
 	}
+	// v15 black-box saves gain the station-archetype fact
+	// (19-opening-variability); zero = no archetype = behaviour unchanged.
+	if _, err := service.UpgradeV15ToOpeningSave(a.db, dbFileName); err != nil {
+		log.Fatalf("v15 opening upgrade failed: %v", err)
+	}
 
 	// 有状态游戏会话服务 (后端为唯一事实来源)
 	a.gameService = service.NewGameService(db)

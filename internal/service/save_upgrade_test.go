@@ -8,10 +8,26 @@ import (
 	"strings"
 	"testing"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 
 	"gorm.io/gorm"
 )
+
+// downgradeSaveMeta 模拟低版本存档：回退版本标记，并清空该版本之后才出现
+// 的写入 (v16 的原型字段)——用当前代码建档的夹具游戏会带原型，模拟旧档必
+// 须把它清掉，否则等于给旧档注入了新时代写入方。
+func downgradeSaveMeta(t *testing.T, svc *GameService, version int) {
+	t.Helper()
+	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: version}).Error; err != nil {
+		t.Fatalf("downgrade meta: %v", err)
+	}
+	if version < 16 {
+		if err := svc.db.Model(&model.Silo{}).Where("1 = 1").Update("archetype", "").Error; err != nil {
+			t.Fatalf("strip archetype for pre-v16 save: %v", err)
+		}
+	}
+}
 
 // setupLegacyDB 造一份"旧档"：完整游戏数据 + 无版本标记 + 无世界层
 // (v1 之前的单堡形态)。
@@ -259,9 +275,7 @@ func TestUpgradeV1ToWorldSave(t *testing.T) {
 	if err := svc.db.Model(&model.Silo{}).Where("id = ?", ActiveSiloID).Update("world_id", 0).Error; err != nil {
 		t.Fatalf("strip silo world link: %v", err)
 	}
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 1}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, 1)
 
 	upgraded, err := UpgradeV1ToWorldSave(svc.db, dbPath)
 	if err != nil {
@@ -367,9 +381,7 @@ func TestUpgradeV2ToTwoSiloSave(t *testing.T) {
 	createVersionTestGame(t, svc)
 
 	// 把 v3 存档降级回 v2 形态：版本标记回 2、清特工堡归属。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: worldModelSaveVersion}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, worldModelSaveVersion)
 	if err := svc.db.Model(&model.Agent{}).Where("id = ?", ActiveAgentID).Update("silo_id", 0).Error; err != nil {
 		t.Fatalf("strip agent silo link: %v", err)
 	}
@@ -452,9 +464,7 @@ func TestUpgradeV3ToFactionIdentitySave(t *testing.T) {
 	}
 
 	// 降级回 v3 形态：版本标记回 3，清空派系身份字段 (模拟旧档无这些列值)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: twoSiloSaveVersion}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, twoSiloSaveVersion)
 	if err := svc.db.Model(&model.Faction{}).Where("1 = 1").
 		Updates(map[string]interface{}{"stance": "", "memory": nil, "demands": nil}).Error; err != nil {
 		t.Fatalf("strip faction identity fields: %v", err)
@@ -525,9 +535,7 @@ func TestUpgradeV4ToPlayableWorldSave(t *testing.T) {
 	if err := svc.db.Save(&world).Error; err != nil {
 		t.Fatalf("strip playable fields: %v", err)
 	}
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: factionIdentitySaveVersion}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, factionIdentitySaveVersion)
 
 	upgraded, err := UpgradeV4ToPlayableWorldSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -578,9 +586,7 @@ func TestUpgradeV4ToPlayableWorldTransactionRollsBack(t *testing.T) {
 	if err := svc.db.Save(&world).Error; err != nil {
 		t.Fatalf("strip playable fields: %v", err)
 	}
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: factionIdentitySaveVersion}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, factionIdentitySaveVersion)
 	if err := backupSaveFile(svc.db, dbPath+".bak-test"); err != nil {
 		t.Fatalf("backup: %v", err)
 	}
@@ -624,9 +630,7 @@ func TestUpgradeV9ToPreparationSave(t *testing.T) {
 	svc := newVersionTestService(t, dbPath)
 	createVersionTestGame(t, svc)
 	// 模拟 v9 存档：只回退版本标记 (新字段零值即 v9 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: endingsSaveVersion}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, endingsSaveVersion)
 
 	upgraded, err := UpgradeV9ToPreparationSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -679,6 +683,10 @@ func TestUpgradeV9ToPreparationSave(t *testing.T) {
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
 	}
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
@@ -698,9 +706,7 @@ func TestUpgradeV10ToOutsideSave(t *testing.T) {
 	svc := newVersionTestService(t, dbPath)
 	createVersionTestGame(t, svc)
 	// 模拟 v10 存档：只回退版本标记 (新字段零值即 v10 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 10}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, 10)
 
 	upgraded, err := UpgradeV10ToOutsideSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -740,6 +746,10 @@ func TestUpgradeV10ToOutsideSave(t *testing.T) {
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
 	}
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
@@ -759,9 +769,7 @@ func TestUpgradeV11ToLineShiftsSave(t *testing.T) {
 	svc := newVersionTestService(t, dbPath)
 	createVersionTestGame(t, svc)
 	// 模拟 v11 存档：只回退版本标记 (新字段零值即 v11 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 11}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, 11)
 
 	upgraded, err := UpgradeV11ToLineShiftsSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -795,6 +803,10 @@ func TestUpgradeV11ToLineShiftsSave(t *testing.T) {
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
 	}
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
@@ -815,9 +827,7 @@ func TestUpgradeV12ToNegotiationSave(t *testing.T) {
 	svc := newVersionTestService(t, dbPath)
 	createVersionTestGame(t, svc)
 	// 模拟 v12 存档：只回退版本标记 (新字段零值即 v12 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 12}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, 12)
 
 	upgraded, err := UpgradeV12ToNegotiationSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -854,6 +864,10 @@ func TestUpgradeV12ToNegotiationSave(t *testing.T) {
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
 	}
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
@@ -880,9 +894,7 @@ func TestUpgradeV13ToPermeationSave(t *testing.T) {
 		t.Fatalf("seed department belief: %v", err)
 	}
 	// 模拟 v13 存档：只回退版本标记 (新字段零值即 v13 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 13}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	downgradeSaveMeta(t, svc, 13)
 
 	upgraded, err := UpgradeV13ToPermeationSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -920,6 +932,10 @@ func TestUpgradeV13ToPermeationSave(t *testing.T) {
 	upgradedV15, err := UpgradeV14ToBlackBoxSave(svc.db, dbPath)
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
+	}
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
 	}
 
 	fresh := newVersionTestService(t, dbPath)
@@ -971,10 +987,8 @@ func TestUpgradeV14ToBlackBoxSave(t *testing.T) {
 	if err := svc.db.First(&worldBefore, ActiveWorldID).Error; err != nil {
 		t.Fatalf("load world before upgrade: %v", err)
 	}
-	// 模拟 v14 存档：只回退版本标记 (新字段零值即 v14 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 14}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	// 模拟 v14 存档：只回退版本标记 (新字段零值即 v14 语义)，并清掉 v16 原型。
+	downgradeSaveMeta(t, svc, 14)
 
 	upgraded, err := UpgradeV14ToBlackBoxSave(svc.db, dbPath)
 	if err != nil || !upgraded {
@@ -1034,9 +1048,14 @@ func TestUpgradeV14ToBlackBoxSave(t *testing.T) {
 		}
 	}
 
+	// 启动链继续 v15 → v16 (开局可变性)，Resume 才接受存档。
+	if upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath); err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
+
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume migrated v15 save: %v", err)
+		t.Fatalf("resume migrated v16 save: %v", err)
 	}
 
 	again, err := UpgradeV14ToBlackBoxSave(svc.db, dbPath)
@@ -1045,12 +1064,65 @@ func TestUpgradeV14ToBlackBoxSave(t *testing.T) {
 	}
 }
 
-// 迁移链连续性：v12 存档一路升到 v15 (v12→v13→v14→v15 逐跳断言)，证明
-// 前两段迁移器 (谈判层/时间渗透) 未被破坏——每一跳都真实执行、写入各自的
+// v15 → v16：驻地原型标识空起步 (19-opening-variability §3.3)。原型是建档时
+// 写入的既成事实，v15 时代没有任何写入方，升级不回填推测档位——零值 = 无原
+// 型 = 旧档行为逐位不变；回读校验所有堡原型字段为空、堡数不变，且黑箱层状态
+// (v15 已启用/未启用) 原样保留。
+func TestUpgradeV15ToOpeningSave(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "v16opening.db")
+	svc := newVersionTestService(t, dbPath)
+	createVersionTestGame(t, svc)
+	// 模拟 v15 存档：只回退版本标记，并清空 v16 才出现的原型字段。
+	downgradeSaveMeta(t, svc, 15)
+
+	upgraded, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgraded {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgraded, err)
+	}
+	backups, _ := filepath.Glob(dbPath + ".bak-*-v16opening")
+	if len(backups) != 1 {
+		t.Fatalf("expected one opening backup, got %v", backups)
+	}
+
+	var meta model.SaveMeta
+	if err := svc.db.First(&meta, "`key` = ?", saveMetaKey).Error; err != nil {
+		t.Fatalf("meta missing: %v", err)
+	}
+	if meta.SaveVersion != openingSaveVersion {
+		t.Fatalf("meta version = %d, want %d", meta.SaveVersion, openingSaveVersion)
+	}
+
+	var silos []model.Silo
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("reload silos: %v", err)
+	}
+	for i := range silos {
+		if silos[i].Archetype != "" {
+			t.Fatalf("silo %d gained archetype %q during migration", silos[i].ID, silos[i].Archetype)
+		}
+	}
+
+	fresh := newVersionTestService(t, dbPath)
+	if err := fresh.Resume(); err != nil {
+		t.Fatalf("resume migrated v16 save: %v", err)
+	}
+	// 零值原型 = 无原型：读档后月度权威推进读默认配置，行为逐位不变。
+	if got := engine.AuthorityConfigFor(fresh.silo); got != engine.DefaultAuthorityConfig() {
+		t.Fatalf("zero archetype must read default authority config, got %+v", got)
+	}
+
+	again, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || again {
+		t.Fatalf("v16 save must skip migration: upgraded=%v err=%v", again, err)
+	}
+}
+
+// 迁移链连续性：v12 存档一路升到 v16 (v12→v13→v14→v15→v16 逐跳断言)，证明
+// 前置迁移器 (谈判层/时间渗透/黑箱层) 未被破坏——每一跳都真实执行、写入各自的
 // 固定目标版本，且各自的新字段保持零值语义；SafeguardRisk 逐跳数值不动；
-// 三跳各留一份带后缀的备份；全程结束后 Resume 接受存档。
-func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "v12to15chain.db")
+// 四跳各留一份带后缀的备份；全程结束后 Resume 接受存档。
+func TestUpgradeChainV12ToV16Continuous(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "v12to16chain.db")
 	svc := newVersionTestService(t, dbPath)
 	if _, err := svc.CreateGame(threeSiloRequest(226)); err != nil {
 		t.Fatalf("create game: %v", err)
@@ -1092,10 +1164,9 @@ func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
 			}
 		}
 	}
-	// 模拟 v12 存档：只回退版本标记 (v13/v14/v15 新字段零值即 v12 语义)。
-	if err := svc.db.Save(&model.SaveMeta{Key: saveMetaKey, SaveVersion: 12}).Error; err != nil {
-		t.Fatalf("downgrade meta: %v", err)
-	}
+	// 模拟 v12 存档：只回退版本标记 (v13/v14/v15 新字段零值即 v12 语义)，
+	// 并清掉 v16 原型 (当前代码建档会写入原型，旧档不应带)。
+	downgradeSaveMeta(t, svc, 12)
 
 	// 跳一：v12 → v13 (谈判层)：谈判状态零值 = 无信道。
 	upgradedV13, err := UpgradeV12ToNegotiationSave(svc.db, dbPath)
@@ -1162,8 +1233,24 @@ func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
 	}
 	assertRisksIntact("v14→v15")
 
-	// 三跳各自留一份带后缀的备份。
-	for _, suffix := range []string{"v13negotiation", "v14permeation", "v15blackbox"} {
+	// 跳四：v15 → v16 (开局可变性 / 驻地原型)：原型字段零值 = 无原型。
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
+	assertMetaVersion(openingSaveVersion)
+	if err := svc.db.Order("id ASC").Find(&silos).Error; err != nil {
+		t.Fatalf("reload silos after v16: %v", err)
+	}
+	for i := range silos {
+		if silos[i].Archetype != "" {
+			t.Fatalf("silo %d gained archetype %q after v15→v16", silos[i].ID, silos[i].Archetype)
+		}
+	}
+	assertRisksIntact("v15→v16")
+
+	// 四跳各自留一份带后缀的备份。
+	for _, suffix := range []string{"v13negotiation", "v14permeation", "v15blackbox", "v16opening"} {
 		matches, _ := filepath.Glob(dbPath + ".bak-*-" + suffix)
 		if len(matches) != 1 {
 			t.Fatalf("expected one %s backup, got %v", suffix, matches)
@@ -1172,6 +1259,11 @@ func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
-		t.Fatalf("resume v12→v15 chain-migrated save: %v", err)
+		t.Fatalf("resume v12→v16 chain-migrated save: %v", err)
+	}
+
+	again, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || again {
+		t.Fatalf("v16 save must skip migration: upgraded=%v err=%v", again, err)
 	}
 }

@@ -71,6 +71,11 @@ func TestUpgradeV7ToAuthoritySaveReadbackAndResume(t *testing.T) {
 	if err != nil || !upgradedV15 {
 		t.Fatalf("v14 black-box upgrade failed: upgraded=%v err=%v", upgradedV15, err)
 	}
+	// The startup chain continues v15 → v16 before Resume accepts the save.
+	upgradedV16, err := UpgradeV15ToOpeningSave(svc.db, dbPath)
+	if err != nil || !upgradedV16 {
+		t.Fatalf("v15 opening upgrade failed: upgraded=%v err=%v", upgradedV16, err)
+	}
 
 	fresh := newVersionTestService(t, dbPath)
 	if err := fresh.Resume(); err != nil {
@@ -127,6 +132,8 @@ func downgradeToV7AuthorityFixture(t *testing.T, svc *GameService) map[uint]floa
 		silo.Legitimacy = legacy[silo.ID]
 		silo.Mayor = model.MayorOffice{}
 		silo.Authority = model.ShadowAuthority{}
+		// v7 时代没有原型写入方：模拟旧档必须清掉 v15 字段。
+		silo.Archetype = ""
 		if err := svc.db.Save(silo).Error; err != nil {
 			t.Fatalf("downgrade silo %d: %v", silo.ID, err)
 		}
