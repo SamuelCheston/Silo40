@@ -123,12 +123,17 @@ function NegotiationDetail({ silo }: { silo: any }) {
         );
     }
     const log = (negotiation.log || []).slice(-4).reverse();
+    // T2-4 呈现通道 (20 §4.2)：保障可信度被侵蚀后接触卡措辞变模糊，
+    // 不给数值提示；未侵蚀时保持原精确口径。
+    const leanText = silo?.countermeasure?.guarantee_eroded
+        ? "口风含糊，听不出准话"
+        : negotiationLeanLabel(negotiation.mayor_lean || 0);
     return (
         <VStack align="stretch" gap={1}>
             <Text fontSize="xs" color="gray.700">
                 谈判：信道畅通 · 已交换 {negotiation.rounds || 0} 回合 ·
                 市长性情 {negotiationDispositionLabel[negotiation.mayor_disposition] || "未知"} ·
-                市长此刻倾向 {negotiationLeanLabel(negotiation.mayor_lean || 0)}
+                市长此刻倾向 {leanText}
                 {negotiation.rebel_posture ? ` · 叛乱方姿态 ${negotiationPostureLabel[negotiation.rebel_posture] || negotiation.rebel_posture}` : ""}
             </Text>
             {negotiation.offer_on_table && (

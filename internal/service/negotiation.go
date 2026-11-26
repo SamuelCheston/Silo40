@@ -41,6 +41,16 @@ func negotiationLeanLabel(lean float64) string {
 	}
 }
 
+// negotiationLeanRead T2-4 的呈现通道 (20 §4.2)：保障可信度被侵蚀后，
+// 中间人听不准市长办公室的口风——叙事与接触卡措辞变模糊，不给任何
+// 数值提示；未侵蚀时保持原精确口径。
+func negotiationLeanRead(silo *model.Silo) string {
+	if silo.Countermeasure.GuaranteeEroded {
+		return "口风含糊，听不出准话"
+	}
+	return negotiationLeanLabel(silo.Negotiation.MayorLean)
+}
+
 // negotiationDispositionLabel 市长性情的中文口径。
 func negotiationDispositionLabel(disposition string) string {
 	switch disposition {
@@ -124,7 +134,7 @@ func negotiationRoundResultSuffix(result *engine.NegotiationRoundResult) string 
 func (s *GameService) negotiationRoundStories(silo *model.Silo, result *engine.NegotiationRoundResult) []model.StoryEvent {
 	stories := []model.StoryEvent{}
 	year, month := silo.CurrentYear, silo.CurrentMonth
-	lean := negotiationLeanLabel(silo.Negotiation.MayorLean)
+	lean := negotiationLeanRead(silo)
 	add := func(key, title, description string) {
 		stories = append(stories, model.StoryEvent{
 			ID:          fmt.Sprintf("negotiation:%d:%d:%d:%s", year, month, silo.ID, key),
@@ -169,7 +179,7 @@ func (s *GameService) negotiationRoundStories(silo *model.Silo, result *engine.N
 				"叛乱方没有放松压力：更多的部门加入了不合作的行列。")
 		case model.NegotiationPostureProbe:
 			add("rebels_probe", "叛乱方试探市长倾向",
-				fmt.Sprintf("中间人又递了一轮话，试探市长办公室的口风。市长此刻的倾向：%s。", negotiationLeanLabel(silo.Negotiation.MayorLean)))
+				fmt.Sprintf("中间人又递了一轮话，试探市长办公室的口风。市长此刻的倾向：%s。", negotiationLeanRead(silo)))
 		case model.NegotiationPostureOffer:
 			add("rebels_offer", "叛乱方酝酿递出条款",
 				"叛乱方领导层认为时机接近成熟，正在酝酿一份正式的妥协条款——也许该把它递上桌面了。")

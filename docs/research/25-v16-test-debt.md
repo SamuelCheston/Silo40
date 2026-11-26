@@ -431,3 +431,18 @@ TestInformationEndingPlayableFromNewGame/{bedrock,rift} 随同批流通门重调
   通用口径自动生效，无 Go 改动。
 - 观测项：`TestT31bSilentProbeLocationLock` 定点——复核期 UI 灰置 +
   服务器拒绝、到期恢复；既有特质可见性两测试复跑绿。
+
+### 缺口 C：T2-4 谈判措辞模糊化（§4.2 呈现通道）
+
+- 机制：数值侵蚀（Guarantee −0.15、one-shot）第 5 批已在；缺的是呈现
+  通道——「谈判接触卡措辞变模糊（内容层），没有任何数值弹窗」。新增
+  `negotiationLeanRead(silo)`：`Countermeasure.GuaranteeEroded` 为 true
+  时返回「口风含糊，听不出准话」，否则原 `negotiationLeanLabel` 精确
+  口径；`negotiationRoundStories` 的拖延/镇压维持/提案/试探四处口径
+  统一改读此 helper。前端接触卡（LinesPanel `NegotiationDetail`）同读
+  `silo.countermeasure.guarantee_eroded`，侵蚀后倾向措辞同样模糊。
+  不新增 RNG、不改回合决策与权重，纯呈现层。
+- 观测项：`TestT24NegotiationWordingBlursAfterErosion` 定点——未侵蚀
+  基线两条叙事（talk+probe）报精确「准备妥协」；PrepExposure=0.4 经
+  `runCountermeasureMonth` 置 GuaranteeEroded 后，两条叙事均含「口风
+  含糊」且不再泄漏精确倾向。前端 `tsc --noEmit` 绿。

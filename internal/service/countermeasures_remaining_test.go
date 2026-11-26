@@ -323,6 +323,43 @@ func TestT24GuaranteeErosionOnce(t *testing.T) {
 	}
 }
 
+// T2-4 呈现通道 (20 §4.2)：保障可信度被侵蚀后，谈判叙事与接触卡措辞
+// 变模糊 (同一账本 GuaranteeEroded 驱动)，不给数值提示；未侵蚀时保持
+// 精确口径。拖延与试探两条叙事都读同一口径。
+func TestT24NegotiationWordingBlursAfterErosion(t *testing.T) {
+	svc := counterTestService(t)
+	svc.silo.Negotiation = model.NegotiationState{Initialized: true, ChannelOpen: true, MayorLean: 0.8}
+	result := &engine.NegotiationRoundResult{
+		MayorPath:    model.NegotiationPathTalk,
+		RebelPosture: model.NegotiationPostureProbe,
+	}
+
+	// 基线：未侵蚀时两条叙事都报精确倾向 (0.8 → 准备妥协)。
+	baseline := svc.negotiationRoundStories(svc.silo, result)
+	if len(baseline) != 2 {
+		t.Fatalf("baseline stories = %d, want 2 (talk + probe)", len(baseline))
+	}
+	for _, story := range baseline {
+		if !strings.Contains(story.Description, "准备妥协") {
+			t.Fatalf("baseline story lacks precise lean: %q", story.Description)
+		}
+	}
+
+	svc.silo.EscapePrep.PrepExposure = 0.4
+	svc.runCountermeasureMonth(svc.silo)
+	if !svc.silo.Countermeasure.GuaranteeEroded {
+		t.Fatal("T2-4 flag not set")
+	}
+	for _, story := range svc.negotiationRoundStories(svc.silo, result) {
+		if !strings.Contains(story.Description, "口风含糊") {
+			t.Errorf("eroded story not blurred: %q", story.Description)
+		}
+		if strings.Contains(story.Description, "准备妥协") {
+			t.Errorf("eroded story still leaks precise lean: %q", story.Description)
+		}
+	}
+}
+
 // T3-1b：复核期次月灰置地点动作；复查期灰置职务动作；抹除准备期灰置
 // 秘密行动 (suspicion ≥ 0.7)。三级绑定都走既有门控与 DisabledReason。
 func TestT31bIdentityBindingsGateActions(t *testing.T) {
