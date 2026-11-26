@@ -652,12 +652,25 @@ func TestBedrockInformationLinePlayable(t *testing.T) {
 		count(action)
 		return true
 	}
+	// 25~85 等待期校准观测 (20 §6.3/§7.3①)：T1-3/T3-2 首触发月
+	// (只读采样, 不改断言语义)。-1 = 全程未触发。
+	firstCooldownMonth, firstContactMonth := -1, -1
 	passTime := func() {
 		t.Helper()
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance bedrock INFORMATION line: %v", err)
 		}
 		tr.sample(svc)
+		monthAbs := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - tr.startAbs
+		for i := range svc.silo.Professions {
+			name := svc.silo.Professions[i].Name
+			if firstCooldownMonth < 0 && svc.silo.Countermeasure.RelationCooldown[name] > 0 {
+				firstCooldownMonth = monthAbs
+			}
+			if firstContactMonth < 0 && svc.silo.Countermeasure.ContactWatch[name] > 0 {
+				firstContactMonth = monthAbs
+			}
+		}
 	}
 	// 服务端权威成本口径 (含规范冲突上浮；无声探查 = 2×)。
 	resolvedCost := func(actionType model.AgentActionType, target string) float64 {
@@ -1020,4 +1033,6 @@ func TestBedrockInformationLinePlayable(t *testing.T) {
 	}
 	t.Logf("bedrock INFORMATION (seed %d): settled %d-%02d in %d months, W_min=%.2f suspicion_peak=%.3f rebellion=%.3f silent_uses=%d",
 		seed, svc.silo.CurrentYear, svc.silo.CurrentMonth, tr.months(svc), tr.wMin, tr.susMax, svc.silo.Rebellion, silentUses)
+	t.Logf("[Countermeasure] bedrock-info 等待期校准 25~85: T1-3 首触发第 %d 月 / T3-2 首触发第 %d 月 (-1=全程未触发)",
+		firstCooldownMonth, firstContactMonth)
 }

@@ -552,6 +552,7 @@ func TestTerminationChannelCountermeasurePlayableFromNewGame(t *testing.T) {
 //     观测项 2 的口径只记录实测结算月。
 type t31bLockLedger struct {
 	lastTs        int
+	startTs       int
 	prevLoc       int
 	prevProf      int
 	locGrants     int
@@ -559,6 +560,10 @@ type t31bLockLedger struct {
 	locMonths     int
 	profMonths    int
 	frictionWaits int
+	// 25~85 等待期校准观测 (20 §6.3/§7.3①)：首授灰距开局月数,
+	// 0 = 全程未授灰 (锁需先有身份查询动作, 不会落在第 0 月)。
+	firstLocMonth  int
+	firstProfMonth int
 }
 
 func (l *t31bLockLedger) observe(silo *model.Silo) {
@@ -567,12 +572,21 @@ func (l *t31bLockLedger) observe(silo *model.Silo) {
 		return
 	}
 	l.lastTs = ts
+	if l.startTs == 0 {
+		l.startTs = ts
+	}
 	loc, prof := silo.Countermeasure.LocationLockMonths, silo.Countermeasure.ProfessionLockMonths
 	if loc > 0 && l.prevLoc == 0 {
 		l.locGrants++
+		if l.firstLocMonth == 0 {
+			l.firstLocMonth = (ts - l.startTs) / daysPerMonth
+		}
 	}
 	if prof > 0 && l.prevProf == 0 {
 		l.profGrants++
+		if l.firstProfMonth == 0 {
+			l.firstProfMonth = (ts - l.startTs) / daysPerMonth
+		}
 	}
 	if loc > 0 {
 		l.locMonths++
@@ -590,8 +604,9 @@ func (l *t31bLockLedger) report(t *testing.T, route string, settleYear, settleMo
 	t.Helper()
 	grants := l.locGrants + l.profGrants
 	frictionAP := float64(l.frictionWaits) * 3.0
-	t.Logf("[Countermeasure] %s T3-1b 观测账: 授灰 %d 次 (地点窗 %d / 职务窗 %d，日常绑定上限各 1 次，触顶=%v) / 锁月 地点 %d、职务 %d / 结算月 %d-%02d (无反制基线数字，按实测月记录) / 摩擦 AP=%.1f (灰置等待 %d 月 × 3.0 AP/月)",
+	t.Logf("[Countermeasure] %s T3-1b 观测账: 授灰 %d 次 (地点窗 %d / 职务窗 %d，日常绑定上限各 1 次，触顶=%v) / 首授灰 地点第 %d 月、职务第 %d 月 [等待期校准 25~85] / 锁月 地点 %d、职务 %d / 结算月 %d-%02d (无反制基线数字，按实测月记录) / 摩擦 AP=%.1f (灰置等待 %d 月 × 3.0 AP/月)",
 		route, grants, l.locGrants, l.profGrants, l.locGrants >= 1 && l.profGrants >= 1,
+		l.firstLocMonth, l.firstProfMonth,
 		l.locMonths, l.profMonths, settleYear, settleMonth, frictionAP, l.frictionWaits)
 	if grants == 0 {
 		t.Errorf("%s: T3-1b 全程 0 次授灰，地点/职务锁从未点火，门槛脱离真实玩法 (20 分册 §7.3 观测项 1)", route)
