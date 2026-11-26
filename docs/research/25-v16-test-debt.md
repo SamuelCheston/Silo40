@@ -409,3 +409,12 @@ TestInformationEndingPlayableFromNewGame/{bedrock,rift} 随同批流通门重调
   不成熟）。
 - 观测项：`TestLeakObservationFromVerifyPublish` 定点——两部门 leak B>0、
   发布第二次增量 < 首次增量（同源折减）、`ApplyPermeation` 后 leak 不成熟。
+
+### 缺口 B：无声探查地点锁（T3-1b，§3.3）
+
+- 机制：`action_silent_probe` 的 `available` 由 `{}` 改为
+  `identity_location_lock ≤ 0`，与 Gather 同锁；reason 覆盖「例行核查
+  期间不便前往」，特质解锁口径不变。服务器侧 `validateActionGate`
+  通用口径自动生效，无 Go 改动。
+- 观测项：`TestT31bSilentProbeLocationLock` 定点——复核期 UI 灰置 +
+  服务器拒绝、到期恢复；既有特质可见性两测试复跑绿。

@@ -310,6 +310,34 @@ func TestT31bIdentityBindingsGateActions(t *testing.T) {
 	}
 }
 
+// T3-1b 缺口B：无声探查与 Gather 同挂地点锁——复核期灰置 (UI 与服务器
+// 双侧)、窗口到期恢复；特质解锁口径不变。
+func TestT31bSilentProbeLocationLock(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Traits = append(svc.agent.Traits, "隐秘行事")
+	completeGateEvent(svc, "observation:first_local")
+	states := svc.statesMapFor(svc.silo.ID)
+	states["special:identity_query_local"] = model.ContentEventState{
+		SiloID: svc.silo.ID, EventKey: "special:identity_query_local", Triggered: true, TriggerCount: 1,
+	}
+	svc.runCountermeasureMonth(svc.silo)
+	if got := svc.silo.Countermeasure.LocationLockMonths; got != 1 {
+		t.Fatalf("location lock = %d months, want 1", got)
+	}
+	meta, visible := svc.applyActionGate(model.PlayerActionMeta{ID: "action_silent_probe", ActionType: model.ActionSilentProbe, Enabled: true})
+	if !visible || meta.Enabled || meta.DisabledReason != "需要特质：隐秘行事；例行核查期间不便前往" {
+		t.Fatalf("silent probe gate = visible:%v enabled:%v reason:%q", visible, meta.Enabled, meta.DisabledReason)
+	}
+	if err := svc.validateActionGate(model.AgentAction{Type: model.ActionSilentProbe, TargetDept: "IT", Cost: 2}); err == nil {
+		t.Fatal("silent probe executed during identity review lock")
+	}
+
+	svc.runCountermeasureMonth(svc.silo)
+	if meta, _ := svc.applyActionGate(model.PlayerActionMeta{ID: "action_silent_probe", ActionType: model.ActionSilentProbe, Enabled: true}); !meta.Enabled {
+		t.Fatalf("silent probe still disabled after expiry: %q", meta.DisabledReason)
+	}
+}
+
 // T3-2：部门泄漏 B ≥ 0.60 → 关系 −0.10、怀疑度 +0.03、接触动作 3 月
 // 不可用、月度故事；窗口到期恢复，同一部门不再二次触发。
 func TestT32ContactWatchCostsAndExpires(t *testing.T) {
