@@ -403,12 +403,25 @@ TestInformationEndingPlayableFromNewGame/{bedrock,rift} 随同批流通门重调
 ### 缺口 A：verify/publish 泄漏观察（§3.2）
 
 - 机制：verify/publish 的 effects 各给 IT/Judicial 记一条
-  `profession_belief_absorb`（fragment=`leak:<fact>`，强度=玩家确信 B，
-  Share 的 B_player 因子，不新造系数）；内容效果层新增同名 case，
-  直调 `AbsorbSharedFact`（与 Share 同一吸收公式、同源折减、只淡忘
-  不成熟）。
-- 观测项：`TestLeakObservationFromVerifyPublish` 定点——两部门 leak B>0、
-  发布第二次增量 < 首次增量（同源折减）、`ApplyPermeation` 后 leak 不成熟。
+  `profession_belief_absorb`（fragment=`leak:<fact>`，source=`player`）。
+  强度返工为与 Share 同口径 `leakAbsorbed = B·(0.5+0.5·conn_w)·(0.5+0.5·pro_foreign_w)`
+  逐观察方计算（首版直传玩家 B 过高，见下裁决）；内容效果层与 mechanics
+  层同名 case 对 leak 事实改走 `AbsorbLeakObservation`。
+- §3.2 按月去重实装：`AbsorbLeakObservation` 去重键
+  `leak:<fact>:<actor>:<年-月>`（年-月取 silo.CurrentYear/CurrentMonth），
+  同一人同一事实同月只记一次观察，跨月仍累积、同源按 IndependenceRe 折减、
+  只淡忘不成熟。Share/verify/publish 三通道共用此键。
+- bedrock 裁决（本窗逐档禁用 + 轨迹差分实验）：红由缺口 A 的 leak 观察使
+  Judicial B≥0.45 → T1-3 关系冷却触发所致，watch/保障/身份锁均非必要。
+  冷却乘数 0.5↔0.75 逐位无关——效应是二值的：冷却经 NPC 部门间建联
+  （npc.go 政策选 BuildConnection）扰动关系网，混沌放大击穿法治线 0.06 的
+  publishW 余量。修复：T1-3 摩擦限定 `ctx.actor.kind === "PLAYER"`（§6.1
+  摩擦预算以玩家 AP 计，NPC 关系漂移属环境背景不受扰），与 L103 泄漏观察
+  同口径。修复后 bedrock 结算 129-08 / publishW=41.94 / 窗口 86，与 main
+  基线逐位一致；T1-3 定点（玩家建联减半）仍绿。
+- 观测项：`TestLeakObservationFromVerifyPublish`（两部门 leak B>0、跨月发布
+  增量 < 首次、`ApplyPermeation` 后不成熟）+ `TestLeakObservationMonthlyDedup`
+  （同月重复分享 B 不变、跨月累积且同源折减）。
 
 ### 缺口 B：无声探查地点锁（T3-1b，§3.3）
 

@@ -495,6 +495,31 @@ func AbsorbSharedFact(cfg InformationConfig, beliefs *[]model.FactBelief, factID
 	return ObserveFact(cfg, belief, spec, obsID, clamp01(strength)*independence)
 }
 
+// AbsorbLeakObservation 20 分册 §3.2 泄漏观察吸收：与 Share 同款公式
+// (首次独立来源、其后同源按 IndependenceRe 折减)，但去重键为
+// leak:<fact_id>:<actor>:<年-月>——同一人同一事实同月只记一次观察，
+// 重复流通不刷反制确信；跨月流通仍累积 (边际递减)。factID 已含 leak: 前缀。
+func AbsorbLeakObservation(cfg InformationConfig, beliefs *[]model.FactBelief, factID, sourceTag string, year, month int, strength float64) bool {
+	belief := EnsureBeliefIn(beliefs, factID)
+	if belief == nil {
+		return false
+	}
+	prefix := factID + ":" + sourceTag + ":"
+	k := 0
+	for _, obs := range belief.Observations {
+		if strings.HasPrefix(obs, prefix) {
+			k++
+		}
+	}
+	independence := cfg.IndependenceNew
+	if k > 0 {
+		independence = cfg.IndependenceRe
+	}
+	obsID := prefix + strconv.Itoa(year) + "-" + strconv.Itoa(month)
+	spec := FragmentSpecFor(factID)
+	return ObserveFact(cfg, belief, spec, obsID, clamp01(strength)*independence)
+}
+
 // ApplyBeliefForgetting 部门信念层恒定淡忘 (25-information-economy §修复A)。
 // 确定性：每月每事实 B 减去 ForgetRateMonthly (下限 0)，无随机源；部门切片
 // 与信念切片均按既有持久化顺序遍历。仅部门层衰减：特工层不衰减 (见证者

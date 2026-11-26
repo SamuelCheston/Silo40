@@ -27,13 +27,13 @@ defineEvent({
       // 与具名人物按各自层级吸收 (§3.3)；丑闻动摇法警忠诚与司法部情绪
       // (§4：一次关键忠诚损失 ≈ -5，TODO(balance))。
       // 20 分册 §3.2：公开档同样给 IT/Judicial 记 leak 观察 (Share 同款
-      // 吸收、同源折减、只淡忘不成熟)；强度取玩家确信 B，不新造系数。
-      var b = playerConviction(ctx, fact);
+      // 吸收、同源折减、只淡忘不成熟)；强度与 Share 完全同口径：
+      // absorbed = B·transmit·receptivity 逐观察方计算，不直传原始确信。
       return {
         effects: [
           publicEvidenceRegister(fact, 1.0, 0.9),
-          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, value: b },
-          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, value: b },
+          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "IT") },
+          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "Judicial") },
           beliefObserve("departments", fact, 0.85),
           beliefObserve("residents", fact, 0.6),
           allianceLoyaltyDelta("bailiff", -0.25),
@@ -55,6 +55,29 @@ function playerConviction(ctx, fact) {
     if (beliefs[i].fact_id === fact) return Number(beliefs[i].b || 0);
   }
   return 0;
+}
+
+// Share 同款吸收强度 (common_actions.js §3.6)：
+// absorbed = B_player · (0.5+0.5·connection) · (0.5+0.5·pro_foreign)，
+// 连接与思潮都取观察方自己的，不新造系数。
+function leakAbsorbed(ctx, fact, watcher) {
+  var connections = (ctx.actor && ctx.actor.connections) || [];
+  var conn = 0;
+  for (var i = 0; i < connections.length; i++) {
+    if (connections[i].profession === watcher) {
+      conn = Number(connections[i].value || 0);
+      break;
+    }
+  }
+  var professions = ctx.professions || [];
+  var proForeign = 0;
+  for (var j = 0; j < professions.length; j++) {
+    if (professions[j].name === watcher) {
+      proForeign = Number((professions[j].ideologies || {}).pro_foreign || 0);
+      break;
+    }
+  }
+  return playerConviction(ctx, fact) * (0.5 + 0.5 * conn) * (0.5 + 0.5 * proForeign);
 }
 
 // 确定性选择：已核验、未发布、确信 ≥0.90 的核心事实，按 ID 升序取第一个。

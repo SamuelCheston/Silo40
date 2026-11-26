@@ -23,14 +23,14 @@ defineEvent({
       var fact = findVerifiableFact(ctx);
       if (fact === "") return {};
       // 20 分册 §3.2：送审本身是一次可被追查的流通——IT/Judicial 各记一条
-      // leak 观察，走 Share 同款吸收 (同源折减、只淡忘不成熟)。强度取玩家
-      // 对该事实的确信 B (Share 的 B_player 因子)，不新造系数。
-      var b = playerConviction(ctx, fact);
+      // leak 观察，走 Share 同款吸收 (同源折减、只淡忘不成熟)。强度与 Share
+      // 完全同口径：absorbed = B·transmit·receptivity 逐观察方计算，反制
+      // 观察不得比一次私下流通更强 (否则单次送审即触发关系冷却)。
       return {
         effects: [
           evidenceVerify(fact),
-          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, value: b },
-          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, value: b },
+          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "IT") },
+          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "Judicial") },
         ],
       };
     },
@@ -43,6 +43,29 @@ function playerConviction(ctx, fact) {
     if (beliefs[i].fact_id === fact) return Number(beliefs[i].b || 0);
   }
   return 0;
+}
+
+// Share 同款吸收强度 (common_actions.js §3.6)：
+// absorbed = B_player · (0.5+0.5·connection) · (0.5+0.5·pro_foreign)，
+// 连接与思潮都取观察方自己的，不新造系数。
+function leakAbsorbed(ctx, fact, watcher) {
+  var connections = (ctx.actor && ctx.actor.connections) || [];
+  var conn = 0;
+  for (var i = 0; i < connections.length; i++) {
+    if (connections[i].profession === watcher) {
+      conn = Number(connections[i].value || 0);
+      break;
+    }
+  }
+  var professions = ctx.professions || [];
+  var proForeign = 0;
+  for (var j = 0; j < professions.length; j++) {
+    if (professions[j].name === watcher) {
+      proForeign = Number((professions[j].ideologies || {}).pro_foreign || 0);
+      break;
+    }
+  }
+  return playerConviction(ctx, fact) * (0.5 + 0.5 * conn) * (0.5 + 0.5 * proForeign);
 }
 
 // 确定性选择：已核验名单之外、确信 ≥0.85 的核心事实，按 ID 升序取第一个。

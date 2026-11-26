@@ -54,11 +54,15 @@ func TestLeakObservationFromShareStaysImmature(t *testing.T) {
 }
 
 // 20 分册 §3.2：verify/publish 与 Share 一样给 IT/Judicial 留 leak 观察；
-// 同源折减 (第二次增量更小)、只淡忘永不成熟。
+// 强度与 Share 完全同口径 (B·transmit·receptivity 逐观察方)、同源折减
+// (第二次增量更小)、只淡忘永不成熟；低人脉下单次送审不触发关系冷却。
 func TestLeakObservationFromVerifyPublish(t *testing.T) {
 	svc := counterTestService(t)
 	svc.agent.Beliefs = []model.FactBelief{{FactID: "Judicial_1", B: 0.92}}
 	svc.agent.ActionPoints = 50
+	for _, name := range []string{"IT", "Judicial"} {
+		setConnection(t, svc, counterProfession(t, svc, name).ID, 0.2)
+	}
 
 	runAction := func(id string, cost float64) {
 		t.Helper()
@@ -88,8 +92,28 @@ func TestLeakObservationFromVerifyPublish(t *testing.T) {
 		if first[name] <= 0 {
 			t.Fatalf("%s did not observe the verify leak", name)
 		}
+		// 强度口径：absorbed = B·(0.5+0.5·connection)·(0.5+0.5·pro_foreign)
+		// 逐观察方计算后走同款吸收，不是玩家原始确信直传。
+		prof := counterProfession(t, svc, name)
+		conn := counterConnection(t, svc, prof.ID)
+		absorbed := 0.92 * (0.5 + 0.5*conn) * (0.5 + 0.5*prof.Ideologies["pro_foreign"])
+		var scratch []model.FactBelief
+		engine.AbsorbLeakObservation(engine.DefaultInformationConfig(), &scratch, engine.LeakFactPrefix+"Judicial_1", "player", 130, 1, absorbed)
+		want := scratch[0].B
+		if diff := first[name] - want; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("%s verify leak B = %.6f, want Share-formula absorbed %.6f", name, first[name], want)
+		}
 	}
 
+	// 低人脉 (0.2) 下单次送审不足以把泄漏确信推到 T1-3 冷却门槛 0.45。
+	if logs, stories := svc.runCountermeasureMonth(svc.silo); len(logs) != 0 || len(stories) != 0 {
+		t.Fatalf("single verify triggered countermeasures: %v %v", logs, stories)
+	}
+
+	// §3.2 去重键含年-月：同月重复流通不刷反制确信，跨月才记新观察。
+	if _, err := svc.PassTime(1); err != nil {
+		t.Fatalf("pass month before publish: %v", err)
+	}
 	runAction("publish_evidence", 20)
 	for _, name := range []string{"IT", "Judicial"} {
 		after := leakB(name)
@@ -109,6 +133,56 @@ func TestLeakObservationFromVerifyPublish(t *testing.T) {
 				t.Fatalf("%s leaked observation matured", name)
 			}
 		}
+	}
+}
+
+// 20 分册 §3.2 去重键 leak:<fact>:<actor>:<年-月>：同一人同一事实同月只记
+// 一次观察 (重复分享不刷反制确信)；跨月流通仍累积，且同源折减。
+func TestLeakObservationMonthlyDedup(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Beliefs = []model.FactBelief{{FactID: "Mayor_archive", B: 0.9}}
+	svc.agent.ActionPoints = 50
+	setConnection(t, svc, counterProfession(t, svc, "IT").ID, 0.2)
+
+	share := func() {
+		t.Helper()
+		result := svc.engine.ExecuteAgentAction(svc.silo, svc.agent, model.AgentAction{
+			Type: model.ActionShareInfo, TargetDept: "Supply", FragmentIds: []string{"Mayor_archive"}, Cost: 2,
+		})
+		if !result.Executed {
+			t.Fatalf("share not executed: %s", result.Message)
+		}
+	}
+	leakB := func() float64 {
+		for _, belief := range counterProfession(t, svc, "IT").Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Mayor_archive" {
+				return belief.B
+			}
+		}
+		return 0
+	}
+
+	share()
+	first := leakB()
+	if first <= 0 {
+		t.Fatal("first share did not leave a leak observation")
+	}
+	share()
+	if got := leakB(); got != first {
+		t.Fatalf("same-month repeat share changed leak B: %.6f -> %.6f", first, got)
+	}
+
+	if _, err := svc.PassTime(1); err != nil {
+		t.Fatalf("pass month: %v", err)
+	}
+	before := leakB()
+	share()
+	after := leakB()
+	if after <= before {
+		t.Fatalf("cross-month share not absorbed: %.6f -> %.6f", before, after)
+	}
+	if after-before >= first {
+		t.Errorf("same-source discount missing: first=%.6f later delta=%.6f", first, after-before)
 	}
 }
 

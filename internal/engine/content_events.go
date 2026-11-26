@@ -1464,9 +1464,14 @@ func applyContentEffect(effect ContentEffect, silo *model.Silo) {
 		}
 	case "profession_belief_absorb":
 		// 20 分册 §3.2：verify/publish 每次给 IT/Judicial 记一条 leak 观察，
-		// 与 Share 同款吸收 (同源折减、只淡忘不成熟)。来源固定玩家信道。
+		// 与 Share 同款吸收 (同源折减、只淡忘不成熟)、按年-月去重 (同月重复
+		// 流通不刷反制确信)。来源固定玩家信道。
 		if prof := findDept(silo, effect.Profession); prof != nil {
-			AbsorbSharedFact(DefaultInformationConfig(), &prof.Beliefs, effect.Fragment, "player", effect.Value)
+			if IsLeakFact(effect.Fragment) {
+				AbsorbLeakObservation(DefaultInformationConfig(), &prof.Beliefs, effect.Fragment, "player", silo.CurrentYear, silo.CurrentMonth, effect.Value)
+			} else {
+				AbsorbSharedFact(DefaultInformationConfig(), &prof.Beliefs, effect.Fragment, "player", effect.Value)
+			}
 		}
 	case "profession_ideology_delta_all":
 		for i := range silo.Professions {
