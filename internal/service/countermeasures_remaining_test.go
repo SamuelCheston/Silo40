@@ -53,6 +53,65 @@ func TestLeakObservationFromShareStaysImmature(t *testing.T) {
 	}
 }
 
+// 20 分册 §3.2：verify/publish 与 Share 一样给 IT/Judicial 留 leak 观察；
+// 同源折减 (第二次增量更小)、只淡忘永不成熟。
+func TestLeakObservationFromVerifyPublish(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Beliefs = []model.FactBelief{{FactID: "Judicial_1", B: 0.92}}
+	svc.agent.ActionPoints = 50
+
+	runAction := func(id string, cost float64) {
+		t.Helper()
+		action := model.AgentAction{Type: model.ActionPlayerEvent, ActionID: id, Cost: cost}
+		handled, result, err := svc.queuePlayerActionEvents(action)
+		if err != nil || !handled || !result.Executed {
+			t.Fatalf("%s failed: handled=%v result=%+v err=%v", id, handled, result, err)
+		}
+		svc.drainQueuedEvents()
+		svc.completePlayerAction(action)
+		svc.drainQueuedEvents()
+	}
+	leakB := func(name string) float64 {
+		prof := counterProfession(t, svc, name)
+		for _, belief := range prof.Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Judicial_1" {
+				return belief.B
+			}
+		}
+		return 0
+	}
+
+	runAction("verify_evidence", 15)
+	first := map[string]float64{}
+	for _, name := range []string{"IT", "Judicial"} {
+		first[name] = leakB(name)
+		if first[name] <= 0 {
+			t.Fatalf("%s did not observe the verify leak", name)
+		}
+	}
+
+	runAction("publish_evidence", 20)
+	for _, name := range []string{"IT", "Judicial"} {
+		after := leakB(name)
+		if after <= first[name] {
+			t.Fatalf("%s publish leak not absorbed: %.4f -> %.4f", name, first[name], after)
+		}
+		if after-first[name] >= first[name] {
+			t.Errorf("%s same-source discount missing: first=%.4f second delta=%.4f", name, first[name], after-first[name])
+		}
+	}
+
+	engine.ApplyPermeation(svc.silo, engine.InformationConfig{PermeationMonths: 1, QualRumor: 0})
+	for _, name := range []string{"IT", "Judicial"} {
+		prof := counterProfession(t, svc, name)
+		for _, belief := range prof.Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Judicial_1" && belief.Matured {
+				t.Fatalf("%s leaked observation matured", name)
+			}
+		}
+	}
+}
+
 func counterTestService(t *testing.T) *GameService {
 	t.Helper()
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "countermeasures.db"))

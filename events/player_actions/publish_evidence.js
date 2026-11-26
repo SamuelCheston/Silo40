@@ -26,9 +26,14 @@ defineEvent({
       // (TODO(balance): 之后接宣传/威望决定实际覆盖率)。公开传播让全部部门
       // 与具名人物按各自层级吸收 (§3.3)；丑闻动摇法警忠诚与司法部情绪
       // (§4：一次关键忠诚损失 ≈ -5，TODO(balance))。
+      // 20 分册 §3.2：公开档同样给 IT/Judicial 记 leak 观察 (Share 同款
+      // 吸收、同源折减、只淡忘不成熟)；强度取玩家确信 B，不新造系数。
+      var b = playerConviction(ctx, fact);
       return {
         effects: [
           publicEvidenceRegister(fact, 1.0, 0.9),
+          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, value: b },
+          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, value: b },
           beliefObserve("departments", fact, 0.85),
           beliefObserve("residents", fact, 0.6),
           allianceLoyaltyDelta("bailiff", -0.25),
@@ -43,6 +48,14 @@ defineEvent({
     },
   },
 });
+
+function playerConviction(ctx, fact) {
+  var beliefs = (ctx.actor && ctx.actor.beliefs) || [];
+  for (var i = 0; i < beliefs.length; i++) {
+    if (beliefs[i].fact_id === fact) return Number(beliefs[i].b || 0);
+  }
+  return 0;
+}
 
 // 确定性选择：已核验、未发布、确信 ≥0.90 的核心事实，按 ID 升序取第一个。
 function findPublishableFact(ctx) {

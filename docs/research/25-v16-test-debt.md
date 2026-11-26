@@ -393,3 +393,19 @@ TestInformationEndingPlayableFromNewGame/{bedrock,rift} 随同批流通门重调
 - 无固定时钟的宿主（越岭/法治/死亡/终止信道）：立场为带权随机抽签、
   锁窗/灰置无同路由无反制基线，按 §7.3 口径记实测月入观测账，
   不做漂移断言（避免把随机抽签当漂移噪声）。
+
+## 十三、反制设计卷对照缺口落地（2026-11-26，feat/cm-waiting-window）
+
+第 5 批只清测试账；本节按 20 分册逐条对照机制本体，补齐剩余缺口。
+三条硬约束不变：怀疑度只由动员范围与通信规模驱动、IT 响应带权随机
+三选一、无审计没收类直接剥夺。
+
+### 缺口 A：verify/publish 泄漏观察（§3.2）
+
+- 机制：verify/publish 的 effects 各给 IT/Judicial 记一条
+  `profession_belief_absorb`（fragment=`leak:<fact>`，强度=玩家确信 B，
+  Share 的 B_player 因子，不新造系数）；内容效果层新增同名 case，
+  直调 `AbsorbSharedFact`（与 Share 同一吸收公式、同源折减、只淡忘
+  不成熟）。
+- 观测项：`TestLeakObservationFromVerifyPublish` 定点——两部门 leak B>0、
+  发布第二次增量 < 首次增量（同源折减）、`ApplyPermeation` 后 leak 不成熟。

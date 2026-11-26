@@ -22,10 +22,28 @@ defineEvent({
     apply: function(ctx) {
       var fact = findVerifiableFact(ctx);
       if (fact === "") return {};
-      return { effects: [evidenceVerify(fact)] };
+      // 20 分册 §3.2：送审本身是一次可被追查的流通——IT/Judicial 各记一条
+      // leak 观察，走 Share 同款吸收 (同源折减、只淡忘不成熟)。强度取玩家
+      // 对该事实的确信 B (Share 的 B_player 因子)，不新造系数。
+      var b = playerConviction(ctx, fact);
+      return {
+        effects: [
+          evidenceVerify(fact),
+          { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, value: b },
+          { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, value: b },
+        ],
+      };
     },
   },
 });
+
+function playerConviction(ctx, fact) {
+  var beliefs = (ctx.actor && ctx.actor.beliefs) || [];
+  for (var i = 0; i < beliefs.length; i++) {
+    if (beliefs[i].fact_id === fact) return Number(beliefs[i].b || 0);
+  }
+  return 0;
+}
 
 // 确定性选择：已核验名单之外、确信 ≥0.85 的核心事实，按 ID 升序取第一个。
 function findVerifiableFact(ctx) {

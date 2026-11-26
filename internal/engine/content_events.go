@@ -691,6 +691,14 @@ func validateEffect(effect ContentEffect) error {
 		if strings.TrimSpace(effect.Observer) == "" {
 			return fmt.Errorf("belief_observe requires observer")
 		}
+	case "profession_belief_absorb":
+		// 20 分册 §3.2：verify/publish 的 leak 观察走 Share 同款吸收路径。
+		if strings.TrimSpace(effect.Profession) == "" {
+			return fmt.Errorf("profession_belief_absorb requires profession")
+		}
+		if strings.TrimSpace(effect.Fragment) == "" {
+			return fmt.Errorf("profession_belief_absorb requires fragment")
+		}
 	case "public_evidence_register":
 		// §3.7：登记公开证据 (provenance/coverage)；Q 与独立事实资格只读登记。
 		if strings.TrimSpace(effect.Fragment) == "" {
@@ -1453,6 +1461,12 @@ func applyContentEffect(effect ContentEffect, silo *model.Silo) {
 	case "profession_metric_delta":
 		if prof := findDept(silo, effect.Profession); prof != nil {
 			applyProfessionMetricDelta(silo, prof, effect.Metric, effect.Value)
+		}
+	case "profession_belief_absorb":
+		// 20 分册 §3.2：verify/publish 每次给 IT/Judicial 记一条 leak 观察，
+		// 与 Share 同款吸收 (同源折减、只淡忘不成熟)。来源固定玩家信道。
+		if prof := findDept(silo, effect.Profession); prof != nil {
+			AbsorbSharedFact(DefaultInformationConfig(), &prof.Beliefs, effect.Fragment, "player", effect.Value)
 		}
 	case "profession_ideology_delta_all":
 		for i := range silo.Professions {
