@@ -151,9 +151,12 @@ defineMechanics([
       if ((ctx.actor.traits || []).includes("魅力非凡")) {
         increase *= 1.5;
       }
-      // 20 分册 T1-3：部门对泄漏事实的确信越线后，关系推进减半 (12 月)。
+      // 20 分册 T1-3：部门对泄漏事实的确信越线后，玩家关系推进减半 (12 月)。
       // 冷却由月度反制账本维护；回执只描述"对方比上次谨慎"，不报数值。
-      const cooling = (profession.relation_cooldown || 0) > 0;
+      // 摩擦只作用于玩家信道 (§6.1 摩擦预算以玩家 AP 计)：NPC 部门间关系
+      // 漂移是环境背景，不受冷却扰动——否则减半经关系网混沌放大，会把余量
+      // 极薄的保守信息线推出结算地平线 (§6.1 显式失败纪律)。
+      const cooling = (profession.relation_cooldown || 0) > 0 && ctx.actor.kind === "PLAYER";
       if (cooling) {
         increase *= 0.5;
       }

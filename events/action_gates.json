@@ -19,8 +19,8 @@
     {
       "id": "action_silent_probe",
       "unlock": { "trait": "隐秘行事" },
-      "available": {},
-      "reason": "需要特质：隐秘行事"
+      "available": { "metric": "identity_location_lock", "max": 0 },
+      "reason": "需要特质：隐秘行事；例行核查期间不便前往"
     },
     {
       "id": "action_share_info",

@@ -53,6 +53,139 @@ func TestLeakObservationFromShareStaysImmature(t *testing.T) {
 	}
 }
 
+// 20 分册 §3.2：verify/publish 与 Share 一样给 IT/Judicial 留 leak 观察；
+// 强度与 Share 完全同口径 (B·transmit·receptivity 逐观察方)、同源折减
+// (第二次增量更小)、只淡忘永不成熟；低人脉下单次送审不触发关系冷却。
+func TestLeakObservationFromVerifyPublish(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Beliefs = []model.FactBelief{{FactID: "Judicial_1", B: 0.92}}
+	svc.agent.ActionPoints = 50
+	for _, name := range []string{"IT", "Judicial"} {
+		setConnection(t, svc, counterProfession(t, svc, name).ID, 0.2)
+	}
+
+	runAction := func(id string, cost float64) {
+		t.Helper()
+		action := model.AgentAction{Type: model.ActionPlayerEvent, ActionID: id, Cost: cost}
+		handled, result, err := svc.queuePlayerActionEvents(action)
+		if err != nil || !handled || !result.Executed {
+			t.Fatalf("%s failed: handled=%v result=%+v err=%v", id, handled, result, err)
+		}
+		svc.drainQueuedEvents()
+		svc.completePlayerAction(action)
+		svc.drainQueuedEvents()
+	}
+	leakB := func(name string) float64 {
+		prof := counterProfession(t, svc, name)
+		for _, belief := range prof.Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Judicial_1" {
+				return belief.B
+			}
+		}
+		return 0
+	}
+
+	runAction("verify_evidence", 15)
+	first := map[string]float64{}
+	for _, name := range []string{"IT", "Judicial"} {
+		first[name] = leakB(name)
+		if first[name] <= 0 {
+			t.Fatalf("%s did not observe the verify leak", name)
+		}
+		// 强度口径：absorbed = B·(0.5+0.5·connection)·(0.5+0.5·pro_foreign)
+		// 逐观察方计算后走同款吸收，不是玩家原始确信直传。
+		prof := counterProfession(t, svc, name)
+		conn := counterConnection(t, svc, prof.ID)
+		absorbed := 0.92 * (0.5 + 0.5*conn) * (0.5 + 0.5*prof.Ideologies["pro_foreign"])
+		var scratch []model.FactBelief
+		engine.AbsorbLeakObservation(engine.DefaultInformationConfig(), &scratch, engine.LeakFactPrefix+"Judicial_1", "player", 130, 1, absorbed)
+		want := scratch[0].B
+		if diff := first[name] - want; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("%s verify leak B = %.6f, want Share-formula absorbed %.6f", name, first[name], want)
+		}
+	}
+
+	// 低人脉 (0.2) 下单次送审不足以把泄漏确信推到 T1-3 冷却门槛 0.45。
+	if logs, stories := svc.runCountermeasureMonth(svc.silo); len(logs) != 0 || len(stories) != 0 {
+		t.Fatalf("single verify triggered countermeasures: %v %v", logs, stories)
+	}
+
+	// §3.2 去重键含年-月：同月重复流通不刷反制确信，跨月才记新观察。
+	if _, err := svc.PassTime(1); err != nil {
+		t.Fatalf("pass month before publish: %v", err)
+	}
+	runAction("publish_evidence", 20)
+	for _, name := range []string{"IT", "Judicial"} {
+		after := leakB(name)
+		if after <= first[name] {
+			t.Fatalf("%s publish leak not absorbed: %.4f -> %.4f", name, first[name], after)
+		}
+		if after-first[name] >= first[name] {
+			t.Errorf("%s same-source discount missing: first=%.4f second delta=%.4f", name, first[name], after-first[name])
+		}
+	}
+
+	engine.ApplyPermeation(svc.silo, engine.InformationConfig{PermeationMonths: 1, QualRumor: 0})
+	for _, name := range []string{"IT", "Judicial"} {
+		prof := counterProfession(t, svc, name)
+		for _, belief := range prof.Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Judicial_1" && belief.Matured {
+				t.Fatalf("%s leaked observation matured", name)
+			}
+		}
+	}
+}
+
+// 20 分册 §3.2 去重键 leak:<fact>:<actor>:<年-月>：同一人同一事实同月只记
+// 一次观察 (重复分享不刷反制确信)；跨月流通仍累积，且同源折减。
+func TestLeakObservationMonthlyDedup(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Beliefs = []model.FactBelief{{FactID: "Mayor_archive", B: 0.9}}
+	svc.agent.ActionPoints = 50
+	setConnection(t, svc, counterProfession(t, svc, "IT").ID, 0.2)
+
+	share := func() {
+		t.Helper()
+		result := svc.engine.ExecuteAgentAction(svc.silo, svc.agent, model.AgentAction{
+			Type: model.ActionShareInfo, TargetDept: "Supply", FragmentIds: []string{"Mayor_archive"}, Cost: 2,
+		})
+		if !result.Executed {
+			t.Fatalf("share not executed: %s", result.Message)
+		}
+	}
+	leakB := func() float64 {
+		for _, belief := range counterProfession(t, svc, "IT").Beliefs {
+			if belief.FactID == engine.LeakFactPrefix+"Mayor_archive" {
+				return belief.B
+			}
+		}
+		return 0
+	}
+
+	share()
+	first := leakB()
+	if first <= 0 {
+		t.Fatal("first share did not leave a leak observation")
+	}
+	share()
+	if got := leakB(); got != first {
+		t.Fatalf("same-month repeat share changed leak B: %.6f -> %.6f", first, got)
+	}
+
+	if _, err := svc.PassTime(1); err != nil {
+		t.Fatalf("pass month: %v", err)
+	}
+	before := leakB()
+	share()
+	after := leakB()
+	if after <= before {
+		t.Fatalf("cross-month share not absorbed: %.6f -> %.6f", before, after)
+	}
+	if after-before >= first {
+		t.Errorf("same-source discount missing: first=%.6f later delta=%.6f", first, after-before)
+	}
+}
+
 func counterTestService(t *testing.T) *GameService {
 	t.Helper()
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "countermeasures.db"))
@@ -190,6 +323,43 @@ func TestT24GuaranteeErosionOnce(t *testing.T) {
 	}
 }
 
+// T2-4 呈现通道 (20 §4.2)：保障可信度被侵蚀后，谈判叙事与接触卡措辞
+// 变模糊 (同一账本 GuaranteeEroded 驱动)，不给数值提示；未侵蚀时保持
+// 精确口径。拖延与试探两条叙事都读同一口径。
+func TestT24NegotiationWordingBlursAfterErosion(t *testing.T) {
+	svc := counterTestService(t)
+	svc.silo.Negotiation = model.NegotiationState{Initialized: true, ChannelOpen: true, MayorLean: 0.8}
+	result := &engine.NegotiationRoundResult{
+		MayorPath:    model.NegotiationPathTalk,
+		RebelPosture: model.NegotiationPostureProbe,
+	}
+
+	// 基线：未侵蚀时两条叙事都报精确倾向 (0.8 → 准备妥协)。
+	baseline := svc.negotiationRoundStories(svc.silo, result)
+	if len(baseline) != 2 {
+		t.Fatalf("baseline stories = %d, want 2 (talk + probe)", len(baseline))
+	}
+	for _, story := range baseline {
+		if !strings.Contains(story.Description, "准备妥协") {
+			t.Fatalf("baseline story lacks precise lean: %q", story.Description)
+		}
+	}
+
+	svc.silo.EscapePrep.PrepExposure = 0.4
+	svc.runCountermeasureMonth(svc.silo)
+	if !svc.silo.Countermeasure.GuaranteeEroded {
+		t.Fatal("T2-4 flag not set")
+	}
+	for _, story := range svc.negotiationRoundStories(svc.silo, result) {
+		if !strings.Contains(story.Description, "口风含糊") {
+			t.Errorf("eroded story not blurred: %q", story.Description)
+		}
+		if strings.Contains(story.Description, "准备妥协") {
+			t.Errorf("eroded story still leaks precise lean: %q", story.Description)
+		}
+	}
+}
+
 // T3-1b：复核期次月灰置地点动作；复查期灰置职务动作；抹除准备期灰置
 // 秘密行动 (suspicion ≥ 0.7)。三级绑定都走既有门控与 DisabledReason。
 func TestT31bIdentityBindingsGateActions(t *testing.T) {
@@ -248,6 +418,34 @@ func TestT31bIdentityBindingsGateActions(t *testing.T) {
 	svc.agent.SuspicionLevel = 0.69
 	if meta, _ := svc.applyActionGate(model.PlayerActionMeta{ID: "STATION_INTEL", ActionType: model.ActionStationOperation, Enabled: true}); !meta.Enabled {
 		t.Errorf("secret action disabled below erasure stage: %q", meta.DisabledReason)
+	}
+}
+
+// T3-1b 缺口B：无声探查与 Gather 同挂地点锁——复核期灰置 (UI 与服务器
+// 双侧)、窗口到期恢复；特质解锁口径不变。
+func TestT31bSilentProbeLocationLock(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.Traits = append(svc.agent.Traits, "隐秘行事")
+	completeGateEvent(svc, "observation:first_local")
+	states := svc.statesMapFor(svc.silo.ID)
+	states["special:identity_query_local"] = model.ContentEventState{
+		SiloID: svc.silo.ID, EventKey: "special:identity_query_local", Triggered: true, TriggerCount: 1,
+	}
+	svc.runCountermeasureMonth(svc.silo)
+	if got := svc.silo.Countermeasure.LocationLockMonths; got != 1 {
+		t.Fatalf("location lock = %d months, want 1", got)
+	}
+	meta, visible := svc.applyActionGate(model.PlayerActionMeta{ID: "action_silent_probe", ActionType: model.ActionSilentProbe, Enabled: true})
+	if !visible || meta.Enabled || meta.DisabledReason != "需要特质：隐秘行事；例行核查期间不便前往" {
+		t.Fatalf("silent probe gate = visible:%v enabled:%v reason:%q", visible, meta.Enabled, meta.DisabledReason)
+	}
+	if err := svc.validateActionGate(model.AgentAction{Type: model.ActionSilentProbe, TargetDept: "IT", Cost: 2}); err == nil {
+		t.Fatal("silent probe executed during identity review lock")
+	}
+
+	svc.runCountermeasureMonth(svc.silo)
+	if meta, _ := svc.applyActionGate(model.PlayerActionMeta{ID: "action_silent_probe", ActionType: model.ActionSilentProbe, Enabled: true}); !meta.Enabled {
+		t.Fatalf("silent probe still disabled after expiry: %q", meta.DisabledReason)
 	}
 }
 

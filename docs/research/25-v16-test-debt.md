@@ -393,3 +393,103 @@ TestInformationEndingPlayableFromNewGame/{bedrock,rift} 随同批流通门重调
 - 无固定时钟的宿主（越岭/法治/死亡/终止信道）：立场为带权随机抽签、
   锁窗/灰置无同路由无反制基线，按 §7.3 口径记实测月入观测账，
   不做漂移断言（避免把随机抽签当漂移噪声）。
+
+## 十三、反制设计卷对照缺口落地（2026-11-26，feat/cm-waiting-window）
+
+第 5 批只清测试账；本节按 20 分册逐条对照机制本体，补齐剩余缺口。
+三条硬约束不变：怀疑度只由动员范围与通信规模驱动、IT 响应带权随机
+三选一、无审计没收类直接剥夺。
+
+### 缺口 A：verify/publish 泄漏观察（§3.2）
+
+- 机制：verify/publish 的 effects 各给 IT/Judicial 记一条
+  `profession_belief_absorb`（fragment=`leak:<fact>`，source=`player`）。
+  强度返工为与 Share 同口径 `leakAbsorbed = B·(0.5+0.5·conn_w)·(0.5+0.5·pro_foreign_w)`
+  逐观察方计算（首版直传玩家 B 过高，见下裁决）；内容效果层与 mechanics
+  层同名 case 对 leak 事实改走 `AbsorbLeakObservation`。
+- §3.2 按月去重实装：`AbsorbLeakObservation` 去重键
+  `leak:<fact>:<actor>:<年-月>`（年-月取 silo.CurrentYear/CurrentMonth），
+  同一人同一事实同月只记一次观察，跨月仍累积、同源按 IndependenceRe 折减、
+  只淡忘不成熟。Share/verify/publish 三通道共用此键。
+- bedrock 裁决（本窗逐档禁用 + 轨迹差分实验）：红由缺口 A 的 leak 观察使
+  Judicial B≥0.45 → T1-3 关系冷却触发所致，watch/保障/身份锁均非必要。
+  冷却乘数 0.5↔0.75 逐位无关——效应是二值的：冷却经 NPC 部门间建联
+  （npc.go 政策选 BuildConnection）扰动关系网，混沌放大击穿法治线 0.06 的
+  publishW 余量。修复：T1-3 摩擦限定 `ctx.actor.kind === "PLAYER"`（§6.1
+  摩擦预算以玩家 AP 计，NPC 关系漂移属环境背景不受扰），与 L103 泄漏观察
+  同口径。修复后 bedrock 结算 129-08 / publishW=41.94 / 窗口 86，与 main
+  基线逐位一致；T1-3 定点（玩家建联减半）仍绿。
+- 观测项：`TestLeakObservationFromVerifyPublish`（两部门 leak B>0、跨月发布
+  增量 < 首次、`ApplyPermeation` 后不成熟）+ `TestLeakObservationMonthlyDedup`
+  （同月重复分享 B 不变、跨月累积且同源折减）。
+
+### 缺口 B：无声探查地点锁（T3-1b，§3.3）
+
+- 机制：`action_silent_probe` 的 `available` 由 `{}` 改为
+  `identity_location_lock ≤ 0`，与 Gather 同锁；reason 覆盖「例行核查
+  期间不便前往」，特质解锁口径不变。服务器侧 `validateActionGate`
+  通用口径自动生效，无 Go 改动。
+- 观测项：`TestT31bSilentProbeLocationLock` 定点——复核期 UI 灰置 +
+  服务器拒绝、到期恢复；既有特质可见性两测试复跑绿。
+
+### 缺口 C：T2-4 谈判措辞模糊化（§4.2 呈现通道）
+
+- 机制：数值侵蚀（Guarantee −0.15、one-shot）第 5 批已在；缺的是呈现
+  通道——「谈判接触卡措辞变模糊（内容层），没有任何数值弹窗」。新增
+  `negotiationLeanRead(silo)`：`Countermeasure.GuaranteeEroded` 为 true
+  时返回「口风含糊，听不出准话」，否则原 `negotiationLeanLabel` 精确
+  口径；`negotiationRoundStories` 的拖延/镇压维持/提案/试探四处口径
+  统一改读此 helper。前端接触卡（LinesPanel `NegotiationDetail`）同读
+  `silo.countermeasure.guarantee_eroded`，侵蚀后倾向措辞同样模糊。
+  不新增 RNG、不改回合决策与权重，纯呈现层。
+- 观测项：`TestT24NegotiationWordingBlursAfterErosion` 定点——未侵蚀
+  基线两条叙事（talk+probe）报精确「准备妥协」；PrepExposure=0.4 经
+  `runCountermeasureMonth` 置 GuaranteeEroded 后，两条叙事均含「口风
+  含糊」且不再泄漏精确倾向。前端 `tsc --noEmit` 绿。
+
+### 缺口 D：四档触发月对 25~85 等待期校准（§6.3/§7.3①）
+
+任务书口径：T1-3/T2-4/T3-1b/T3-2 正好落在渗透成熟前后的等待期，落地时
+把触发条件对着 25~85 月校一遍——让等待期「被反制」而不是「看进度条」。
+25~85 是任务书的校准透镜（锚 18 §3.3 单次分享寿命 25–30 月、渗透区间
+[24,36]），**不是设计卷的硬门**：20 §6.3 只约束恶化窗口时长 ≤24 月、
+§7.3① 只约束触发次数与零触发显式失败，均未规定首触发的绝对月份。
+
+- 观测设施（只读采样，不改断言语义、不白盒写状态、不新增 RNG）：
+  - rift-info（archetype_rift_test.go）与 bedrock-info（archetype_bedrock_test.go）
+    观测账补 T1-3/T3-2 **首触发月**（自首局月起，-1=全程未触发）。
+  - t31bLockLedger（silo1_reaction_chain_test.go）补 T3-1b **首授灰月**
+    （地点/职务各一，0=未授灰；锁需先有身份查询动作，不落在第 0 月）。
+  - T2-4 授窗月第 5 批已在 escapeRecord.ErosionMonth（escape_chain_test.go
+    日志），本批直接采数。
+- 实跑数据（宿主全绿，80.99s）：
+
+  | 档 | 宿主/原型 | 首触发月 | 落 25~85 |
+  | --- | --- | --- | --- |
+  | T1-3 关系冷却 | bedrock-info | 51 | ✓ |
+  | T1-3 关系冷却 | rift-info | 47 | ✓ |
+  | T3-2 联系人监视 | bedrock-info | 55 | ✓ |
+  | T3-2 联系人监视 | rift-info | 48 | ✓ |
+  | T2-4 谈判侵蚀 | 越岭 bedrock | 29 | ✓ |
+  | T2-4 谈判侵蚀 | 越岭 rift | 25 | ✓ |
+  | T2-4 谈判侵蚀 | 越岭 famine | 35 | ✓ |
+  | T3-1b 身份锁 | 寂堡死亡 rift | 73/77 | ✓ |
+  | T3-1b 身份锁 | 寂堡死亡 famine | 61/65 | ✓ |
+  | T3-1b 身份锁 | 寂堡终止 rift | 59/63 | ✓ |
+  | T3-1b 身份锁 | 寂堡终止 famine | 47/51 | ✓ |
+  | T3-1b 身份锁 | 寂堡死亡 bedrock | 14/18 | 早于 25 |
+  | T3-1b 身份锁 | 寂堡终止 bedrock | 16/20 | 早于 25 |
+
+- **裁决（不调参）**：信息线等待期（任务书焦点）四档首触发全部落 25~85
+  （T1-3 47/51、T3-2 48/55、T2-4 25/29/35）——等待期确实「被反制」。
+  唯一早于 25 的是 bedrock 寂堡两路线的 T3-1b（14~20 月），核对触发源
+  （service/countermeasures.go L25-26）：T3-1b 由 `special:identity_query_local`
+  /`special:archive_review_opened` 点火，即**玩家身份查询/档案复核动作**；
+  bedrock 寂堡路线把身份动作前置到 14~20 月，锁是对该早期动作的确定性
+  响应（20 §6.2「失败必须来自玩家的贪，不能来自世界的自动累积」），属
+  合法早触发，不是设计违规。
+- **为何不加月门/不抬门槛**：① 加「≥25 月才触发」的门是新增机制（20 §9
+  明确不做、任务书「不新增机制」）；② T3-1b 触发量是身份查询事件计数、
+  T1-3 是泄漏 B≥0.45，抬门槛会破定点断言语义（§7.2 判据 1，TestT13 以
+  B=0.45 直设期望触发）；③ 早触发是玩家早期激进行为的合法后果，设计允许。
+  故本批**零数值改动**，仅补首触发月观测设施与本裁决账。

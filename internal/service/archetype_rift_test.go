@@ -515,6 +515,10 @@ func TestRiftInformationReachable(t *testing.T) {
 	}
 	peaks := &riftPeaks{}
 	livingChainRebellion := -1.0
+	// 25~85 等待期校准观测 (20 §6.3/§7.3①)：记录 T1-3/T3-2 自首局月起
+	// 的首触发月 (只读采样, 不改断言语义)。-1 = 全程未触发。
+	gameStartAbs := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
+	firstCooldownMonth, firstContactMonth := -1, -1
 	// 20 §7.3 观测项随批并入 (裂隙信息线复跑)：
 	//  ① 恶化档触发分布——T1-3 关系冷却与 T3-2 联系人监视按月末采样
 	//    (反制 tick 走月度阶段)：窗口 = 部门由无到有的进入次数，月数 =
@@ -543,6 +547,7 @@ func TestRiftInformationReachable(t *testing.T) {
 	contactRunning := map[string]int{}
 	observeCounters := func() {
 		simul := 0
+		monthAbs := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - gameStartAbs
 		for i := range svc.silo.Professions {
 			dept := &svc.silo.Professions[i]
 			rem := svc.silo.Countermeasure.RelationCooldown[dept.Name]
@@ -555,6 +560,9 @@ func TestRiftInformationReachable(t *testing.T) {
 				simul++
 				if prevCooldown[dept.Name] == 0 || rem >= prevCooldown[dept.Name] {
 					st.grants++
+					if firstCooldownMonth < 0 {
+						firstCooldownMonth = monthAbs
+					}
 					st.running = 1
 					cooldownChainRunning[dept.Name] = 1
 				} else {
@@ -576,6 +584,9 @@ func TestRiftInformationReachable(t *testing.T) {
 			if svc.silo.Countermeasure.ContactWatch[dept.Name] > 0 {
 				if contactRunning[dept.Name] == 0 {
 					contactWatches[dept.Name]++
+					if firstContactMonth < 0 {
+						firstContactMonth = monthAbs
+					}
 				}
 				contactRunning[dept.Name]++
 				contactMonths++
@@ -1035,9 +1046,9 @@ func TestRiftInformationReachable(t *testing.T) {
 		totalContactWatches += n
 	}
 	frictionAP := frictionBuildAP + frictionShareAP
-	t.Logf("[Countermeasure] rift-info 观测账: T1-3 授窗 %d 次 / %d 部门·月 (最长单授窗 %d 月, 上界 24; 最长连续受冷 %d 月; 同月最多 %d 部门在冷却); T3-2 盯防 %d 窗 / %d 部门·月; 摩擦 AP=%.1f (建联 %.1f + 流通 %.1f, 预算 ≤36)",
+	t.Logf("[Countermeasure] rift-info 观测账: T1-3 授窗 %d 次 / %d 部门·月 (最长单授窗 %d 月, 上界 24; 最长连续受冷 %d 月; 同月最多 %d 部门在冷却; 首触发第 %d 月); T3-2 盯防 %d 窗 / %d 部门·月 (首触发第 %d 月); 摩擦 AP=%.1f (建联 %.1f + 流通 %.1f, 预算 ≤36) [等待期校准 25~85]",
 		totalCooldownGrants, totalCooldownMonths, maxGrantWindow, cooldownChainMax,
-		maxSimulCooldown, totalContactWatches, contactMonths,
+		maxSimulCooldown, firstCooldownMonth, totalContactWatches, contactMonths, firstContactMonth,
 		frictionAP, frictionBuildAP, frictionShareAP)
 	if totalCooldownGrants == 0 {
 		t.Fatalf("§7.3① T1-3 relation cooldown never fired in the rift information run (thresholds detached from real play)")

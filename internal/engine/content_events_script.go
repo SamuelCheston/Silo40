@@ -601,6 +601,26 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			})
 		}
 		result["actor"].(map[string]interface{})["beliefs"] = beliefs
+		// 人脉只读快照 (20 分册 §3.2)：verify/publish 的 leak 观察强度须按
+		// Share 同款公式 B·transmit(connection)·receptivity(pro_foreign) 逐
+		// 观察方计算，不能直传玩家原始确信。形状与 mechanic ctx 一致。
+		if ctx.Silo != nil {
+			connections := make([]map[string]interface{}, 0, len(ctx.Silo.Professions))
+			for _, profession := range ctx.Silo.Professions {
+				value := 0.0
+				for _, connection := range ctx.Agent.Connections {
+					if connection.ProfessionID == profession.ID {
+						value = connection.Value
+						break
+					}
+				}
+				connections = append(connections, map[string]interface{}{
+					"profession": profession.Name,
+					"value":      value,
+				})
+			}
+			result["actor"].(map[string]interface{})["connections"] = connections
+		}
 	}
 	if ctx.Silo != nil {
 		// 已公开证据登记可读 (canTrigger 判断"是否已发布")。
