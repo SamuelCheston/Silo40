@@ -53,7 +53,7 @@
 | --- | --- |
 | 形态 | 两个 `PLAYER_EVENT` 内容行动：部分盟友／绕过，各一键（抉择 P-A） |
 | 接受（部分盟友） | 线继续：他不需要知道全部真相也能做对的事；玩家用本地层证据与关系支持他，对他保留跨堡层（保留不是欺骗） |
-| 绕过 | 线关闭：他不知道真相所以不可用，玩家转入纯秘密路线。**下落**：驻地从此没有一个能公开承接秩序的本地人，局面按惯性滑向《深闭》（`normalcy_hardens` 征兆照常被点亮）；本局不再重开本线（接触键已消耗） |
+| 绕过 | 线关闭：他不知道真相所以不可用，玩家转入纯秘密路线。**即时效果**：`history_burden −0.01`（sim 校准起点）——公开承接秩序的人缺席，追问从这一刻起冷却。**下落**：局面按惯性滑向《深闭》（`normalcy_hardens` 征兆照常被点亮）；+6 月 `special:mayor_bypass_drift` 回声另记惯性漂移（`history_burden −0.02`、`rebellion −0.01`）；本局不再重开本线（接触键已消耗） |
 | 产出完成键 | `player_actions:mayor_ally_accept`／`player_actions:mayor_ally_bypass` |
 | 兄弟隐藏 | 与《公议》接触卡同型：`not`＋`hide_when_unavailable` 已实现并在用，选定后兄弟选择隐藏；下游只读接受键 |
 
@@ -106,8 +106,8 @@
 | 项 | 内容 |
 | --- | --- |
 | 形态 | 两个 `PLAYER_EVENT` 内容行动，`event_completed special:mayor_public_stand` 后解锁（抉择 P-D） |
-| 纯粹人治 | 秩序与此人同寿；本线收束，等仲裁按事实读资格。效果：无（纯完成键） |
-| 埋程序种子 | 转《公议》节点群：`charter_contact_offer` 的解锁条件追加种子路径（`all(relation Judicial ≥ 0.2, any(order_chain_breach, 种子键))`）。效果：无机制效果；代价与下落见 §6 |
+| 纯粹人治 | 秩序与此人同寿；本线收束，等仲裁按事实读资格。效果：`cohesion +0.02`、`history_burden −0.02`（sim 校准起点）——兑现文案承诺的"当下稳住"与"继承问题被搁置不再追问"；收束加分仍由 `weighted_endings` 的 `PersonalRuleSuccessionBonus` 读完成键 |
+| 埋程序种子 | 转《公议》节点群：`charter_contact_offer` 的解锁条件追加种子路径（`all(relation Judicial ≥ 0.2, any(order_chain_breach, 种子键))`）。效果：`history_burden +0.02`、`beliefObserve("Judicial", "Judicial_1", 0.3)`（sim 校准起点）——"程序派会注意到种子"由一次司法层事实观察机械兑现；改道资格仍由 `action_gates` 读种子完成键，不因效果放宽，代价与下落见 §6 |
 | 产出完成键 | `player_actions:succession_pure_rule`／`player_actions:succession_seed_procedure` |
 
 ## 5. 警察服从与市长正统性：机制化身

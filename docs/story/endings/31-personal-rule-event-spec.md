@@ -34,7 +34,7 @@
 | 事件文件 | `events/player_actions/mayor_ally_accept.js`／`mayor_ally_bypass.js` |
 | 动作规格 | 各为 `PLAYER_EVENT`、`target_type: "NONE"`、`unavailable_behavior: "hide"`；`ap_cost: 0`、`duration_months: 0`（`TODO(balance)`） |
 | 触发条件 | 各自 `playerActionIs(<动作 ID>)`；`fire_mode: "ONCE"` |
-| 效果 | 均无机制效果（`apply` 返回空）；绕过键注释指依赖：线关闭后局面滑向《深闭》（`normalcy_hardens` 已实现） |
+| 效果 | `mayor_ally_bypass`：即时 `siloMetricDelta("history_burden", -0.01)`（`TODO(balance)`）——公开承接秩序的人缺席，常态硬化自此刻起，`normalcy_hardens` 照常在自己的时钟上点亮；延迟回声 `special:mayor_bypass_drift`（+6 月）另记 `history_burden -0.02`、`rebellion -0.01`。`mayor_ally_accept`：无机制效果（`apply` 返回空） |
 | 完成键 | `player_actions:mayor_ally_accept`／`player_actions:mayor_ally_bypass` |
 | 门控 | 两键同 unlock：`event_completed "player_actions:legitimacy_survey"`；`available: not(event_completed 兄弟键)`＋`hide_when_unavailable`（选定后隐藏兄弟） |
 | DSL 能力 | 全部现有 |
@@ -91,7 +91,7 @@
 | 事件文件 | `events/player_actions/succession_pure_rule.js`／`succession_seed_procedure.js` |
 | 动作规格 | 各为 `PLAYER_EVENT`、`target_type: "NONE"`、`unavailable_behavior: "hide"`；`ap_cost: 0`、`duration_months: 0`（`TODO(balance)`） |
 | 触发条件 | 各自 `playerActionIs(<动作 ID>)`；`fire_mode: "ONCE"` |
-| 效果 | 均无机制效果（`apply` 返回空）；种子键注释指依赖：《公议》接触卡为其追加解锁路径 |
+| 效果 | 纯粹人治：`siloMetricDelta("cohesion", 0.02)`、`siloMetricDelta("history_burden", -0.02)`；埋程序种子：`siloMetricDelta("history_burden", 0.02)`、`beliefObserve("Judicial", "Judicial_1", 0.3)`（均 `TODO(balance)`）。种子键的改道仍由 `action_gates` 读 `player_actions:succession_seed_procedure` 完成键，效果不改变资格口径；纯粹人治的收束加分仍由 `weighted_endings` 的 `PersonalRuleSuccessionBonus` 承担 |
 | 完成键 | `player_actions:succession_pure_rule`／`player_actions:succession_seed_procedure` |
 | 门控 | 两键同 unlock：`event_completed "special:mayor_public_stand"`；`available: not(event_completed 兄弟键)`＋`hide_when_unavailable`（选定后隐藏兄弟） |
 | DSL 能力 | 全部现有 |

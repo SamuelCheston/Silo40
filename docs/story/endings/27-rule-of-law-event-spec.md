@@ -48,7 +48,8 @@
 | 动作规格 | 各为 `PLAYER_EVENT`、`target_type: "NONE"`、`unavailable_behavior: "hide"`；`ap_cost: 0`、`duration_months: 0`（`TODO(balance)`） |
 | 触发条件 | 各自 `playerActionIs(<动作 ID>)`；`fire_mode: "ONCE"` |
 | 接受效果 | `scheduleEvent("charter_window_expiry", 6)`（`TODO(balance)`） |
-| 拒绝/暂缓效果 | 无机制效果（`apply` 返回空）；注释指依赖：材料转喂 Mayor 圈层属《人治》节点群（已编写） |
+| 拒绝效果 | `siloMetricDelta("legitimacy", 0.01)`（即时，`TODO(balance)`）；延迟回声 `special:charter_decline_reroute`（+4 月）另记 `legitimacy 0.02`。本线关闭（接触键消耗），材料转喂 Mayor 圈层属《人治》节点群（已编写） |
+| 暂缓效果 | 无即时机制效果：`script.apply` 返回 `{ effects: [], emit: [] }`；+6 月 `special:charter_defer_knock`（纯里程碑，`apply` 返回空）解锁 `CHARTER_SECOND_ACCEPT`／`CHARTER_SECOND_DECLINE` |
 | 完成键 | `player_actions:charter_contact_accept`／`..._decline`／`..._defer` |
 | 门控 | 三键互斥隐藏已接线：`unlock: event_completed "player_actions:charter_contact_offer"`（内容完成键按 `组:事件 ID` 命名，注意与内置动作键 `player_action:*` 的区别） |
 | DSL 能力 | 全部现有 |

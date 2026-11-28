@@ -70,7 +70,8 @@
 | 形态 | 三个 `PLAYER_EVENT` 内容行动，接受／拒绝／暂缓各一键（接触链范式约定） |
 | 解锁条件 | `event_completed player_actions:charter_contact_offer`（三键同解） |
 | 接受效果 | `schedule_event(charter_window_expiry, 6)`：守卫挂表（K-2） |
-| 拒绝/暂缓效果 | 无机制效果；本线关闭，材料可转喂 Mayor 圈层——转《人治》节点群（已编写，事件内注释所指依赖已存在） |
+| 拒绝效果 | 即时 `legitimacy +0.01`（sim 校准起点）：抄本即刻进入市长圈层，成为换人的筹码而非约束命令的规则；+4 月 `special:charter_decline_reroute` 回声再记 `legitimacy +0.02`。本线就此关闭（接触键已消耗），材料转喂 Mayor 圈层——《人治》节点群（已编写） |
+| 暂缓效果 | 无即时机制效果（`apply` 返回空）：本线不启动但**未关闭**——+6 月 `special:charter_defer_knock`（纯里程碑，`apply` 返回空）点亮，解锁二次接触的 `CHARTER_SECOND_ACCEPT`／`CHARTER_SECOND_DECLINE` 新键（动量从零重建） |
 | 产出完成键 | `player_actions:charter_contact_accept`／`..._decline`／`..._defer` |
 | 已知缺口 | 已解决：门控 `not` 否定谓词＋`hide_when_unavailable` 已实现并接线（`action_gates.go`），选定其一后兄弟选择按"兄弟键未选"隐藏。下游只读接受键，多选不构成机制矛盾 |
 
