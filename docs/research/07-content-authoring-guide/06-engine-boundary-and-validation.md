@@ -8,7 +8,8 @@
 
 1. 新效果/触发器/变异类型，或新 flag、新结局、新管线阶段（`content_events.go` 校验 +
    `mechanics.go` 变异 + JS prelude helper 三处同改）。
-2. 内容事件动 `safeguard_risk`、直达 cohort 思潮（§8）、按 Function 改楼层。
+2. 按 Function 改楼层（§9）。~~动 `safeguard_risk`、直达 cohort 思潮~~已解锁：
+   前者进 `silo_metric_delta` 可写集（G6），后者有 `cohort_ideology_delta`（G4），见 §4/§8。
 3. 新事件分组的加载（白名单在 `internal/service/game_service.go`；加完跑防呆闸）。
 4. 事件权重/随机导演、on-off 周期、硬保底（当前机制层不存在）。
 5. 管线顺序与结算时机（`runTickPipeline` 步骤 1–9 硬编码）。
