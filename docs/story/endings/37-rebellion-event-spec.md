@@ -6,7 +6,7 @@
 ## 0. 通用约定
 
 - **目录与命名**：里程碑与时刻节点入 `events/special/`，玩家动作入 `events/player_actions/`，纯调度与反制入 `events/crisis/`。文件名＝事件 `id`，snake_case，本线前缀 `escape_*`／`route_*`／`advance_party_*`／`departure_*`。
-- **完成键**：事件节点为 `special:<id>` 或 `crisis:<id>`；玩家动作为 `player_actions:<事件 id>`。一个键只记事实。
+- **完成键**：事件节点为 `special:<id>` 或 `crisis:<id>`；玩家动作为 `player_actions:<事件 id>`。一个键只记事实。**两种形态并存且大小写敏感**（与 27 号卷同口径）：内容动作点火时既写内容事件键 `player_actions:<事件 id>`（小写事件 id），又写动作完成键 `player_action:<ACTION_ID>`（动作 id 原样，本线为大写）；类别段 `player_actions`／`player_action` 在 `eventTriggered` 匹配时归一，但事件 ID 段严格区分大小写，`monthsSinceEventGte` 更是裸拼 `category:event_id` 查表——只命中动作完成键形态。订阅时按所需形态择一（本线 W-2 拖延腿两种写法并存，各自已验证可命中）。
 - **布线事实**（与 27/31/34 号相同）：完成键发总线事件；`event_triggered` 参与月度持续评估；**订阅既有职务动作的节点放 `special/`**（`route_survey_step` 订阅机械／矿业职务动作，不拦截宿主）。
 - **本批新增的封闭集扩展**（16 §6.2，随本线落地）：
   - 效果 `top_stance_reeval`（flag=mayor|it|both）：带权随机重估立场，随机源走引擎单一 RNG 流（地堡种子）；
@@ -51,6 +51,20 @@
 | 门控 | offer：`all(stage first_signal, relation Mechanical 0.2, event_completed special:departure_willingness)`；三选择：`event_completed player_actions:route_survey_offer` |
 | DSL 能力 | 全部现有 |
 | 依赖 | 无（兄弟选择互斥隐藏已接线：`not` 谓词＋`hide_when_unavailable`） |
+
+### W-2 route_second_window / route_survey_reaccept（拖延的第二扇窗）
+
+| 字段 | 规格 |
+| --- | --- |
+| 事件文件 | `events/special/route_second_window.js`（回访里程碑）、`events/player_actions/route_survey_reaccept.js`（重开选择） |
+| 回访触发 | `any(all(eventTriggered("player_action","ROUTE_SURVEY_DECLINE"), monthsSinceEventGte("player_action","ROUTE_SURVEY_DECLINE",8)), all(eventTriggered("player_action","ROUTE_SURVEY_DEFER"), monthsSinceEventGte("player_action","ROUTE_SURVEY_DEFER",4)))`；`fire_mode: "ONCE"`——订阅的是**动作完成键形态**（大写 `ACTION_ID`），因为 `monthsSinceEventGte` 只认该形态（见 §0） |
+| 回访效果 | `preparationDelta("prep_exposure", 0.03)`（拖延的延迟腿第二笔，与拒绝 `+0.02`／暂缓 `+0.01` 的即时笔同源，喂出发追踪基数；`TODO(balance)`）；声明式 `effects` 数组，无 `script.apply` |
+| 再接受动作 | `ROUTE_SURVEY_REACCEPT`、`PLAYER_EVENT`、`target_type: "NONE"`、`ap_cost: 2`（比首次 `ACCEPT` 的 1 贵——换条件再来一次的代价）、`duration_months: 0`、`unavailable_behavior: "hide"`；触发 `playerActionIs("ROUTE_SURVEY_REACCEPT")`；`fire_mode: "ONCE"`；效果 `siloMetricDelta("rebellion", 0.01)`（`TODO(balance)`） |
+| 完成键 | `special:route_second_window`、`player_actions:route_survey_reaccept`（＋动作完成键 `player_action:ROUTE_SURVEY_REACCEPT`） |
+| 门控 | `ROUTE_SURVEY_REACCEPT`：`unlock: event_completed "special:route_second_window"`；`available: not(event_completed "player_actions:route_survey_reaccept")`；`hide_when_unavailable: true`（理由"重新勘察已委托"） |
+| 下游订阅 | `route_survey_step` 的 `any` 支同时订阅 `player_actions:route_survey_accept` 与 `player_actions:route_survey_reaccept`——重接受直接复用勘察步骤，不新建节点，勘察→确认→先遣链全程接回原线 |
+| DSL 能力 | 全部现有（`eventTriggered`／`monthsSinceEventGte`／`preparation_delta`／`not` 谓词） |
+| 依赖 | 无（拒绝／暂缓两条入口共用同一里程碑节点；先到者点火，`ONCE` 保证不重复记账） |
 
 ### W-2 route_survey_step（勘察步骤）
 
@@ -151,6 +165,7 @@
 | --- | --- | --- |
 | W-1 意愿 | `events/special/departure_willingness.js` | 全部现有能力 |
 | W-2 路线六节点 | `route_survey_{offer,accept,decline,defer}.js`、`route_survey_step.js`、`route_confirmed.js`、`advance_party_dispatch.js`、`advance_party_report.js` | 本批 `preparation_delta`（stage） |
+| W-2 拖延腿两节点 | `route_second_window.js`、`route_survey_reaccept.js` | 全部现有能力；门控追加 `ROUTE_SURVEY_REACCEPT` 一条（解锁读 `special:route_second_window`） |
 | W-3 开窗＋R-D | `escape_window_open.js`、`escape_window_{orderly,riot}.js` | 本批 `top_stance_reeval` |
 | W-4 出发 | `escape_departure_launch.js` | 本批 `escape_departure_settle`（服务层结算） |
 | 立场生产者 | `escape_negotiation_guarantee.js` | 最小保障动作 |
