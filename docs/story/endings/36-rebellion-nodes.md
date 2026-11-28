@@ -48,7 +48,8 @@
 | 节点 | 内容 |
 | --- | --- |
 | `route_survey_offer` | 门控接触卡（`PLAYER_EVENT`）：首档阶段＋Mechanical 关系 ≥0.2＋意愿事实。纯接触，无机制效果 |
-| `route_survey_accept/decline/defer` | 三选一：接受开启勘察；拒绝／暂缓不推进路线（兄弟选择互斥隐藏已接线：`not` 谓词＋`hide_when_unavailable`） |
+| `route_survey_accept/decline/defer` | 三选一：接受开启勘察；拒绝／暂缓不推进路线，但**拖延的账即刻记**——拒绝 `prep_exposure +0.02`、暂缓 `prep_exposure +0.01`（暂缓等待短于拒绝故更轻），与 §4 各准备动作同源喂出发追踪基数（均 `TODO(balance)`）；兄弟选择互斥隐藏已接线：`not` 谓词＋`hide_when_unavailable` |
+| `route_second_window` ／ `route_survey_reaccept` | 拖延的延迟腿：拒绝 +8 月／暂缓 +4 月后 `special:route_second_window` 再记 `prep_exposure +0.03`，并经门控解锁 `ROUTE_SURVEY_REACCEPT`（`ap_cost: 2`、`rebellion +0.01`）——换条件再来一次，不是死胡同；`route_survey_step` 同时订阅两个接受键（均 `TODO(balance)`） |
 | `route_survey_step` | special，ONCE：接受键之后由机械／矿业职务动作承载实地勘察（订阅既有动作的节点放 special/，不拦截宿主）。效果：接应档位 `surveyed`＋`rebellion +0.02` |
 | `route_confirmed` | special，ONCE：勘察步骤完成后路线事实成立，`rebellion +0.04`。这是"路线是事实，不是计划"的落点 |
 | `advance_party_dispatch` | `PLAYER_EVENT`，ONCE：路线确认后解锁；`schedule_event(advance_party_report, 4)`（`TODO(balance)`） |
@@ -104,7 +105,7 @@
 | 照护能力 `care_ready` | `escape_prep_care`（Medical 门控） | 暴露小量累积 |
 | 生产起点 `production_start` | `escape_prep_production`（Agricultural 门控＋封存材料达标，触发器读账本） | 材料门槛 |
 | 接应档位 `reception_stage` | 先遣链（surveyed/confirmed）；`escape_reception_stocking`（confirmed 后向接应点划拨补给 → stocked） | 划拨即扣减 |
-| 筹备暴露 `prep_exposure` | 上述各动作的副作用 | 喂大出发追踪与堡外追踪定档（囤积不喂组织怀疑度，ADR-0014） |
+| 筹备暴露 `prep_exposure` | 上述各动作的副作用；W-2 勘察拒绝／暂缓的拖延账（即时一笔＋第二扇窗一笔） | 喂大出发追踪与堡外追踪定档（囤积不喂组织怀疑度，ADR-0014） |
 | 外溢信道 `spillover_prep.channels` | 三种信道各一张接触卡（IT 专线／跨堡信号／实体交接） | 建立即记暴露成本。**投递与独立接收已落地**（`spillover.go`） |
 
 **立场塑形准备可得性**（16 §3.2 表）：阻挠下修服走黑市（高暴露）；不阻挠下暗中准备可行；配合下库开启（暴露成本消失）、正式调拨（不计暴露）。反制只抬成本与风险，不没收囤积（审计没收已移除，20 分册修订、ADR-0014）。塑形由动作的 `canTrigger`／`apply` 读 `ctx.top_stance` 实现——立场是成因，不是按钮。
@@ -147,7 +148,7 @@
 | 留空数值 | 所在节点 |
 | --- | --- |
 | 意愿触发（相对 Y1、≥3 部门恐慌 ≥0.5）与效果 | W-1 |
-| 勘察接触关系门槛（0.2）、先遣延迟（4 月）、各叛乱增量 | W-2 |
+| 勘察接触关系门槛（0.2）、先遣延迟（4 月）、各叛乱增量；拖延暴露（拒绝 0.02／暂缓 0.01／回访 0.03）与回访延迟（8／4 月）、重接受 AP（2） | W-2 |
 | 开窗叛乱阈值（0.72）与效果 | W-3 |
 | 出发结算全部阈值：路线吞吐（150/220/30）、单套通行次数、S_base（0.90）、路线／演练／秩序系数、维存四项阈值、追踪阈值与折减、立场塑形系数（2.0/1.5/1.5/0.10/0.20/0.40）、动员基线（0.4） | W-4 |
 | 立场权重基线（0.55/0.28-0.30/0.15-0.17）与全部漂移系数；保障增量（0.3） | §3 |

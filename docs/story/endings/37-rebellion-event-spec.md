@@ -46,7 +46,7 @@
 | 事件文件 | `events/player_actions/route_survey_{offer,accept,decline,defer}.js` |
 | 动作规格 | `ROUTE_SURVEY_{OFFER,ACCEPT,DECLINE,DEFER}`、`PLAYER_EVENT`、`target_type: "NONE"`、`unavailable_behavior: "hide"`；`ap_cost: 1/0/0/0`（`TODO(balance)`） |
 | 触发条件 | 各自 `playerActionIs(...)`；`fire_mode: "ONCE"` |
-| 效果 | accept：`rebellion +0.01`；其余纯接触（`TODO(balance)`） |
+| 效果 | accept：`rebellion +0.01`；decline：`prep_exposure +0.02`；defer：`prep_exposure +0.01`（拖延即时入账，喂出发追踪基数）；offer 纯接触（`apply` 返回空，`TODO(balance)`） |
 | 完成键 | `player_actions:route_survey_*` |
 | 门控 | offer：`all(stage first_signal, relation Mechanical 0.2, event_completed special:departure_willingness)`；三选择：`event_completed player_actions:route_survey_offer` |
 | DSL 能力 | 全部现有 |
@@ -57,7 +57,7 @@
 | 字段 | 规格 |
 | --- | --- |
 | 事件文件 | `events/special/route_survey_step.js`（订阅职务动作 → special/） |
-| 触发条件 | `all(eventTriggered("player_actions","route_survey_accept"), any(playerActionIs(MECHANICAL_OVERHAUL/MECHANICAL_PIPE_TAP/MINES_DEEP_EXCAVATION/MINES_TUNNEL_NETWORK)))`；`fire_mode: "ONCE"` |
+| 触发条件 | `all(any(eventTriggered("player_actions","route_survey_accept"), eventTriggered("player_actions","route_survey_reaccept")), any(playerActionIs(MECHANICAL_OVERHAUL/MECHANICAL_PIPE_TAP/MINES_DEEP_EXCAVATION/MINES_TUNNEL_NETWORK)))`；`fire_mode: "ONCE"` |
 | 效果 | `preparationStage("surveyed")`；`rebellion +0.02`（`TODO(balance)`） |
 | 完成键 | `special:route_survey_step` |
 | DSL 能力 | 全部现有＋本批 `preparation_delta`（stage 分支） |
