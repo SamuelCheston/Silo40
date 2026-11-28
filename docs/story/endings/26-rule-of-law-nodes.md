@@ -35,7 +35,7 @@
 并行：资格供给经共享法警证据链（bailiff_*，与《共证》共用键）
 ```
 
-顺序：断点（B-1）→ 接触（T-1→T-2）→ 起草（D-1→D-2）→ 锁定（K-1）。并行：守卫（K-2）自接受起挂表；资格供给全程由共享证据链与引擎动力学承担，内容链不另造计数器。
+顺序：断点（B-1）→ 接触（T-1→T-2）→ 起草（D-1→D-2）→ 锁定（K-1）。并行：守卫（K-2）自接受起挂表；资格供给全程由共享证据链与引擎动力学承担，内容链不另造计数器。暂缓分流：T-2 暂缓 → +6 月 T-3 二次接触（接受→守卫表重挂、起草心跳自动恢复；拒绝→本线彻底关闭，材料改道市长圈层）。
 
 ## 1. 断点簇：问题从"谁"换成"依据什么"
 
@@ -71,9 +71,26 @@
 | 解锁条件 | `event_completed player_actions:charter_contact_offer`（三键同解） |
 | 接受效果 | `schedule_event(charter_window_expiry, 6)`：守卫挂表（K-2） |
 | 拒绝效果 | 即时 `legitimacy +0.01`（sim 校准起点）：抄本即刻进入市长圈层，成为换人的筹码而非约束命令的规则；+4 月 `special:charter_decline_reroute` 回声再记 `legitimacy +0.02`。本线就此关闭（接触键已消耗），材料转喂 Mayor 圈层——《人治》节点群（已编写） |
-| 暂缓效果 | 无即时机制效果（`apply` 返回空）：本线不启动但**未关闭**——+6 月 `special:charter_defer_knock`（纯里程碑，`apply` 返回空）点亮，解锁二次接触的 `CHARTER_SECOND_ACCEPT`／`CHARTER_SECOND_DECLINE` 新键（动量从零重建） |
+| 暂缓效果 | 无即时机制效果（`apply` 返回空）：本线不启动但**未关闭**——+6 月 `special:charter_defer_knock`（纯里程碑，`apply` 返回空）点亮，解锁二次接触的 `CHARTER_SECOND_ACCEPT`／`CHARTER_SECOND_DECLINE` 新键（动量从零重建，详见 §2 T-3） |
 | 产出完成键 | `player_actions:charter_contact_accept`／`..._decline`／`..._defer` |
 | 已知缺口 | 已解决：门控 `not` 否定谓词＋`hide_when_unavailable` 已实现并接线（`action_gates.go`），选定其一后兄弟选择按"兄弟键未选"隐藏。下游只读接受键，多选不构成机制矛盾 |
+
+### T-3 二次接触（charter_defer_knock → charter_second_accept / charter_second_decline）
+
+暂缓不是死胡同：门留着缝，+6 月后由联系人自己再敲一次门。以下按代码现状记录（`events/special/charter_defer_knock.js`、`events/player_actions/charter_second_{accept,decline}.js`）。
+
+| 项 | 内容 |
+| --- | --- |
+| 触发条件 | `all(eventTriggered("player_action","CHARTER_CONTACT_DEFER"), monthsSinceEventGte("player_action","CHARTER_CONTACT_DEFER", 6))`（相对暂缓键 +6 月，`TODO(balance)`）；`fire_mode: "ONCE"` |
+| 形态 | 纯里程碑：`script.apply` 返回 `{ effects: [], emit: [] }`——后果是**门控解锁**（`action_gates` 读 `special:charter_defer_knock`），不是数值 |
+| 产出完成键 | `special:charter_defer_knock` |
+| 解锁新键 | `CHARTER_SECOND_ACCEPT`／`CHARTER_SECOND_DECLINE`（各 `PLAYER_EVENT`、`target_type: "NONE"`、`ap_cost: 0`、`unavailable_behavior: "hide"`；门控 `unlock: event_completed "special:charter_defer_knock"`＋`available: not(兄弟键)`＋`hide_when_unavailable`，与 T-2 同一套互斥隐藏范式） |
+| 二次接受效果 | `schedule_event(charter_window_expiry, 6)`：守卫窗口**重新挂表**（K-2 延迟同值，`TODO(balance)`）。起草不另造计数器——D-1 `charter_draft_step` 的触发器订阅两个接受键（`any(charter_contact_accept, charter_second_accept)`），接受键一点亮，起草心跳自动恢复；步骤计数与动量从零重建 |
+| 二次拒绝效果 | **无即时数值**（`apply` 返回空，与首次拒绝的即时 `legitimacy +0.01` 不同）：本线就此彻底关闭。材料改道市长圈层由 F-1 `mayor_evidence_step` 承载——其触发器同样订阅 `charter_second_decline`，喂证心跳照常走既有 Share Info 节奏（30-nodes §2） |
+| 延迟回声 | `special:charter_decline_reroute`（+4 月 `legitimacy +0.02`，`TODO(balance)`）走**同一条回声**：触发器 `any(首次拒绝键 +4 月, 二次拒绝键 +4 月)`，二次拒绝不再另设新回声 |
+| 中期摩擦 | `special:procedural_wall` 同时订阅首次／二次接受键（`any(CHARTER_CONTACT_ACCEPT, CHARTER_SECOND_ACCEPT)`）：二次窗口重开约章线后，程序派的墙照样挡一次（效果 `panic_value +0.01`、`history_burden +0.02`，属本线中期纹理） |
+| 玩家反馈 | 二次接触不重发接触卡：`CHARTER_CONTACT_OFFER` 键只消耗一次，回访由世界主动引用（"这句话我说过两遍了"） |
+| 收口 | 二次接受 → 回到 D-1 起草主线；二次拒绝 → 约章线彻底关闭，材料只剩市长圈层一条去处 |
 
 ## 3. 起草簇：约章不是玩家的文件
 
@@ -139,7 +156,7 @@
 
 - **顺序**：B-1 → T-1 → T-2（接受）→ D-1（×2 档）→ D-2 → K-1。
 - **并行**：K-2 守卫自接受起挂表；资格供给（共享证据链＋引擎动力学）全程并行。
-- **收口点一 · 拒绝/暂缓**（线内抉择）：本线关闭；材料转喂 Mayor 圈层属《人治》节点群（已编写，依赖注释所指已存在）。
+- **收口点一 · 拒绝/暂缓**（线内抉择）：首次拒绝即关闭本线；暂缓只挂起——+6 月 T-3 二次接触重开选择，二次接受回起草主线，二次拒绝才彻底关闭。材料转喂 Mayor 圈层属《人治》节点群（已编写，依赖注释所指已存在），改道心跳 `mayor_evidence_step` 同时订阅首次／二次拒绝键。
 - **收口点二 · 与《共证》的共用与分流**：两线共用法警证据链的完成键与登记。《共证》把材料推向公共扩散（部门信念覆盖），《公议》把同一份材料留在制度内渠道（司法层深化）。同一份材料在两条线里的去向由玩家流通方向决定，不设互斥闸；仲裁口径既有：约章锁定作为《共证》的制度尾声候选，同分时《共证》优先。
 - **收口点三 · 清洗链抢先**：锁定日前清洗链完成（`reset_completed` 事实键）→ 转《遗忘》：硬失败护栏先于制度成就（既有 P0 口径）。
 - **终局时钟**：锁定是单向事实；窗口走完（相对 Y8 覆灭结算）时已锁定的约章进入仲裁，未锁定的按实际权力状态滑向《深闭》或《人治》。
@@ -160,6 +177,7 @@
 | 断点触发门槛 `history_burden ≥ 0.10` | B-1 |
 | 断点效果 `history_burden +0.02` | B-1 |
 | 接触卡解锁关系阈值（Judicial ≥ 0.2）与 offer 动作成本 | T-1 |
+| 二次接触：回访延迟（+6 月）、二次接受重挂表延迟（+6 月）、二次键 `ap_cost`（0）、拒绝回声延迟（+4 月）与 `legitimacy +0.02`（首次／二次共用）、程序墙效果（`panic +0.01`／`history_burden +0.02`） | T-3 |
 | 起草冷却（2 月）、喂证可靠性（0.5）、步骤档（2 次） | D-1／D-2 |
 | 会议召开效果 `history_burden +0.03` | D-2 |
 | 锁定日起点（相对 Y5）、锁定窗三读数（18／0.85／2，镜像引擎） | K-1 |
