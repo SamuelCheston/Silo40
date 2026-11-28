@@ -37,8 +37,16 @@
 > 与两个实证分支已删，tip `5734a3a`、分叉点 `ffdecb7`），git gc 后即不可恢复。已导出 patch 序列存到**主仓之外**的
 > 私有备份：`~/Silo40-Backup/local-archive/patches/adr-0021-forgetting-0.01-track/`（`0001`–`0011`，含
 > `information.go` 的 `ForgetRateMonthly: 0.01`、`DiminishObsCap`/转述折减改动与五个验收重调）。
-> 该序列按 `ffdecb7` 生成，落后 main 二百余次提交，**仅作对照证据与推导复核之用，不保证可直接 `git am` 到现网 main**；
-> 需要重跑时按提交逐个拣选，不得整段回填。
+> 该序列**基准提交是 `ffdecb7`**（即 `0001` 的父提交，范围 `ffdecb7..5734a3a`；`format-patch` 未带 `--base`
+> 元数据，基准只能靠这条记录认定），落后现网 main 257 次提交。
+> **只能逐条拣选，不能整段 apply**：这期间落地的谈判层、共证外溢投递与 archetype 旋钮改了同一批文件
+> （`internal/engine/information.go`、各结局验收测试、`knowledge/adr/README.md`）。2026-11-29 对现网 main
+> 逐条 `git apply --check` 实测 **11/11 全部失败**——`0001` 撞已存在的 `internal/engine/forgetting_dispatch_test.go`
+> 与 `ForgetRateMonthly` 上下文漂移，`0011` 依赖 `0005` 改名的 `knowledge/adr/0017-forgetting-live-on-real-path.md`
+> （主仓实际正文是本文件）。整段 `git am` 只会得到半套错位的改动；需要复跑对照时以现网 main 为底逐条人工移植，
+> 并当场重跑下面五组验收，不复用该序列里的断言口径。
+> 这批 patch 此前一直是备份仓里的未跟踪文件（等同没入库），2026-11-29 已在 `Silo40-Backup` 提交（`26b8602`），
+> 目录内附 `README.md` 逐条清单与源提交对应。
 
 ## 对照方法与结果
 
