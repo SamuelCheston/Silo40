@@ -32,6 +32,13 @@
 `feat/forgetting-empirical-d2`、detached worktree `forgetting-baseline-d1`）连同各自 worktree
 一并清理，不再把该分支的验收重调搬回 main。配套参数 `DiminishObsCap = 4`、`IndependenceRe = 0.5` 不动。
 
+> **落选轨存档（2026-11-28 补记）**：`0.01` 的实现只活在 reflog 的不可达对象里（分支 `feat/belief-forgetting-live`
+> 与两个实证分支已删，tip `5734a3a`、分叉点 `ffdecb7`），git gc 后即不可恢复。已导出 patch 序列存到**主仓之外**的
+> 私有备份：`~/Silo40-Backup/local-archive/patches/adr-0021-forgetting-0.01-track/`（`0001`–`0011`，含
+> `information.go` 的 `ForgetRateMonthly: 0.01`、`DiminishObsCap`/转述折减改动与五个验收重调）。
+> 该序列按 `ffdecb7` 生成，落后 main 二百余次提交，**仅作对照证据与推导复核之用，不保证可直接 `git am` 到现网 main**；
+> 需要重跑时按提交逐个拣选，不得整段回填。
+
 ## 对照方法与结果
 
 两份 worktree 同指 main `c61fb25`，唯一差异为 `information.go` 那一行常量；固定种子不改，
