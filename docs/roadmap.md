@@ -7,7 +7,7 @@
 
 ## 0 一句话总纲
 
-主线内容的机制与脚本都已落 main 且全量绿，**搁置期欠的不是功能而是证据**：验收门禁在 CI 里不可见、11-28 落地的中期事件零测试引用、共证可达性只在脚本层与固定种子上成立、三条 1 号侧新线生产不生效。下次开工按 G1→G9 先把证据补硬，再谈数值校准与接入；G9 是纯文档债，可与任何一项并做。
+主线内容的机制与脚本都已落 main 且全量绿，**搁置期欠的不是功能而是证据**：验收门禁在 CI 里不可见、11-28 落地的中期事件零测试引用、共证可达性只在脚本层与固定种子上成立、三条 1 号侧新线生产不生效。下次开工按 G1→G9 先把证据补硬，再谈数值校准与接入；G9 纯文档债已于 2026-11-29 清账。
 
 ## 1 开工顺序（G1–G9）
 
@@ -21,7 +21,7 @@
 | G6 | parity 基线重建 ＋ 结局权重分布验收 | 基线停在 11-16、无比对断言；是 G1 里 A1 的前置 | 与 G1 的 A1 互为前后件 |
 | G7 | 外溢两处承载缺口（实体交接顺带携带、`Attention` 累积语义） | 投递侧已落，剩两处需要裁决字段归属 | 无 |
 | G8 | 存档链收尾（死代码清理 ＋ 目标常量防越级） | 硬切断本身已裁决，欠的是两件小活；改动小、不阻塞任何人 | 无（可与 G1–G7 并做） |
-| G9 | 时长窗口分册叙述复核（ADR-0022 已入库，剩 16 份分册） | 纯文档债，但"哪份文档是准的"会持续误导下一个读的人 | 无（可与 G1–G7 并做） |
+| G9 | ~~时长窗口分册叙述复核~~ **已清（2026-11-29）**：18 份分册口径已改，公开扫描过 | 纯文档债已了结，判据与改动清单见 §1 G9 | — |
 
 ### G1 A8 黑箱纪律验收与门控常态化
 
@@ -72,12 +72,12 @@
 - **做**：**不要重开"要不要补 v15→v16→v17 迁移步"这个已裁过的口子**（ADR-0017 已裁决：上线前硬切断不是义务）。欠的只有两件：① v7–v14 逐级迁移链的链尾已被 v17 闸拒绝＝死代码，要么删干净并同步改 knowledge/07 §2 与对应测试，要么留一句"仅服务调试复现"的注释；② 给"每步写自己的固定版本、不得直接顶 `CurrentSaveVersion`"这条口径加一条断言型测试（现有测试是否覆盖越级顶替要现场确认）。
 - **判据**：死链要么消失要么有名分；越级顶替会被测试挡下。
 
-### G9 时长窗口分册叙述复核
+### G9 时长窗口分册叙述复核 —— ✅ 已清（2026-11-29）
 
 - **裁决已定，不要重开**：[ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 已落 `knowledge/adr/` 并进 [README 索引](../knowledge/adr/README.md)——不设时长窗口、终局事件发生即结算、96 月不是标准窗口、也不以别的月数顶替。落库前已逐个核过草案引用的锚点与常量，全部对得上现网代码（`silo1_destroyed_signal` Y130M1、N9 Y130M1、`pre_fall_choice` 代码 129/1＋兜底 129/10、`charter_lock_day` 代码 127/1、`acceptanceMaxMonths = 1200` 已标注为防死循环护栏）。
-- **做**：只剩 `docs/` 的**叙述口径**复核——16 份分册仍以"96 个月窗口／标准窗口／窗口走完"作前提（[06 卷 01](research/06-silo40-event-plan/01-time-window-and-game-calendar.md)、[18 号卷](research/18-time-permeation-design.md)、endings 08/09/10/11/14/22/25/26/33/34/35、good-endings 00/03、[silo40-endings.md](story/silo40-endings.md)、[silo40-good-endings.md](story/silo40-good-endings.md)）。把"窗口走完"改写成"覆灭锚点到达"一类事件口径，保留相对历映射（Y0＝代码 122 … Y8＝代码 130）与锚点本身不动。tag `archive/docs/duration-window-adr`（`7474279`）里有同一批旧改写，但它**落后 239 提交**，只作参考、**不得 cherry-pick**。
+- **已做**：`docs/` **叙述口径**复核完成——旧 HANDOVER/roadmap 清单写"16 份"，实际按当前内容扫出 **18 份**分册仍以"96 个月窗口／标准窗口／窗口走完"作前提，全部改完：**research/06 卷 [01](research/06-silo40-event-plan/01-time-window-and-game-calendar.md)、[18 号卷](research/18-time-permeation-design.md)、[26 号卷](research/26-information-route-redesign.md)（清单外补扫）、endings [08](story/endings/08-cross-lines.md)／[09](story/endings/09-setting-self-check.md)／[10](story/endings/10-chain-foundation.md)／[11](story/endings/11-chain-common-trunk.md)／[14](story/endings/14-chain-time.md)／[22](story/endings/22-chain-cross-arbitration.md)／[25](story/endings/25-information-endgame.md)／[26](story/endings/26-rule-of-law-nodes.md)／[33](story/endings/33-time-nodes.md)／[34](story/endings/34-time-event-spec.md)／[35](story/endings/35-time-endgame.md)、good-endings [00](story/good-endings/00-common.md)／[03](story/good-endings/03-time.md)、[silo40-endings.md](story/silo40-endings.md)、[silo40-good-endings.md](story/silo40-good-endings.md)**。改法：把"窗口走完"统一改写为"覆灭锚点到达"一类事件口径、涉及窗口前提处改为引用 [ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)；机制描述、数值、锚点与相对历映射（Y0＝代码 122 … Y8＝代码 130）一律未动，26 号卷的 AP/日历预算月数保留为"锚点跨度账"并挂 ADR 引用。未动的一处说明：[06 卷 05 §5](research/06-silo40-event-plan/05-validation-and-regression.md) 的"96+1 个月推进"是 11-12 批次一次性无头探针的历史执行记录、非规范前提，按"不顺手重写内容"保留。tag `archive/docs/duration-window-adr` 的旧改写未参考、未 cherry-pick。
 - **禁止**：因本条改动固定时点仲裁、`acceptanceMaxMonths`、事件时间戳等任何实际数值与结算时序；不得借裁决移动锚点（锚点取值复核是 ADR-0022 内另立的待裁项）；不得另发明一个总月数当新窗口。
-- **判据**：全仓不再有"96 月＝标准窗口"与"另发明的总时长数字"两种写法并存（ADR 与其索引已满足，剩分册）。
+- **判据**：全仓不再有"96 月＝标准窗口"与"另发明的总时长数字"两种写法并存——**已满足**：`docs/` 下"窗口走完／标准窗口"零命中（余命中均为"不留内容窗口／撤离窗口"一类机制窗口或否定式引用），`python3 scripts/check_public_content.py` 通过（707 文件，PASS）。
 
 ## 2 已关闭、不要重开（只留指针，细节在 HANDOVER 与设计卷）
 
