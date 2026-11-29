@@ -2,7 +2,7 @@
 
 > 日期：2026-11-15
 > 性质：机制设计与规格，不包含代码改动。
-> 范围：为"事实需要时间才能变成可用的证据"建立机制（下称**渗透**），解决"一局太短"——即优化玩法把 96 个月正典窗口压缩到十余个月、正典链 9 个节点只经过 2 个的实测问题。
+> 范围：为"事实需要时间才能变成可用的证据"建立机制（下称**渗透**），解决"一局太短"——即优化玩法把 N9 覆灭锚点决定的正典跨度压缩到十余个月、正典链 9 个节点只经过 2 个的实测问题（时长口径以 [ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 为准，不设固定月数窗口）。
 > 本轮边界：确定渗透的状态模型、与 B/π 信念层和恒定淡忘的叠加方式、渗透月数的推导、AP 经济是否联动、每个结局的最早成立月，以及现有验收测试与可玩路线测试的影响与"公平重调"判据。凡需 sim 校准的数值一律标 `TODO(balance)`，不给平衡数值。
 > 上游约束：[17 号《共证》线经济设计](./17-information-economy-design.md)（恒定淡忘、信念门重锚、AP 经济）、[ADR-0009 情报会淡忘](../../knowledge/adr/0009-intel-fading.md)、[ADR-0010 玩家是干涉者不是指挥者](../../knowledge/adr/0010-player-as-intervener.md)、[23 《共证》完整节点设计](../story/endings/23-information-nodes.md)、[12 结局体系设计](./12-ending-system-design.md)。
 
@@ -26,11 +26,11 @@
 
 三个实验事实（任务书登记，可直接引用）：
 
-1. **【实测】正典链与真实结算的落差**：《共证》正典主干 9 节点（感染 I-1/I-2/I-3 → 复制 R-1/R-2 → 活链 L-1/L-2/L-3 → 公共事实 P-1，[23 分册](../story/endings/23-information-nodes.md)）按设计铺在 122/2 到 130/1 的完整 96 个月窗口里；但真实点击局里《共证》在 123/2 就成立，只点亮了 9 个节点中的 2 个。
+1. **【实测】正典链与真实结算的落差**：《共证》正典主干 9 节点（感染 I-1/I-2/I-3 → 复制 R-1/R-2 → 活链 L-1/L-2/L-3 → 公共事实 P-1，[23 分册](../story/endings/23-information-nodes.md)）按设计铺在 122/2 到 130/1 的完整正典跨度（由 N9 覆灭锚点决定，非窗口）里；但真实点击局里《共证》在 123/2 就成立，只点亮了 9 个节点中的 2 个。
 2. **【实测】动作不耗日历**：Gather／Share 均为 `duration_months: 0` 的动作（[common_actions.js](../../events/mechanics/common_actions.js)），AP 前置（开局 50、月回约 3），玩家可以在不推进日历的情况下连续做出大量动作。"每月一次操作"的节奏模型在开局不成立——开局 50 AP 足够在同一个月内做 ~16 次流通动作。
 3. **【现状】门槛读瞬时值**：INFORMATION 资格门 `allDepartmentsHoldFragments`（[weighted_endings.go](../../internal/service/weighted_endings.go)）读的是"本月此刻"部门信念层 `B ≥ 0.30` 的事实数。只要某个月份的集中流通让 9 部门 × 3 事实同时过地板，门当月即为真，仲裁当月即可收局。
 
-**结论**：事实变成"可用证据"不需要任何日历时间。玩家的最优策略是把全部流通压缩到尽可能少的月份里一次性灌入，门槛在灌入当月成立，全局在十余个月内收束。96 个月的正典窗口、9 个节点的叙事台阶、以及 Silo 1 反应链的时点纪律（[23 分册 §5](../story/endings/23-information-nodes.md)）全部被跳过。这不是玩家玩得"太好"，而是机制没有时间维度可玩。
+**结论**：事实变成"可用证据"不需要任何日历时间。玩家的最优策略是把全部流通压缩到尽可能少的月份里一次性灌入，门槛在灌入当月成立，全局在十余个月内收束。铺到覆灭锚点的正典跨度、9 个节点的叙事台阶、以及 Silo 1 反应链的时点纪律（[23 分册 §5](../story/endings/23-information-nodes.md)）全部被跳过。这不是玩家玩得"太好"，而是机制没有时间维度可玩。
 
 ## 2. 命题与总判断
 
@@ -126,23 +126,23 @@ B 与地板比较（QualRumor = 0.30）
 PermeationMonths ≥ S_min − T_prep ≈ S_min − 12
 ```
 
-`S_min` 取多少是设计目标而非推导量。本轮取 **`S_min = 48`（第 4 年末，96 个月窗口中点）**【推导，TODO(balance)】，理由：(a) 48 个月之后，正典链 9 节点中排在中段的节点（复制簇、活链簇）才有日历空间按 [23 分册](../story/endings/23-information-nodes.md) 的节奏点亮；(b) 中点结算保留了后 48 个月给收束点（约章喂证／核心送走／终局抉择 I-G）与 Silo 1 末段压力。代入得 `PermeationMonths ≥ 36`。
+`S_min` 取多少是设计目标而非推导量。本轮取 **`S_min = 48`（第 4 年末，N9 锚点跨度 ~97 月的中点，参照 [ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)）**【推导，TODO(balance)】，理由：(a) 48 个月之后，正典链 9 节点中排在中段的节点（复制簇、活链簇）才有日历空间按 [23 分册](../story/endings/23-information-nodes.md) 的节奏点亮；(b) 中点结算保留了后 48 个月给收束点（约章喂证／核心送走／终局抉择 I-G）与 Silo 1 末段压力。代入得 `PermeationMonths ≥ 36`。
 
 **锚点二（上限 · 淡忘自然寿命）**。§3.3 第 2 条：单次充分分享把 B 抬到 ~0.55–0.6，按 0.005/月约 50–60 个月后跌回地板；单次深填到 0.45 则约 30 个月。若 `PermeationMonths` 大于该寿命，任何"分享一次等成熟"的打法都不成立——渗透期间必须至少再流通一次把 B 顶回地板之上。**注意本锚点在淡忘下调到 0.005/月后已不再约束 `PermeationMonths` 推荐区间 [24, 36]**：按充分吸收算，整条区间都落在"分享一次即可等成熟"一侧；只有按深填 0.45 算，36 才越过这条线。原推导是在 r=0.01 下得出的，区间本身仍与 `information.go` 的注释一致（起点 30、区间 [24, 36]），但"越过上限线"这一论证需按 r=0.005 重新评审，登记为待回评项。
 
-**锚点三（上限 · 可玩性地平线）**。游戏的有效地平线是 96 个月：130/1 Silo 1 覆灭后 `EXCLUSIONIST` 资格恒真（`exclusionistEligible`，[weighted_endings.go](../../internal/service/weighted_endings.go)），候选池从此非空，仲裁在覆灭后的首次月度检查必然收局。因此保守玩法的结算月必须 ≤ ~94。无渗透时保守策略（[17 §4](./17-information-economy-design.md) 有节奏推进，种子 7/8）在第 87/88 月达成信念门——距地平线只有 ~7 个月余量。渗透会把保守策略的结算月整体后移 `PermeationMonths`（它的最后一次流通必须提前 `PermeationMonths` 个月完成），**若不重调策略，`PermeationMonths > 7` 就会把保守局推出地平线**。这是本设计最紧的约束，展开见 §7。
+**锚点三（上限 · 覆灭锚点落点）**。可玩的结算参照由 N9 覆灭锚点决定（约第 96–97 月，非窗口设定值，[ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)）：130/1 Silo 1 覆灭后 `EXCLUSIONIST` 资格恒真（`exclusionistEligible`，[weighted_endings.go](../../internal/service/weighted_endings.go)），候选池从此非空，仲裁在覆灭后的首次月度检查必然收局。因此保守玩法的结算月必须 ≤ ~94。无渗透时保守策略（[17 §4](./17-information-economy-design.md) 有节奏推进，种子 7/8）在第 87/88 月达成信念门——距锚点落点只有 ~7 个月余量。渗透会把保守策略的结算月整体后移 `PermeationMonths`（它的最后一次流通必须提前 `PermeationMonths` 个月完成），**若不重调策略，`PermeationMonths > 7` 就会把保守局推出锚点落点**。这是本设计最紧的约束，展开见 §7。
 
 **夹逼结果**：
 
 ```text
 下限：PermeationMonths ≥ S_min − 12 ≈ 36        （反压缩，锚点一）
 上限一：渗透期再流通成为必需（> 30，锚点二）      ——不是约束，是玩法形态切换线
-上限二：保守策略不重调时 ≤ 7；重调后 ≤ ~25–30     （地平线，锚点三，§7 展开）
+上限二：保守策略不重调时 ≤ 7；重调后 ≤ ~25–30     （锚点落点，锚点三，§7 展开）
 ```
 
-下限 36 与"不重调上限 7"直接冲突——**这个冲突不是推导错误，而是现状的真实形状**：保守策略贴着地平线跑（87/96），没有任何渗透余量；而有效的反压缩需要 ≥ 36。唯一的出路是重调保守策略让它提前完成流通（§7 证明 AP 预算支持提前），把上限二从 7 抬到 ~25–30，再让渗透月数落在重调后的可行窗内。
+下限 36 与"不重调上限 7"直接冲突——**这个冲突不是推导错误，而是现状的真实形状**：保守策略贴着锚点落点跑（87/~97），没有任何渗透余量；而有效的反压缩需要 ≥ 36。唯一的出路是重调保守策略让它提前完成流通（§7 证明 AP 预算支持提前），把上限二从 7 抬到 ~25–30，再让渗透月数落在重调后的可行窗内。
 
-**取舍写清（不两头都要）**：`PermeationMonths` 的最终取值 = min(反压缩需求, 重调后可行窗上沿)。两者冲突时**以可玩性地平线为准，反压缩目标相应降级**——宁可最早结算月只推到第 3.5 年（而不是第 4 年），也不让保守局冲出地平线。据此，推荐起点取重调后可行窗上沿 `PermeationMonths = 30`【推导，TODO(balance)】，区间 `[24, 36]`，由 sim 在重调后的保守策略上标定：取使保守结算 ≤ 94 的最大值。对应 `S_min = 12 + 30 = 42`（第 3.5 年末）——仍把压缩打法从实测的 ~12 个月后移 30 个月，正典链中段节点（复制簇、活链簇）由此获得点亮所需的日历空间。
+**取舍写清（不两头都要）**：`PermeationMonths` 的最终取值 = min(反压缩需求, 重调后可行窗上沿)。两者冲突时**以覆灭锚点落点为准，反压缩目标相应降级**——宁可最早结算月只推到第 3.5 年（而不是第 4 年），也不让保守局冲出锚点落点。据此，推荐起点取重调后可行窗上沿 `PermeationMonths = 30`【推导，TODO(balance)】，区间 `[24, 36]`，由 sim 在重调后的保守策略上标定：取使保守结算 ≤ 94 的最大值。对应 `S_min = 12 + 30 = 42`（第 3.5 年末）——仍把压缩打法从实测的 ~12 个月后移 30 个月，正典链中段节点（复制簇、活链簇）由此获得点亮所需的日历空间。
 
 ## 5. AP 经济要不要跟着调
 
@@ -159,7 +159,7 @@ PermeationMonths ≥ S_min − T_prep ≈ S_min − 12
 
 ## 6. 每个结局的最早成立月
 
-渗透只直接改 INFORMATION 资格门的读取层；其余结局的资格不读部门渗透状态。逐条（月份均从建档起算，地平线 96）：
+渗透只直接改 INFORMATION 资格门的读取层；其余结局的资格不读部门渗透状态。逐条（月份均从建档起算，锚点落点参照 ~96，非窗口设定值，[ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)）：
 
 | 结局 | 资格核心【现状】 | 渗透影响 | 最早成立月（现行） | 最早成立月（渗透后） |
 | --- | --- | --- | --- | --- |
@@ -167,8 +167,8 @@ PermeationMonths ≥ S_min − T_prep ≈ S_min − 12
 | 《公议》RULE_OF_LAW | `PactLocked`（W≤18 + Q + 独立事实 ≥2） | **间接**：Q 聚合读 Judicial 部门信念（`ComputeInformationEnvironment`）。本轮裁决 Q **不读**渗透（§3.3 第 4 条），故资格最早月不变；但玩家为渗透分配的时间会推迟第二次发布 | 由验收宿主基线定【TODO(sim) 重测】 | 不变（间接推迟 ≤ 渗透前置占用的月数，sim 核定） |
 | 《人治》PERSONAL_RULE | W≤30 + 正统性 + 警察服从 + Judicial≠IT | 无（不读信念层） | 由验收宿主基线定 | 不变 |
 | 《越岭》REBELLION | 逃出群体存续 | 无（不读信念层） | 由开窗链与出发结算决定 | 不变 |
-| 《无人裁决》TIME | Silo 1 覆灭 + 覆灭前夕思潮闸 | 无 | ≥ 96（130/1 固定） | 不变 |
-| 《深闭》EXCLUSIONIST | 封闭主导；Silo 1 覆灭后恒真 | 无 | 地平线兜底 ~96 | 不变 |
+| 《无人裁决》TIME | Silo 1 覆灭 + 覆灭前夕思潮闸 | 无 | ≥ 覆灭锚点（130/1 固定时点） | 不变 |
+| 《深闭》EXCLUSIONIST | 封闭主导；Silo 1 覆灭后恒真 | 无 | 覆灭锚点兜底 ~96 | 不变 |
 | 《遗忘》RESET | 重置完成 | 无 | 内容链时点 | 不变 |
 | 《断层》FRACTURE | 社会维存崩溃 | 无 | 危机驱动 | 不变 |
 | 《除名》AGENT_COMPROMISED | 怀疑度封顶 | 无 | 怀疑驱动 | 不变 |
@@ -177,17 +177,17 @@ PermeationMonths ≥ S_min − T_prep ≈ S_min − 12
 两点说明：
 
 1. **《公议》的间接影响必须重测而不是推导**。渗透把玩家的前期 AP 导向"为 27 槽位前置流通"，《公议》线依赖的 verify/publish 序列与第二次发布（决定性冲击）在玩家时间分配上与之竞争。竞争的结果只能由验收宿主（[ending_acceptance_harness_test.go](../../internal/service/ending_acceptance_harness_test.go)）重测给出，本册不猜数值。
-2. **失败结局的最早成立月不变，但玩家处境变化**：渗透拉长了胜利线的兑现期，玩家在更长的窗口里暴露于怀疑度、危机与反应链——失败结局的**实际触发率**可能上升。这是渗透的隐含代价，列入 §7.3 的观测项。
+2. **失败结局的最早成立月不变，但玩家处境变化**：渗透拉长了胜利线的兑现期，玩家在更长的跨度里暴露于怀疑度、危机与反应链——失败结局的**实际触发率**可能上升。这是渗透的隐含代价，列入 §7.3 的观测项。
 
 ## 7. 验收测试与可玩路线测试的影响（本册核心）
 
-**为什么重调有余量（先把锚点三的账算完）**：保守策略第 87 月结算不是因为 AP 稀缺——生涯 AP ≈ 380–410，门槛需求 ≈ 162 AP（§5），预算富余约一倍；它贴地平线是因为**节奏选择**（"每月一个决策"的校准目标下策略刻意匀速）。渗透落地后，正确的玩法是把开局 50 AP 与前期收入前置为流通（54 次分享 × 3 AP = 162 AP 在第 ~37 月即可攒足，加上探查与渗透期补流通，全部 27 槽位的最后一次有效流通可提前到第 ~55–65 月完成）。由此，保守结算月从 87 前移到 ~65–75，再叠加渗透尾期 `PermeationMonths`，结算落在 ~95 之内——这就是"重调后上限 ~25–30"的来源。该前置不是测试作弊，而是渗透机制诱导出的真实策略变化（提前布局 + 渗透期维护），符合 §7.2 判据 3。
+**为什么重调有余量（先把锚点三的账算完）**：保守策略第 87 月结算不是因为 AP 稀缺——生涯 AP ≈ 380–410，门槛需求 ≈ 162 AP（§5），预算富余约一倍；它贴锚点落点是因为**节奏选择**（"每月一个决策"的校准目标下策略刻意匀速）。渗透落地后，正确的玩法是把开局 50 AP 与前期收入前置为流通（54 次分享 × 3 AP = 162 AP 在第 ~37 月即可攒足，加上探查与渗透期补流通，全部 27 槽位的最后一次有效流通可提前到第 ~55–65 月完成）。由此，保守结算月从 87 前移到 ~65–75，再叠加渗透尾期 `PermeationMonths`，结算落在 ~95 之内——这就是"重调后上限 ~25–30"的来源。该前置不是测试作弊，而是渗透机制诱导出的真实策略变化（提前布局 + 渗透期维护），符合 §7.2 判据 3。
 
 ### 7.1 受影响的测试清单
 
 | 测试 | 位置 | 受影响方式 |
 | --- | --- | --- |
-| `TestInformationEndingPlayableFromNewGame` | [info_endgame_test.go](../../internal/service/info_endgame_test.go) | **核心受影响**：96 月循环内的流通策略必须前置；断言链（5 个内容键 + 4 份公开证据 + INFORMATION 结算）不变，但结算月后移 |
+| `TestInformationEndingPlayableFromNewGame` | [info_endgame_test.go](../../internal/service/info_endgame_test.go) | **核心受影响**：验收循环（防死循环护栏，非窗口）内的流通策略必须前置；断言链（5 个内容键 + 4 份公开证据 + INFORMATION 结算）不变，但结算月后移 |
 | `info_economy_harness_test.go` 三策略基线 | [info_economy_harness_test.go](../../internal/service/info_economy_harness_test.go) | **基线重测**：[17 §4](./17-information-economy-design.md) 的前后对比表全部失效，需以渗透后基线重建（零操作/最低维持仍应输，有节奏推进应赢且结算月后移） |
 | `TestRuleOfLawLinePlayableFromNewGame` | [rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go) | 间接：资格不读渗透，但玩家侧时间分配变化；120 年起始、140 月循环余量充足，预期策略微调或不改，**必须重跑确认** |
 | 结局验收宿主（《公议》/《人治》） | [ending_acceptance_harness_test.go](../../internal/service/ending_acceptance_harness_test.go) | 间接：同上行；dump 门控（`SILO40_ENDING_ACCEPTANCE_DUMP`）的基线 JSON 需重建 |
@@ -248,7 +248,7 @@ Layer 1 落地即改变结局行为，**必须与 §7 的重调同批合并**，
 2. 不改写 `B/π`，不让渗透读取或影响 `π`；E/Q 聚合不读渗透（《公议》间接影响走重测，不走机制耦合）。
 3. 不在本轮对特工层与具名人物层施加渗透（§3.2 预留口径）。
 4. 不采用持续成熟（§3.4），不把资格门变成实时杂耍；混合口径留待另行评审。
-5. 不延长游戏地平线、不动 130/1 的 Silo 1 覆灭时点、不动 WorldPacing 的日历纪律（[models.go](../../internal/model/models.go)：节奏旋钮绝不触碰日历）。
+5. 不延长 N9 锚点跨度、不动 130/1 的 Silo 1 覆灭时点、不动 WorldPacing 的日历纪律（[models.go](../../internal/model/models.go)：节奏旋钮绝不触碰日历）。
 6. 不允许渗透单独落地：Layer 1 必须与测试重调同批合并（§8）。
 7. 本轮不改代码、事件、配置与数值；本册只产出机制设计与规格。
 
@@ -259,6 +259,6 @@ Layer 1 落地即改变结局行为，**必须与 §7 的重调同批合并**，
 - 月度 dispatch 钩点：[mechanics.go](../../internal/engine/mechanics.go)（`EVENT_METRICS_UPDATE`）。
 - 情报淡忘与玩家干涉者口径：[ADR-0009](../../knowledge/adr/0009-intel-fading.md)、[ADR-0010](../../knowledge/adr/0010-player-as-intervener.md)。
 - 正典链 9 节点与隐匿簇时点纪律：[23-information-nodes.md](../story/endings/23-information-nodes.md)、[24-information-event-spec.md](../story/endings/24-information-event-spec.md)。
-- 结局谱系、资格先于加权与地平线：[12-ending-system-design.md](./12-ending-system-design.md)。
+- 结局谱系、资格先于加权与锚点落点：[12-ending-system-design.md](./12-ending-system-design.md)。
 - 可玩路线与验收宿主：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[info_economy_harness_test.go](../../internal/service/info_economy_harness_test.go)、[ending_acceptance_harness_test.go](../../internal/service/ending_acceptance_harness_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)。
 - 开局可变性与测试账纪律（互引）：[19-opening-variability-design.md](./19-opening-variability-design.md)、[ADR-0011](../../knowledge/adr/0011-opening-bias-needs-test-retuning.md)。
