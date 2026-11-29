@@ -21,7 +21,7 @@
 | G6 | parity 基线重建 ＋ 结局权重分布验收 | 基线停在 11-16、无比对断言；是 G1 里 A1 的前置 | 与 G1 的 A1 互为前后件 |
 | G7 | 外溢两处承载缺口（实体交接顺带携带、`Attention` 累积语义） | 投递侧已落，剩两处需要裁决字段归属 | 无 |
 | G8 | 存档链收尾（死代码清理 ＋ 目标常量防越级） | 硬切断本身已裁决，欠的是两件小活；改动小、不阻塞任何人 | 无（可与 G1–G7 并做） |
-| G9 | 时长窗口口径收尾（ADR 未合入 ＋ 38 文件文档复核） | 纯文档债，但"哪份文档是准的"会持续误导下一个读的人 | 无（可与 G1–G7 并做） |
+| G9 | 时长窗口分册叙述复核（ADR-0022 已入库，剩 16 份分册） | 纯文档债，但"哪份文档是准的"会持续误导下一个读的人 | 无（可与 G1–G7 并做） |
 
 ### G1 A8 黑箱纪律验收与门控常态化
 
@@ -72,11 +72,12 @@
 - **做**：**不要重开"要不要补 v15→v16→v17 迁移步"这个已裁过的口子**（ADR-0017 已裁决：上线前硬切断不是义务）。欠的只有两件：① v7–v14 逐级迁移链的链尾已被 v17 闸拒绝＝死代码，要么删干净并同步改 knowledge/07 §2 与对应测试，要么留一句"仅服务调试复现"的注释；② 给"每步写自己的固定版本、不得直接顶 `CurrentSaveVersion`"这条口径加一条断言型测试（现有测试是否覆盖越级顶替要现场确认）。
 - **判据**：死链要么消失要么有名分；越级顶替会被测试挡下。
 
-### G9 时长窗口口径收尾
+### G9 时长窗口分册叙述复核
 
-- **先读**：tag `archive/docs/duration-window-adr`（`7474279`）里的草案本体——`git show archive/docs/duration-window-adr:knowledge/adr/0018-no-duration-window-settle-on-terminal-event.md`；[18 号卷](research/18-time-permeation-design.md)、[docs/story/endings/](story/endings/)、[docs/story/good-endings/](story/good-endings/)。
-- **做**：**机制侧不用动**（`stewardshipTotalWindowMonths = 96` 已删、`acceptanceMaxMonths = 1200` 已是纯防死循环护栏，代码与草案口径一致）。欠的只有两件：① 草案落进 `knowledge/adr/`——原取号 0018 与 main 已接受的 `0018-unified-actor` 冲突，按 **0022** 起号，并同步进 [README 索引](../knowledge/adr/README.md)；② 按 tag 说明"38 文件"的规模逐卷复核文档残留（例：`docs/story/endings/34-time-event-spec.md` 仍以"相对 Y8M1"计时）。改的是**叙述口径**，**不得**因此改动固定时点仲裁、`acceptanceMaxMonths` 一类实际数值与结算时序。
-- **判据**：`knowledge/adr/` 里有这篇且被索引收录；全仓不再有"96 月＝标准窗口"与"另发明的总时长数字"两种写法并存。
+- **裁决已定，不要重开**：[ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 已落 `knowledge/adr/` 并进 [README 索引](../knowledge/adr/README.md)——不设时长窗口、终局事件发生即结算、96 月不是标准窗口、也不以别的月数顶替。落库前已逐个核过草案引用的锚点与常量，全部对得上现网代码（`silo1_destroyed_signal` Y130M1、N9 Y130M1、`pre_fall_choice` 代码 129/1＋兜底 129/10、`charter_lock_day` 代码 127/1、`acceptanceMaxMonths = 1200` 已标注为防死循环护栏）。
+- **做**：只剩 `docs/` 的**叙述口径**复核——16 份分册仍以"96 个月窗口／标准窗口／窗口走完"作前提（[06 卷 01](research/06-silo40-event-plan/01-time-window-and-game-calendar.md)、[18 号卷](research/18-time-permeation-design.md)、endings 08/09/10/11/14/22/25/26/33/34/35、good-endings 00/03、[silo40-endings.md](story/silo40-endings.md)、[silo40-good-endings.md](story/silo40-good-endings.md)）。把"窗口走完"改写成"覆灭锚点到达"一类事件口径，保留相对历映射（Y0＝代码 122 … Y8＝代码 130）与锚点本身不动。tag `archive/docs/duration-window-adr`（`7474279`）里有同一批旧改写，但它**落后 239 提交**，只作参考、**不得 cherry-pick**。
+- **禁止**：因本条改动固定时点仲裁、`acceptanceMaxMonths`、事件时间戳等任何实际数值与结算时序；不得借裁决移动锚点（锚点取值复核是 ADR-0022 内另立的待裁项）；不得另发明一个总月数当新窗口。
+- **判据**：全仓不再有"96 月＝标准窗口"与"另发明的总时长数字"两种写法并存（ADR 与其索引已满足，剩分册）。
 
 ## 2 已关闭、不要重开（只留指针，细节在 HANDOVER 与设计卷）
 
@@ -85,14 +86,14 @@
 | 淡忘速率 | **0.005／月已定**，依据与实测表在 [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md)；0.01 落选轨**只有 11 个不可整打的 patch**（档案仓无 tag、无全源码快照）与失效原因见同一篇与 [HANDOVER §4](HANDOVER.md) |
 | 存档向后兼容 | [ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)：上线前不承担兼容义务，v15／v16 硬切断是有意的。**只剩 G8 那两件收尾活**，别再提"补迁移步" |
 | 开局可变性"原型 × 结局线矩阵仍红（10 组）" | 已清账（[25 §12](research/25-v16-test-debt.md)），`retune/*` 两分支已删、末端只在 tag `archive/feat/ov-matrix-retune`（`5aae3d8`）。剩余真问题是 G3 |
-| 单局时长窗口 | **口径与代码已定、文档与 ADR 未收尾**——"不设时长窗口，终局事件发生即结算；96 月不是标准窗口"，草案在 tag `archive/docs/duration-window-adr`（`7474279`，非 main 祖先），`knowledge/adr/` 里**没有任何一篇是时长窗口**（别找 0019）。剩余动作排为 G9，见 [HANDOVER §4 第 5 条](HANDOVER.md) |
+| 单局时长窗口 | **裁决已定并已入库**——[ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)：不设时长窗口，终局事件发生即结算；96 月不是标准窗口，也不以别的月数顶替。代码侧常数已删、`acceptanceMaxMonths = 1200` 是纯防死循环护栏。剩的只是 `docs/` 分册的叙述复核（G9），**不是待裁决项，别再重开口径讨论**；详见 [HANDOVER §4 第 5 条](HANDOVER.md) |
 | 《越岭》「逃出群体与原驻地后续关系」「散逃者尾声」 | 设计者裁决移除，不再排期（理由：逃出时原堡已毁、没赶上的人必死），口径见 [16 §3.2 裁决 3](research/16-preparation-outcome-design.md)、[36 §5／§8](story/endings/36-rebellion-nodes.md)、[37 §3](story/endings/37-rebellion-event-spec.md) |
 | 二次勘察／窗口稀缺 | 已作为内容落地（`b301d88` 批的 `3441a26`／`d4432dd`／`884ae0c`，11-29 由 `4350be0` 收账），窗口稀缺是既定方向、不是本轮改动；**没有对应的 ADR**，别去 `knowledge/adr/` 找 |
 | 不做的方向 | 赛季功能、Elo 结算参数、匹配核心语义、把世界观设定里的小队规模/流散后代/内应规则写进机制 |
 
 ## 3 搁置期留下的卫生活（不排号，接续当天顺手做）
 
-1. 4 个 stash 未清（同一份 11-19 文档对齐 WIP ×2、11-15 越界留痕、11-15 并行 WIP），正反向 `git apply --check` 都失败＝已被后续提交部分取代，逐个裁决后删除，**别整份 pop**。详见 [HANDOVER §6.1](HANDOVER.md) 末行。
+1. ~~4 个 stash 未清~~ **已清账（2026-11-29）**：逐条打开判定后全部 drop，完整导出（含 untracked）入备份仓 `local-archive/patches/stash-triage-2026-11-29/`。4 条对现网 main 正反向 `git apply --check` 都失败（main 领先 239 提交），故逐行核对而非整份 pop。结论：`stash@{0}`≡`{1}` 是 G9 文档债的早期改写尝试、main 未采纳（唯一可复用的线索）；`stash@{2}` 所记 `IsFinishing` 机制已随 `2fac67e` 删除、只剩入侵留档；`stash@{3}` 实质内容**已在 HEAD**（`weighted_endings.go:70/76/113` 的 TODO(balance) 注释与取值形态均可检出），余下只是 gofmt 对齐漂移——注意这是**全仓 42 文件**的既有状态、门禁里没有 gofmt 检查，不是那批 stash 独有的欠账。详见 [HANDOVER §6.1](HANDOVER.md) 末行。
 2. 顺手修过期文档：[KNOWN_GAPS.md](../KNOWN_GAPS.md) §1.2 仍写"剩余反制档待做"、[docs/features.md](features.md) 停在 11-16、[knowledge/08 §5](../knowledge/08-determinism-known-issues.md) 基线 SHA 与实际文件不符、[README.md](../README.md) 配置表缺黑箱口径、[20 §4.3.2 状态行](research/20-world-countermeasures-design.md) 仍写"T3-1b／T2-2／T2-4 待做"——一律以代码为准，改前用 [HANDOVER §6](HANDOVER.md) 对照。
-3. 档案仓 `~/Silo40-Backup`（远端 `SamuelCheston/Silo40-backup`，main＝`26b8602`）**只有敏感资料与 patch 存档、零 tag、零全源码快照**——别指望从那里回滚 0.01；要复现对照只能逐条人工移植，规则见 [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md) 与该仓 `local-archive/patches/adr-0021-forgetting-0.01-track/README.md`。档案仓只追加、禁止 force-push。
+3. 档案仓 `~/Silo40-Backup`（远端 `SamuelCheston/Silo40-backup`，main＝`d56b246`）**只有敏感资料与 patch 存档、零 tag、零全源码快照**——别指望从那里回滚 0.01；要复现对照只能逐条人工移植，规则见 [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md) 与该仓 `local-archive/patches/adr-0021-forgetting-0.01-track/README.md`。档案仓只追加、禁止 force-push。
 4. 本文件与 [HANDOVER.md](HANDOVER.md) 同批入库；将来状态变了**只改 HANDOVER**，本文件只调 G 序与判据。
