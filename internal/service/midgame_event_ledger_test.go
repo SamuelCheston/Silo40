@@ -1297,7 +1297,20 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 			}
 		}
 		if len(seen) == 0 {
-			fmt.Fprintf(&b, "- `%s`：本次所有策略均未点火。\n", id)
+			// 反制耦合可能把节点提前到 25 月前（如 archive_access_trail 在
+			// T3-2 监视窗口内于 19 月暴露）。窗口外点火要显式报告，避免
+			// 读成"没点火"。
+			pre := []string{}
+			for _, r := range runs {
+				if months := r.Fires[id]; len(months) > 0 {
+					pre = append(pre, fmt.Sprintf("%s/%d:%v", r.Strategy, r.Seed, months))
+				}
+			}
+			if len(pre) > 0 {
+				fmt.Fprintf(&b, "- `%s`：25–85 窗口内未点火；已在窗口前点火：%s。\n", id, strings.Join(pre, "；"))
+			} else {
+				fmt.Fprintf(&b, "- `%s`：本次所有策略均未点火。\n", id)
+			}
 		} else {
 			fmt.Fprintf(&b, "- `%s`：在 %s 中点火。\n", id, strings.Join(midgameUnique(seen), "、"))
 		}
