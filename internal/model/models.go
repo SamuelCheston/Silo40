@@ -1762,6 +1762,12 @@ type InformationProgress struct {
 	// 下发，让目标卡能回答"终止链现在怎样"。
 	ResetOmenSeen           bool `json:"reset_omen_seen"`
 	ResetCountermeasureDone bool `json:"reset_countermeasure_done"`
+	// 反制窗口进度 (分发托管)：接单后让玩家看见“已分享 X/2”，以及距离
+	// 重置执行令还有几个月。Shares 为累计分享次数 (与完成条件同口径)。
+	ResetCountermeasureShares   int  `json:"reset_countermeasure_shares"`
+	ResetCountermeasureRequired int  `json:"reset_countermeasure_required"`
+	ResetExecutionPending       bool `json:"reset_execution_pending"`
+	ResetExecutionMonthsLeft    int  `json:"reset_execution_months_left"`
 }
 
 // 线信息架构：一局只有一条主线，其余是"还开着的路"。五条可玩结局线各由
