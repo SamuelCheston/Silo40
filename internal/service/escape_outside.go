@@ -33,7 +33,14 @@ const (
 	outsideStarveRate        = 0.15 // 断粮月比率
 	outsideTrapRate          = 0.10 // 被困月比率
 	outsidePursuitRate       = 0.05 // 追捕月损耗比率
-	outsideMinGroupSize      = 20   // 低于此规模群体解体
+	// outsideMinGroupSize 堡外解体规模下限。撤离容量受防护服约束：强行出发
+	// 通道最多 30 人、路上存活约五成，实际存续群体常在 12–17 人；出发后追捕
+	// 月损耗 (~5%) 会在 4–7 个月里把 13 人压到 6 人上下。设计口径 (12 §3/§6.2)
+	// 只要求"足以延续群体与社会关系"，不规定人数；结算文案本身把 5 人称作
+	// "群体"。原值 20 高于强行出发通道的可达存活上限，会把刚经维存检查判为
+	// 存续的群体按规模自动判死 (2402/2404)。取 5：低于此数才视为无法延续。
+	// TODO(balance): sim 复测。
+	outsideMinGroupSize      = 5
 	outsideDisbandIntegrity  = 0.20 // 灾难性解体：防护服完整性下限
 	// 追踪四档。
 	outsideTrackingAware           = 0.25 // 热度阈值：已被察觉

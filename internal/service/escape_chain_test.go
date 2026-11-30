@@ -601,8 +601,8 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 // group, or the ending decision.
 //
 // Why the full-preparation route: departure capacity reads suits 1:1, and a
-// group below outsideMinGroupSize (20) disbands in its first outside
-// sustenance month. Short-preparation routes cannot field 20+ survivors in
+// group below outsideMinGroupSize disbands in its first outside sustenance
+// month. Short-preparation routes cannot field a group that clears the floor in
 // time — repair is cooldown-limited and audit-seized, the suit warehouse
 // only opens under IT cooperation, and the pressure engine's own fracture
 // clock runs out first; the 58-run acceptance batch measured every sparse
@@ -612,7 +612,7 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 // months outside, REBELLION settled pyrrhic while the silo fractured in the
 // group's absence). The rift draw recalibrates the seed on that same route:
 // 2402's launch draw lands mayor=block under the fracture-band cadence (the
-// willing×0.10 + pursuit decay drops the group under the disband line), and
+// willing×0.10 + pursuit decay thins the group), and
 // the 2402..2418 sweep leaves 2416 as the first seed drawing mayor!=block
 // with IT cooperate (departed 32, 25 survivors outside, group 23 clearing
 // the disband judgment).
@@ -620,7 +620,7 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 // Strict settlement semantics (the reason this test exists): the monthly
 // pipeline runs outside sustenance BEFORE the victory check
 // (runOneMonthSingle), and sustenance stops entirely once the game is over —
-// so MonthsOut >= 1 at settlement proves the group faced the sub-20 disband
+// so MonthsOut >= 1 at settlement proves the group faced the sub-threshold disband
 // judgment, supply consumption, suit wear and tracking at least once, and
 // the terminal evaluation cannot preempt it by settling in the departure
 // action itself. A departure that settles before any outside month is a
@@ -680,7 +680,7 @@ func testRebellionLinePlayableFromNewGame(t *testing.T, archetype string) {
 			rec.MonthsOut, rec.Demise)
 	}
 	// Strict disband/survival semantics: the settled group must be alive and
-	// must have cleared the 20-person disband judgment — surviving MonthsOut
+	// must have cleared the outsideMinGroupSize disband judgment — surviving MonthsOut
 	// sustenance months means every check (size, supplies, suits, route)
 	// passed; assert the margin explicitly so a future reordering that
 	// settles before the check cannot hide behind luck.
