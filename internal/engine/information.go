@@ -182,10 +182,14 @@ func DefaultInformationConfig() InformationConfig {
 		ForgetRateMonthly: 0.005, // TODO(balance)
 
 		// TODO(balance): 渗透月数 sim 起点 (18-time-permeation §4)，推荐起点 30、
-		// 区间 [24, 36]，判据为"重调后保守结算 ≤ 94 的最大值"。恒定淡忘在真实
+		// 原设计区间 [24, 36]，判据为"重调后保守结算 ≤ 94 的最大值"。恒定淡忘在真实
 		// 月度路径先生效，B 过地板后仍会回落；只有当月衰减后仍被流通托在地板
-		// 以上的事实才累计渗透计数。渗透窗口压力上升，资格深度与 30 月窗不变。
-		PermeationMonths: 30,
+		// 以上的事实才累计渗透计数。原深度与 30 月窗在 96 个月预算内不可达。
+		// TODO(balance): 30 → 12。96 个月约 100–125 AP 的地平线内，9 部门 × 3
+		// 事实 × 30 月维持算数上不可达；临时降到 12 月窗 + 每部门 1 事实
+		// (weighted_endings.informationGateFactCount=1)，使结构桥在正常玩法下
+		// 可达，但仍要求跨全部部门维持满一年。
+		PermeationMonths: 12,
 
 		APMismatchSlope: 0.5,
 

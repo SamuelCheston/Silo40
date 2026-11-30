@@ -355,7 +355,9 @@ func clampUnitIdeology(v float64) float64 {
 // live, staying above the floor is governed by the deep-fill/coast economy
 // (fill to B₀ = 0.30 + 30·r, then coast the permeation window); the depth is
 // unchanged. Permeation adds the time dimension without changing this depth.
-const informationGateFactCount = 3
+// TODO(balance): 3 → 1。见 engine.DefaultInformationConfig().PermeationMonths
+// 的临时值：9 部门 × 1 个成熟事实仍是全部门结构门，但不再要求 27 个事实槽。
+const informationGateFactCount = 1
 
 // allDepartmentsHoldFragments is the local public-fact structural bridge,
 // reading permeation maturity after the time-permeation rework
