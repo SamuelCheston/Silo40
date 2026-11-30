@@ -290,3 +290,30 @@ B 持续下滑，账本按局去重计“一局几个事件”。一局平均中
   才跌破地板；更长的真实对局会看到，但账本窗口 25–85 看不到。若要让信息线本身在窗口内
   点亮，需要延长观测窗或新增“接近地板”的预警带阈值，两者都超出本次最小改动范围，未做。
 
+## 11. 第二批反制余波（2026-11-30）
+
+§4.5 第一批让 4 条中期事件读上反制账本，其余 8 条只是正常点火。第二批给这 8 条各补一条
+后续链（[20 §4.6](./20-world-countermeasures-design.md)），共 8 条新事件，全部 `ONCE`：
+
+| 后续链事件 | 前序事件 | 反制状态 | 触发局/月 |
+| --- | --- | --- | --- |
+| `citation_goes_unattributed` | `fact_cited_absent` | T1-3 冷却生效 | info/info-pinned/pact-lock，38 |
+| `distortion_goes_unchecked` | `retelling_distortion` | T1-3 冷却生效 | 12 局，39 |
+| `wall_gets_a_second_review` | `procedural_wall` | T1-3 冷却生效 | pact-open/pact-lock，31 |
+| `crosscheck_under_inquiry` | `judicial_crosscheck` | T3-2 监视痕迹 | 12 局，39–71 |
+| `checksum_goes_silent` | `line_routine_checksum` | T3-2 监视痕迹（IT） | 12 局，43 |
+| `accusation_reaches_the_table` | `charter_supporter_accused` | T3-2 监视痕迹 | pact-open/pact-lock，50 |
+| `custody_window_closes` | `evidence_custody_delay` | T2-4 保障侵蚀 | rebellion，40 |
+| `review_lingers` | T3-1b 两个灰置事件 | 灰置月数归零 | covert，18/24 |
+
+- 一局平均可见反制耦合事件由 **6.25 / 12** 升至 **10.58 / 20**（25–85 去重）；12 条中期
+  事件的原始平均保持 5.83，新增事件单独计，不挤占原有密度。
+- 8 条后续链全部真实点火，没有空壳；`info_fact_fading` 按 §10.2 的伪耦合判定**不接**后续链。
+- 同月最多两条（rebellion/2402 的 39 月：`distortion_goes_unchecked` + `terms_thin_out`），
+  后续链相对前序错峰 1–3 个月，未出现三条同类叠月。
+- 顺手修正零窗口口径：`first_receiver_verifies` / `receiver_backs_off` 此前把
+  `contact_watch` 的零值键当成“仍在监视”，前者会被永久挡住、后者会在窗口外接管；现改为
+  只在 `>0` 时生效。零值键保留给第二批后续链作为“曾被问话”的历史痕迹。
+- 同种子连跑两次，账本报告 `diff -q` 无差异；`TestContentGuard*` 与
+  `TestCountermeasureCoupling*` 全绿。
+

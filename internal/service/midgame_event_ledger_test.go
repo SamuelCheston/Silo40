@@ -63,6 +63,7 @@ var midgameEventIDs = []string{
 // countermeasureCouplingEventIDs 是 20 分册 §4.5 第一批耦合事件。与 12 个
 // 中期事件分开记账：前者是被反制状态改写/新增的"回手"节点，后者是原内容盘。
 var countermeasureCouplingEventIDs = []string{
+	// 第一批 (20 §4.5)：反制窗口直接改写/新增的中期节点。
 	"intermediary_turns_away",
 	"requisition_held_at_desk",
 	"roster_checked_again",
@@ -75,6 +76,15 @@ var countermeasureCouplingEventIDs = []string{
 	"home_checked_while_out",
 	"terms_thin_out",
 	"volunteers_stop_asking",
+	// 第二批 (20 §4.5)：中期事件之后的后续链，按反制状态点火。
+	"citation_goes_unattributed",
+	"distortion_goes_unchecked",
+	"crosscheck_under_inquiry",
+	"checksum_goes_silent",
+	"accusation_reaches_the_table",
+	"wall_gets_a_second_review",
+	"custody_window_closes",
+	"review_lingers",
 }
 
 type midgameLedgerSeed struct {

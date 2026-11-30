@@ -28,8 +28,10 @@ defineEvent({
         }
       }
       for (var dept in watch) {
-        active = true;
-        break;
+        if (watch[dept] > 0) {
+          active = true;
+          break;
+        }
       }
       if (!active) {
         return false;
