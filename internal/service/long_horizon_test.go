@@ -1037,8 +1037,8 @@ func lastInt(xs []int) int {
 
 // clickAllActionCards 是“正常玩家”的确定性策略：按 state.available_actions
 // 的顺序，反复点第一张 Enabled 且 AP 足够的卡，直到没有可点的卡。需要目标的
-// 内置动作取第一个部门/资源；SHARE_INFO 取第一份已知碎片。失败或 0 AP 的卡
-// 本回合不再重试，避免原地打转。
+// 内置动作取第一个部门/资源；SHARE_INFO 取第一份已知碎片。没有真正执行
+// （Executed=false）的卡本回合不再重试，避免原地打转。
 func clickAllActionCards(t *testing.T, svc *GameService) int {
 	t.Helper()
 	executed := 0
@@ -1049,7 +1049,7 @@ func clickAllActionCards(t *testing.T, svc *GameService) int {
 		if err != nil || state.GameOver {
 			return executed
 		}
-		var pick *model.PlayerActionMeta
+		var candidates []*model.PlayerActionMeta
 		for i := range state.AvailableActions {
 			a := &state.AvailableActions[i]
 			if !a.Enabled || float64(a.APCost) > svc.agent.ActionPoints || failed[a.ID] {
@@ -1058,34 +1058,59 @@ func clickAllActionCards(t *testing.T, svc *GameService) int {
 			if a.ActionType == model.ActionShareInfo && len(state.Agent.KnownFragments) == 0 {
 				continue
 			}
-			pick = a
-			break
+			candidates = append(candidates, a)
 		}
-		if pick == nil {
+		if len(candidates) == 0 {
 			return executed
 		}
-		act := actionForCard(*pick, state, deptIdx, fragIdx)
-		if _, err := svc.ExecuteAction(act); err != nil {
+		// 玩家先点事件卡与分享，再点建联/职业等付费卡，最后才是探查：
+		// 否则每月恢复的 AP 会被第一张探查卡吃光，反制所需的分享永远轮不到。
+		sort.SliceStable(candidates, func(i, j int) bool {
+			pi, pj := clickCardPriority(candidates[i].ActionType), clickCardPriority(candidates[j].ActionType)
+			if pi != pj {
+				return pi < pj
+			}
+			return candidates[i].APCost < candidates[j].APCost
+		})
+		pick := candidates[0]
+		act := actionForCard(svc, *pick, state, deptIdx, fragIdx)
+		outcome, err := svc.ExecuteAction(act)
+		if err != nil || outcome == nil || !outcome.Result.Executed {
+			// 执行失败（含目标无效、卡已消耗等）：本回合不再重试。
 			failed[pick.ID] = true
 			continue
 		}
 		executed++
+		// 每张卡本回合只点一次，按优先级走完整轮；否则第一张付费卡会把
+		// AP 全部吃掉，后面的分享/接单永远轮不到。
+		failed[pick.ID] = true
 		// 正常玩家会把副本轮流交给不同部门/不同碎片，而不是反复塞给同一个人；
 		// 这决定 RESET 反制能否真正完成。
 		if pick.ActionType == model.ActionShareInfo {
 			deptIdx++
 			fragIdx++
-		} else if pick.TargetType == "DEPARTMENT" || pick.TargetType == "PROFESSION" {
+		} else if pick.TargetType == "DEPT" || pick.TargetType == "DEPARTMENT" || pick.TargetType == "PROFESSION" {
 			deptIdx++
-		}
-		if act.Cost <= 0 {
-			failed[pick.ID] = true
 		}
 	}
 	return executed
 }
 
-func actionForCard(meta model.PlayerActionMeta, state *model.GameState, deptIdx, fragIdx int) model.AgentAction {
+// clickCardPriority 是“点满 AP”策略的确定性排序：事件卡 > 分享 > 其他付费
+// 动作 > 探查。探查放最后，避免它每月独吞恢复的 AP。
+func clickCardPriority(t model.AgentActionType) int {
+	switch t {
+	case model.ActionPlayerEvent:
+		return 0
+	case model.ActionShareInfo:
+		return 1
+	case model.ActionGatherInfo, model.ActionSilentProbe:
+		return 3
+	}
+	return 2
+}
+
+func actionForCard(svc *GameService, meta model.PlayerActionMeta, state *model.GameState, deptIdx, fragIdx int) model.AgentAction {
 	act := model.AgentAction{Type: meta.ActionType, Cost: float64(meta.APCost)}
 	switch meta.ActionType {
 	case model.ActionPlayerEvent, model.ActionSilo1Operation, model.ActionStationOperation:
@@ -1093,10 +1118,19 @@ func actionForCard(meta model.PlayerActionMeta, state *model.GameState, deptIdx,
 	case model.ActionProfession:
 		act.ProfessionAction = meta.ID
 	case model.ActionShareInfo:
-		frags := state.Agent.KnownFragments
-		act.FragmentIds = []string{frags[fragIdx%len(frags)]}
+		// 正常玩家会挑一个确实还能接收的部门与碎片，而不是把同一条信息
+		// 反复塞给已经知道的人（那会 Executed=false，分享永远不计入）。
+		n := len(svc.silo.Professions)
+		for offset := 0; offset < n; offset++ {
+			prof := &svc.silo.Professions[(deptIdx+offset)%n]
+			if fragment, ok := strongestShareableFactFor(svc.agent, prof); ok {
+				act.TargetDept = prof.Name
+				act.FragmentIds = []string{fragment}
+				return act
+			}
+		}
 	}
-	if meta.TargetType == "DEPARTMENT" || meta.TargetType == "PROFESSION" {
+	if meta.TargetType == "DEPT" || meta.TargetType == "DEPARTMENT" || meta.TargetType == "PROFESSION" {
 		if n := len(state.Silo.Professions); n > 0 {
 			act.TargetDept = state.Silo.Professions[deptIdx%n].Name
 		}
