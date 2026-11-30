@@ -771,6 +771,10 @@ func (e *GameEngine) checkVictoryConditions(silo *model.Silo, agent *model.Agent
 	if silo.VictoryStatus != nil && silo.VictoryStatus.IsWon {
 		return
 	}
+	// 审计开发开关：窗口内不结算任何结局；未设置 SILO40_DEV_DEFER_ENDING_UNTIL_YEAR 时行为不变。
+	if allEndingsDeferred(silo.CurrentYear) {
+		return
+	}
 
 	// G9 语义 (结局体系 12 §6.2)：硬失败按 P0 顺序即时成立 (先 DEATH 两类事实，
 	// 再 AGENT_COMPROMISED)；历史触发只"请求终局评估"，由服务侧仲裁接受、改道
