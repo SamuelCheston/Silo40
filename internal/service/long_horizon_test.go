@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 )
 
@@ -578,6 +580,151 @@ func TestLongHorizonServiceDoubleRunAndEnding(t *testing.T) {
 	} else {
 		t.Logf("注意：%d 月内未触发终局，仅完成长局稳定性与双跑校验", months)
 	}
+}
+
+// TestLongHorizonEndingCensus 常规对局自然终局普查 (opt-in，不判定通过/失败，
+// 只输出分布)：多组种子 × 多条路线，统计终局月份与结局类型，用来判断「37 月
+// 终局」是个例还是普遍现象。路线用玩家侧真值 Θ 的月度策略近似：
+//
+//	SILO40_ENDING_SEEDS=6        每组路线使用的种子数 (2300..2300+N-1)
+//	SILO40_ENDING_CAP_MONTHS=96  单局上限；到上限仍未终局记为 censored
+func TestLongHorizonEndingCensus(t *testing.T) {
+	if os.Getenv("SILO40_LONG_HORIZON") == "" {
+		t.Skip("set SILO40_LONG_HORIZON=1 to run the ending census")
+	}
+	seeds := longHorizonEnvInt(t, "SILO40_ENDING_SEEDS", 5)
+	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 96)
+	routes := []struct {
+		name      string
+		hold      float64
+		archetype string
+	}{
+		{"compliant-0.30", 0.30, ""},
+		{"status-quo-0.60", 0.60, ""},
+		{"defiant-0.85", 0.85, ""},
+		{"natural", math.NaN(), ""},
+		{"bedrock", math.NaN(), engine.ArchetypeBedrock},
+		{"rift", math.NaN(), engine.ArchetypeRift},
+		{"famine", math.NaN(), engine.ArchetypeFamine},
+	}
+	type row struct {
+		route      string
+		seed       int64
+		month      int
+		typ        string
+		nar        int
+		selected   string
+		pool       []string
+		exclInPool bool
+		exclScore  float64
+		resetScore float64
+		normalcy   bool
+	}
+	var rows []row
+	for _, r := range routes {
+		for i := 0; i < seeds; i++ {
+			seed := int64(2300 + i)
+			var svc *GameService
+			if r.archetype == "" {
+				svc = newAcceptanceGame(t, seed)
+			} else {
+				svc = newGatedService(t, filepath.Join(t.TempDir(),
+					fmt.Sprintf("census-%s-%d.db", r.archetype, seed)))
+				req := threeSiloArchetypeRequest(seed, r.archetype)
+				req.Silo1BlackBox = true
+				if _, err := svc.CreateGame(req); err != nil {
+					t.Fatalf("create %s game seed=%d: %v", r.archetype, seed, err)
+				}
+			}
+			target := svc.silo
+			rec := row{route: r.name, seed: seed}
+			for m := 1; m <= capMonths; m++ {
+				if !math.IsNaN(r.hold) && target.BlackBox.Initialized {
+					target.BlackBox.Theta = r.hold
+				}
+				tick := acceptancePassMonth(t, svc)
+				if tick.GameOver {
+					rec.month = m
+					rec.nar = len(tick.EndingNarrative)
+					if target.VictoryStatus != nil {
+						rec.typ = target.VictoryStatus.Type
+						if d := target.VictoryStatus.Decision; d != nil {
+							rec.selected = d.Selected
+							rec.pool = append([]string(nil), d.Pool...)
+							for _, outcome := range d.Pool {
+								if outcome == endingExclusionist {
+									rec.exclInPool = true
+								}
+							}
+							rec.exclScore = d.Scores[endingExclusionist]
+							rec.resetScore = d.Scores[endingReset]
+						}
+					}
+					break
+				}
+			}
+			rec.normalcy = contentTriggered(svc, normalcyFactKey)
+			rows = append(rows, rec)
+			t.Logf("census: route=%-16s seed=%d ending_month=%d type=%q narrative_len=%d "+
+				"selected=%q pool=%v excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v",
+				rec.route, rec.seed, rec.month, rec.typ, rec.nar,
+				rec.selected, rec.pool, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy)
+		}
+	}
+	// 汇总：整体月份分布 + 类型分布 + 各路线中位数。
+	var months []int
+	typeCount := map[string]int{}
+	censored := 0
+	byRoute := map[string][]int{}
+	for _, rec := range rows {
+		if rec.month == 0 {
+			censored++
+			continue
+		}
+		months = append(months, rec.month)
+		typeCount[rec.typ]++
+		byRoute[rec.route] = append(byRoute[rec.route], rec.month)
+	}
+	sort.Ints(months)
+	median := func(xs []int) int {
+		if len(xs) == 0 {
+			return 0
+		}
+		sort.Ints(xs)
+		return xs[(len(xs)-1)/2]
+	}
+	if len(months) > 0 {
+		t.Logf("census overall: games=%d ended=%d censored=%d min=%d median=%d max=%d",
+			len(rows), len(months), censored, months[0], median(months), months[len(months)-1])
+	} else {
+		t.Logf("census overall: games=%d ended=0 censored=%d", len(rows), censored)
+	}
+	for _, r := range routes {
+		ms := byRoute[r.name]
+		t.Logf("census route %-16s ended=%d/%d median_month=%d",
+			r.name, len(ms), seeds, median(ms))
+	}
+	types := make([]string, 0, len(typeCount))
+	for typ := range typeCount {
+		types = append(types, typ)
+	}
+	sort.Strings(types)
+	for _, typ := range types {
+		t.Logf("census type %-16s count=%d", typ, typeCount[typ])
+	}
+}
+
+func longHorizonEnvInt(t *testing.T, key string, def int) int {
+	t.Helper()
+	raw := os.Getenv(key)
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		t.Fatalf("invalid %s=%q", key, raw)
+	}
+	return n
 }
 
 // TestLongHorizonDestructionAnchorSettlement 长局推进到几十年后把 1 号堡推到
