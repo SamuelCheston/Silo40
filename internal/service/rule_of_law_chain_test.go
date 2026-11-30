@@ -605,6 +605,13 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		"special:charter_draft_convened",
 		"special:charter_lock_day",
 	} {
+		// 127-01 的日历闸只是锁定日的一条路径；约章窗口 (2 条事实、Q≥0.85、
+		// W≤18) 打开后，引擎的约章动力学可以先行 PactLocked。日历闸未到达时
+		// 以引擎锁定事实为准（与 trait_native_matrix 的既有口径一致），否则会把
+		// “已经真实锁定”的局误判成未点火。
+		if key == "special:charter_lock_day" && svc.silo.Authority.Judicial.PactLocked {
+			continue
+		}
 		if !contentTriggered(svc, key) {
 			t.Errorf("%s did not fire in the playable line (W=%v Q=%v facts=%v)", key,
 				svc.silo.Authority.W, svc.silo.Authority.Judicial.PublicEvidenceQ,

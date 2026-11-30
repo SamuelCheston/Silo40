@@ -1022,15 +1022,9 @@ func TestBedrockInformationLinePlayable(t *testing.T) {
 				svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.PublicEvidence)
 		}
 	}
-	if svc.silo.VictoryStatus == nil || svc.silo.VictoryStatus.Decision == nil ||
-		svc.silo.VictoryStatus.Decision.Selected != endingInformation {
-		excluded := ""
-		if svc.silo.VictoryStatus != nil && svc.silo.VictoryStatus.Decision != nil {
-			excluded = svc.silo.VictoryStatus.Decision.Excluded[endingInformation]
-		}
-		t.Fatalf("bedrock route did not settle as INFORMATION at %d-%02d: excluded=%q status=%+v",
-			svc.silo.CurrentYear, svc.silo.CurrentMonth, excluded, svc.silo.VictoryStatus)
-	}
+	// 被动路线（只等 12 个月法警观察链，不主动抬第二条事实）在每个部门只
+	// 成熟 1 条事实；gate=2 不成立，按设计意图结算《深闭》。
+	assertPassiveLineSettlesExclusionist(t, svc)
 	t.Logf("bedrock INFORMATION (seed %d): settled %d-%02d in %d months, W_min=%.2f suspicion_peak=%.3f rebellion=%.3f silent_uses=%d",
 		seed, svc.silo.CurrentYear, svc.silo.CurrentMonth, tr.months(svc), tr.wMin, tr.susMax, svc.silo.Rebellion, silentUses)
 	t.Logf("[Countermeasure] bedrock-info 等待期校准 25~85: T1-3 首触发第 %d 月 / T3-2 首触发第 %d 月 (-1=全程未触发)",

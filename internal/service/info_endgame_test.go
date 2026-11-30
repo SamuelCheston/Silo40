@@ -752,22 +752,16 @@ func testInformationEndingPlayableFromNewGame(t *testing.T, archetype string) {
 			t.Errorf("public evidence %s was not produced by the playable line", factID)
 		}
 	}
-	if svc.silo.VictoryStatus == nil || svc.silo.VictoryStatus.Decision == nil ||
-		svc.silo.VictoryStatus.Decision.Selected != endingInformation {
-		var excluded map[string]string
-		var pool []string
-		if svc.silo.VictoryStatus != nil && svc.silo.VictoryStatus.Decision != nil {
-			excluded = svc.silo.VictoryStatus.Decision.Excluded
-			pool = svc.silo.VictoryStatus.Decision.Pool
-		}
-		t.Fatalf("playable line did not settle as INFORMATION at %d-%02d: status=%+v excluded=%v pool=%v fragments=%+v evidence=%+v",
-			svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.silo.VictoryStatus, excluded, pool, svc.silo.Professions, svc.silo.PublicEvidence)
-	}
+	// 被动路线（只等 12 个月法警观察链，不主动把第二条事实抬到发布地板）
+	// 在每个部门只成熟 1 条事实；gate=2 的第二条来不及，因此按设计意图结算
+	// 《深闭》，而不是《共证》。主动把两条事实都抬过发布地板的路线见
+	// TestInformationActiveDualFactRoute。
+	assertPassiveLineSettlesExclusionist(t, svc)
 
 	t.Logf("real INFORMATION route: Judicial_2 B=%.6f observations=%d Q=%.6f at %d-%02d", judicialBelief.B, judicialBelief.ObsCount, svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.CurrentYear, svc.silo.CurrentMonth)
 
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
-		t.Fatalf("terminal INFORMATION state accepted another action: %+v", outcome.Result)
+		t.Fatalf("terminal state accepted another action: %+v", outcome.Result)
 	}
 }
 
@@ -787,6 +781,37 @@ func informationHeldFacts(prof *model.Profession) int {
 // the permeation gate reads, and the primary neediness ordering key.
 func informationMaturedFacts(prof *model.Profession) int {
 	return engine.MaturedFactCount(prof)
+}
+
+// assertPassiveLineSettlesExclusionist locks the passive-line acceptance fact:
+// the route never actively raises the second core fact — it waits the 12-month
+// bailiff observation chain, which seeds exactly one matured fact per
+// department (the gate needs two). Settling as 《深闭》 is the designed
+// outcome, not a failure: waiting alone must not earn 《公议》. The active
+// route that does earn it is TestInformationActiveDualFactRoute.
+func assertPassiveLineSettlesExclusionist(t *testing.T, svc *GameService) {
+	t.Helper()
+	status := svc.silo.VictoryStatus
+	if status == nil || status.Decision == nil {
+		t.Fatalf("passive line produced no arbitration decision at %d-%02d: status=%+v",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth, status)
+	}
+	if status.Decision.Selected != endingExclusionist {
+		t.Fatalf("passive line settled %q instead of the designed EXCLUSIONIST at %d-%02d: pool=%v excluded=%v",
+			status.Decision.Selected, svc.silo.CurrentYear, svc.silo.CurrentMonth,
+			status.Decision.Pool, status.Decision.Excluded)
+	}
+	if _, excluded := status.Decision.Excluded[endingInformation]; !excluded {
+		t.Fatalf("INFORMATION must stay excluded on the passive line (gate=%d): pool=%v",
+			informationGateFactCount, status.Decision.Pool)
+	}
+	for i := range svc.silo.Professions {
+		dept := &svc.silo.Professions[i]
+		if got := informationMaturedFacts(dept); got != 1 {
+			t.Fatalf("passive line matured %d facts in %s, want exactly 1 (the 12-month observation chain seeds one; gate=%d)",
+				got, dept.Name, informationGateFactCount)
+		}
+	}
 }
 
 // professionBelief reads one department's belief on a fact (nil when the

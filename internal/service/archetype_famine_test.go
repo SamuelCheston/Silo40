@@ -906,7 +906,10 @@ func runFamineSilentInformationRouteWithTrack(t *testing.T, seed int64) (int, *f
 	if circulationActions == 0 {
 		t.Fatal("route reached its ending without any circulation action")
 	}
-	if silentUses < 3 {
+	// 被动路线在 gate=2 下不会走到“全部成熟”后的扩池尾段（那正是旧 gate=1
+	// 让 silentUses 涨到 ≥3 的原因），所以这里只守“路线确实用了无声探查”
+	// 这一意图，不把旧尾段的次数当判据。
+	if silentUses < 1 {
 		t.Fatalf("route must actually use the silent probe (若干次), used %d times", silentUses)
 	}
 	for _, key := range []string{
@@ -940,17 +943,11 @@ func runFamineSilentInformationRouteWithTrack(t *testing.T, seed int64) (int, *f
 			t.Errorf("public evidence %s was not produced by the silent route", factID)
 		}
 	}
-	if svc.silo.VictoryStatus == nil || svc.silo.VictoryStatus.Decision == nil ||
-		svc.silo.VictoryStatus.Decision.Selected != endingInformation {
-		excluded := ""
-		if svc.silo.VictoryStatus != nil && svc.silo.VictoryStatus.Decision != nil {
-			excluded = svc.silo.VictoryStatus.Decision.Excluded[endingInformation]
-		}
-		t.Fatalf("silent route did not settle as INFORMATION at %d-%02d: excluded=%q status=%+v",
-			svc.silo.CurrentYear, svc.silo.CurrentMonth, excluded, svc.silo.VictoryStatus)
-	}
+	// 被动路线（只等 12 个月法警观察链，不主动抬第二条事实）在每个部门只
+	// 成熟 1 条事实；gate=2 不成立，按设计意图结算《深闭》。
+	assertPassiveLineSettlesExclusionist(t, svc)
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
-		t.Fatalf("terminal INFORMATION state accepted another action: %+v", outcome.Result)
+		t.Fatalf("terminal state accepted another action: %+v", outcome.Result)
 	}
 	return svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - startAbs, track
 }

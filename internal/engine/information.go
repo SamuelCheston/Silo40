@@ -189,7 +189,7 @@ func DefaultInformationConfig() InformationConfig {
 		// 事实 × 30 月维持算数上不可达；临时降到 12 月窗 + 每部门 1 事实
 		// (weighted_endings.informationGateFactCount=1)，使结构桥在正常玩法下
 		// 可达，但仍要求跨全部部门维持满一年。
-		PermeationMonths: 12,
+		PermeationMonths: 18,
 
 		APMismatchSlope: 0.5,
 
