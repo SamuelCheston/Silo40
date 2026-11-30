@@ -114,10 +114,15 @@ var defaultEndingWeightConfig = endingWeightConfig{
 		// TODO(balance): 以 sim 复测为准。
 		Information: 0.5, Time: 0.2, Rebellion: 0.8, RuleOfLaw: 0.5, PersonalRule: 0.3, Exclusionist: 0.1,
 	},
-	PlayerPerFragment:        endingOutcomeWeights{Information: 0.05},
-	PlayerPerPropaganda:      endingOutcomeWeights{Rebellion: 0.4},
-	PlayerPerSpilloverSilo:   endingOutcomeWeights{Information: 0.5}, // G7: each distinct silo reached by station-originated signals.
-	PlayerEscapeGroupQuality: endingOutcomeWeights{Rebellion: 2.0},   // TODO(balance): 群体质量 (组合事实 0-1) 的 REBELLION 加权。
+	// TODO(balance): 《深闭》的玩家贡献项 (12 §9 待 sim 校准)。此前四项对
+	// Exclusionist 全为 0，玩家无论做什么，该候选的玩家分恒为 1 + 0.008 威望。
+	// 临时值：碎片 0.02、宣传 0.30、外溢 0.50、逃出群体质量 1.50。碎片取小
+	// 值，是因为 beliefCoverageFactCount 是期末快照 (零输入的初始信念往往
+	// 仍在板上)，不能当成累计努力；宣传/外溢/群体质量是累计或事件事实。
+	PlayerPerFragment:        endingOutcomeWeights{Information: 0.05, Exclusionist: 0.02},
+	PlayerPerPropaganda:      endingOutcomeWeights{Rebellion: 0.4, Exclusionist: 0.3},
+	PlayerPerSpilloverSilo:   endingOutcomeWeights{Information: 0.5, Exclusionist: 0.5}, // G7: each distinct silo reached by station-originated signals.
+	PlayerEscapeGroupQuality: endingOutcomeWeights{Rebellion: 2.0, Exclusionist: 1.5},   // TODO(balance): 群体质量 (组合事实 0-1) 的 REBELLION 加权。
 	FactionPerInfluence: endingOutcomeWeights{
 		Information: 0.2, Time: 0.1, Rebellion: 0.2, RuleOfLaw: 0.15, PersonalRule: 0.15, Exclusionist: 0.2,
 	},
