@@ -113,6 +113,7 @@ func writeFoundedBelief(beliefs *[]model.FactBelief, factID string, awareness fl
 	}
 	belief.Observations = append(belief.Observations, obsID)
 	belief.ObsCount++
+	trimObservationLedger(belief)
 }
 
 // seedFactionAwareness 发起钩子：为每个观察者写入成立感知事实。

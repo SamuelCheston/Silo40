@@ -1,0 +1,697 @@
+package service
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"os"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"silo40/internal/model"
+)
+
+// 长时程验证 (opt-in)：远超常规 36–60 月的对局，检查 tick 耗时、同种子双跑、
+// 状态发散/溢出与终局结算。默认 2400 月 (200 年)，可用环境变量覆盖。
+//
+//	SILO40_LONG_HORIZON=1
+//	SILO40_LONG_HORIZON_MONTHS=2400
+//	SILO40_LONG_HORIZON_SEED=2309
+func longHorizonMonths(t *testing.T) int {
+	t.Helper()
+	if os.Getenv("SILO40_LONG_HORIZON") == "" {
+		t.Skip("set SILO40_LONG_HORIZON=1 to run long-horizon validation")
+	}
+	months := 2400
+	if raw := os.Getenv("SILO40_LONG_HORIZON_MONTHS"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			t.Fatalf("invalid SILO40_LONG_HORIZON_MONTHS=%q", raw)
+		}
+		months = n
+	}
+	return months
+}
+
+// longHorizonHoldTheta 每月是否把 1 号真值钉在定值。默认 0.60 (黑箱处于
+// 有伪装区间)；设 SILO40_LONG_HORIZON_THETA=none 则不干预，让真值自然演化。
+func longHorizonHoldTheta(t *testing.T) float64 {
+	t.Helper()
+	raw := os.Getenv("SILO40_LONG_HORIZON_THETA")
+	if raw == "" {
+		return 0.60
+	}
+	if raw == "none" {
+		return math.NaN()
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		t.Fatalf("invalid SILO40_LONG_HORIZON_THETA=%q", raw)
+	}
+	return v
+}
+
+func longHorizonSeed(t *testing.T) int64 {
+	t.Helper()
+	seed := int64(2309)
+	if raw := os.Getenv("SILO40_LONG_HORIZON_SEED"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			t.Fatalf("invalid SILO40_LONG_HORIZON_SEED=%q", raw)
+		}
+		seed = n
+	}
+	return seed
+}
+
+type floatRange struct {
+	min, max float64
+	n        int
+}
+
+type rangeSet struct {
+	byName map[string]*floatRange
+}
+
+func newRangeSet() *rangeSet { return &rangeSet{byName: map[string]*floatRange{}} }
+
+func (r *rangeSet) note(name string, v float64) {
+	cur := r.byName[name]
+	if cur == nil {
+		r.byName[name] = &floatRange{min: v, max: v, n: 1}
+		return
+	}
+	if v < cur.min {
+		cur.min = v
+	}
+	if v > cur.max {
+		cur.max = v
+	}
+	cur.n++
+}
+
+func (r *rangeSet) log(t *testing.T, prefix string) {
+	names := make([]string, 0, len(r.byName))
+	for name := range r.byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		v := r.byName[name]
+		t.Logf("%s %s: min=%.4f max=%.4f n=%d", prefix, name, v.min, v.max, v.n)
+	}
+}
+
+func (r *rangeSet) assertWithin(t *testing.T, name string, lo, hi float64) {
+	t.Helper()
+	v := r.byName[name]
+	if v == nil {
+		t.Logf("range %q not sampled in this scenario (skipped)", name)
+		return
+	}
+	if v.min < lo-1e-9 || v.max > hi+1e-9 {
+		t.Fatalf("%s out of [%v, %v]: min=%.6f max=%.6f", name, lo, hi, v.min, v.max)
+	}
+}
+
+// sampleStates 抽取长时程关注的标量：合法性/信念/渗透/资源/黑箱。
+func sampleStates(r *rangeSet, silo *model.Silo, agent *model.Agent) {
+	r.note("silo.legitimacy", silo.MayorLegitimacy())
+	r.note("silo.legacy_legitimacy", silo.Legitimacy)
+	r.note("silo.cohesion", silo.Cohesion)
+	r.note("silo.rebellion", silo.Rebellion)
+	r.note("silo.dept_tension", silo.DeptTension)
+	r.note("silo.history_burden", silo.HistoryBurden)
+	r.note("silo.event_trigger", silo.EventTrigger)
+	r.note("silo.safeguard_risk", silo.SafeguardRisk)
+	r.note("silo.total_population", float64(silo.TotalPopulation))
+	r.note("silo.blackbox_pending", float64(len(silo.BlackBox.PendingObservations)))
+	r.note("silo.blackbox_log", float64(len(silo.BlackBox.Log)))
+	if silo.BlackBox.Initialized {
+		r.note("blackbox.theta", silo.BlackBox.Theta)
+		r.note("blackbox.tempo", silo.BlackBox.DisguiseTempo)
+		for _, v := range silo.BlackBox.DisguisePosture {
+			r.note("blackbox.posture", v)
+		}
+		for _, v := range silo.BlackBox.ReportStyle {
+			r.note("blackbox.style", v)
+		}
+		if n := len(silo.BlackBox.Log); n > 0 {
+			r.note("blackbox.theta_hat", silo.BlackBox.Log[n-1].ThetaHat)
+		}
+	}
+	for i := range silo.Professions {
+		p := &silo.Professions[i]
+		r.note("prof.suspicion", p.SuspicionLevel)
+		r.note("prof.panic", p.PanicValue)
+		r.note("prof.productivity", p.Productivity)
+		r.note("prof.alertness", p.Alertness)
+		r.note("prof.belief_count", float64(len(p.Beliefs)))
+		for j := range p.Beliefs {
+			b := &p.Beliefs[j]
+			r.note("belief.b", b.B)
+			r.note("belief.permeation", float64(b.PermeationCounter))
+			r.note("belief.obs_count", float64(b.ObsCount))
+			r.note("belief.observation_ids", float64(len(b.Observations)))
+		}
+	}
+	for i := range silo.Resources {
+		r.note("resource.amount", silo.Resources[i].Amount)
+	}
+	for i := range silo.Floors {
+		r.note("floor.stability", silo.Floors[i].Stability)
+	}
+	if agent != nil {
+		r.note("agent.suspicion", agent.SuspicionLevel)
+		r.note("agent.belief_count", float64(len(agent.Beliefs)))
+		for j := range agent.Beliefs {
+			r.note("agent.belief_b", agent.Beliefs[j].B)
+			r.note("agent.belief_observation_ids", float64(len(agent.Beliefs[j].Observations)))
+		}
+	}
+}
+
+// assertFiniteGraph 反射扫描整棵状态，任何 NaN/Inf 或数量级异常都视为发散/溢出。
+func assertFiniteGraph(t *testing.T, label string, root interface{}) {
+	t.Helper()
+	seen := map[uintptr]bool{}
+	var walk func(reflect.Value, string)
+	walk = func(v reflect.Value, path string) {
+		switch v.Kind() {
+		case reflect.Ptr, reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			ptr := v.Pointer()
+			if ptr != 0 {
+				if seen[ptr] {
+					return
+				}
+				seen[ptr] = true
+			}
+			walk(v.Elem(), path)
+		case reflect.Slice, reflect.Array:
+			if v.Kind() == reflect.Slice && v.IsNil() {
+				return
+			}
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i), fmt.Sprintf("%s[%d]", path, i))
+			}
+		case reflect.Struct:
+			for i := 0; i < v.NumField(); i++ {
+				f := v.Type().Field(i)
+				if f.PkgPath != "" {
+					continue // 未导出字段不参与
+				}
+				walk(v.Field(i), path+"."+f.Name)
+			}
+		case reflect.Map:
+			for _, k := range v.MapKeys() {
+				walk(v.MapIndex(k), fmt.Sprintf("%s[%v]", path, k.Interface()))
+			}
+		case reflect.Float32, reflect.Float64:
+			fv := v.Float()
+			if math.IsNaN(fv) || math.IsInf(fv, 0) {
+				t.Fatalf("%s: non-finite %s=%v", label, path, fv)
+			}
+			if math.Abs(fv) > 1e7 {
+				t.Fatalf("%s: overflow-like %s=%v", label, path, fv)
+			}
+		}
+	}
+	walk(reflect.ValueOf(root), reflect.TypeOf(root).String())
+}
+
+type tickPerf struct {
+	label string
+	durs  []time.Duration
+}
+
+func (p tickPerf) report(t *testing.T, total time.Duration) {
+	t.Helper()
+	if len(p.durs) == 0 {
+		t.Fatalf("%s: no ticks recorded", p.label)
+	}
+	sorted := append([]time.Duration(nil), p.durs...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i] < sorted[j] })
+	pick := func(q float64) time.Duration {
+		idx := int(float64(len(sorted)-1) * q)
+		return sorted[idx]
+	}
+	var sum time.Duration
+	for _, d := range sorted {
+		sum += d
+	}
+	dec := len(sorted) / 10
+	if dec < 1 {
+		dec = 1
+	}
+	var first, last time.Duration
+	for _, d := range sorted[:dec] {
+		first += d
+	}
+	for _, d := range sorted[len(sorted)-dec:] {
+		last += d
+	}
+	first /= time.Duration(dec)
+	last /= time.Duration(dec)
+	t.Logf("%s: ticks=%d total=%v mean=%v p50=%v p99=%v max=%v first10%%=%v last10%%=%v",
+		p.label, len(sorted), total, sum/time.Duration(len(sorted)), pick(0.50), pick(0.99),
+		pick(1.0), first, last)
+	if last > 5*first && last > 2*time.Millisecond {
+		t.Fatalf("%s: tick 耗时随时长恶化 (first10%%=%v last10%%=%v)", p.label, first, last)
+	}
+}
+
+// zeroTimes 把整棵状态里的 time.Time 置零，供跨跑 JSON 逐字节比较
+// (时间戳由 time.Now 写入，不属于游戏状态)。
+func zeroTimes(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Ptr, reflect.Interface:
+		if !v.IsNil() {
+			zeroTimes(v.Elem())
+		}
+	case reflect.Slice, reflect.Array:
+		for i := 0; i < v.Len(); i++ {
+			zeroTimes(v.Index(i))
+		}
+	case reflect.Struct:
+		if v.Type() == reflect.TypeOf(time.Time{}) {
+			v.SetZero()
+			return
+		}
+		for i := 0; i < v.NumField(); i++ {
+			if v.Type().Field(i).PkgPath != "" {
+				continue
+			}
+			zeroTimes(v.Field(i))
+		}
+	}
+}
+
+// longHorizonSnapshot 归一化后的全量状态快照，用于同种子双跑逐字节比较。
+func longHorizonSnapshot(t *testing.T, svc *GameService) string {
+	t.Helper()
+	if svc.world != nil {
+		zeroTimes(reflect.ValueOf(svc.world))
+	}
+	for _, silo := range svc.silos {
+		zeroTimes(reflect.ValueOf(silo))
+	}
+	if svc.agent != nil {
+		zeroTimes(reflect.ValueOf(svc.agent))
+	}
+	zeroTimes(reflect.ValueOf(svc.eventLogs))
+	raw, err := json.Marshal(struct {
+		World     *model.World          `json:"world,omitempty"`
+		Silos     []*model.Silo         `json:"silos"`
+		Agent     *model.Agent          `json:"agent,omitempty"`
+		EventLogs []model.StoryEventLog `json:"event_logs"`
+	}{svc.world, svc.silos, svc.agent, svc.eventLogs})
+	if err != nil {
+		t.Fatalf("marshal long-horizon snapshot: %v", err)
+	}
+	return string(raw)
+}
+
+// TestLongHorizonEngineStability 绕过终局仲裁，直接按月推进玩家堡本地流水线，
+// 用 200 年检验数值状态是否发散/溢出、每 tick 耗时是否随时长恶化。
+func TestLongHorizonEngineStability(t *testing.T) {
+	months := longHorizonMonths(t)
+	svc := newAcceptanceGame(t, longHorizonSeed(t))
+	silo, agent := svc.silo, svc.agent
+	ranges := newRangeSet()
+	durs := make([]time.Duration, 0, months)
+	var sizesStart map[string]int
+	start := time.Now()
+	for m := 1; m <= months; m++ {
+		silo.BlackBox.Theta = 0.60
+		t0 := time.Now()
+		svc.engine.UpdateSiloState(silo, 1.0/12.0, agent, "long-horizon")
+		// 直接驱动引擎时，黑箱回合由服务层负责；不补这一步 PendingObservations
+		// 会按月线性堆积 (这不是游戏缺陷，而是绕过服务层导致的测试假象)。
+		if silo.BlackBox.Initialized {
+			svc.runSilo1BlackBoxSiloMonth(silo, silo.CurrentYear, silo.CurrentMonth)
+		}
+		durs = append(durs, time.Since(t0))
+		sampleStates(ranges, silo, agent)
+		if m == 1 {
+			sizesStart = collectSizes(silo)
+		}
+		if m%12 == 0 {
+			assertFiniteGraph(t, fmt.Sprintf("engine month %d", m), silo)
+		}
+	}
+	elapsed := time.Since(start)
+	tickPerf{"engine", durs}.report(t, elapsed)
+	ranges.log(t, "engine")
+	if want := months; silo.CurrentYear < 0 || silo.CurrentMonth < 1 || silo.CurrentMonth > 12 {
+		t.Fatalf("clock invalid after %d months: %d-%d", want, silo.CurrentYear, silo.CurrentMonth)
+	}
+	ranges.assertWithin(t, "belief.b", 0, 1)
+	ranges.assertWithin(t, "belief.permeation", 0, float64(months)+1)
+	ranges.assertWithin(t, "prof.suspicion", 0, 1)
+	ranges.assertWithin(t, "silo.legitimacy", 0, 1.5)
+	ranges.assertWithin(t, "silo.cohesion", -0.01, 1.5)
+	ranges.assertWithin(t, "silo.rebellion", -0.01, 1.5)
+	ranges.assertWithin(t, "silo.blackbox_log", 0, 24)
+	ranges.assertWithin(t, "silo.blackbox_pending", 0, 12)
+	logSizeGrowth(t, sizesStart, collectSizes(silo))
+	logLargestObservationLedger(t, silo)
+}
+
+// collectSizes 反射采集所有切片/映射的长度，用于对照长局首尾找出线性增长的容器。
+func collectSizes(root interface{}) map[string]int {
+	out := map[string]int{}
+	seen := map[uintptr]bool{}
+	var walk func(reflect.Value, string, int)
+	walk = func(v reflect.Value, path string, depth int) {
+		if depth > 12 {
+			return
+		}
+		switch v.Kind() {
+		case reflect.Ptr, reflect.Interface:
+			if v.IsNil() {
+				return
+			}
+			ptr := v.Pointer()
+			if ptr != 0 {
+				if seen[ptr] {
+					return
+				}
+				seen[ptr] = true
+			}
+			walk(v.Elem(), path, depth+1)
+		case reflect.Slice:
+			out[path] = v.Len()
+			if v.Len() > 0 {
+				walk(v.Index(0), path+"[]", depth+1)
+			}
+		case reflect.Map:
+			out[path] = v.Len()
+			for _, k := range v.MapKeys() {
+				walk(v.MapIndex(k), path+"{}", depth+1)
+				break
+			}
+		case reflect.Array:
+			if v.Len() > 0 {
+				walk(v.Index(0), path+"[]", depth+1)
+			}
+		case reflect.Struct:
+			if v.Type() == reflect.TypeOf(time.Time{}) {
+				return
+			}
+			for i := 0; i < v.NumField(); i++ {
+				f := v.Type().Field(i)
+				if f.PkgPath != "" {
+					continue
+				}
+				walk(v.Field(i), path+"."+f.Name, depth+1)
+			}
+		}
+	}
+	walk(reflect.ValueOf(root), "$", 0)
+	return out
+}
+
+func logSizeGrowth(t *testing.T, start, end map[string]int) {
+	t.Helper()
+	type growth struct {
+		path     string
+		from, to int
+	}
+	var list []growth
+	for path, to := range end {
+		from := start[path]
+		if to > from && (to-from > 32 || float64(to) > 1.2*float64(from)) {
+			list = append(list, growth{path, from, to})
+		}
+	}
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].to-list[i].from > list[j].to-list[j].from
+	})
+	if len(list) == 0 {
+		t.Log("size growth: none")
+		return
+	}
+	if len(list) > 15 {
+		list = list[:15]
+	}
+	for _, g := range list {
+		t.Logf("size growth: %s %d -> %d", g.path, g.from, g.to)
+	}
+}
+
+// logLargestObservationLedger 诊断用：长局后哪条信念的观察记录最大、前缀是什么。
+func logLargestObservationLedger(t *testing.T, silo *model.Silo) {
+	t.Helper()
+	maxLen := 0
+	factID := ""
+	var sample []string
+	consider := func(b *model.FactBelief) {
+		if len(b.Observations) > maxLen {
+			maxLen = len(b.Observations)
+			factID = b.FactID
+			start := len(b.Observations) - 3
+			if start < 0 {
+				start = 0
+			}
+			sample = append([]string(nil), b.Observations[start:]...)
+		}
+	}
+	for i := range silo.Professions {
+		for j := range silo.Professions[i].Beliefs {
+			consider(&silo.Professions[i].Beliefs[j])
+		}
+	}
+	for i := range silo.Residents {
+		for j := range silo.Residents[i].Beliefs {
+			consider(&silo.Residents[i].Beliefs[j])
+		}
+	}
+	t.Logf("largest observation ledger: fact=%q len=%d tail=%v", factID, maxLen, sample)
+}
+
+type longRunResult struct {
+	endingMonth   int
+	endingType    string
+	narrative     string
+	endingScored  bool
+	endingDestroy bool
+	preFallTaken  bool
+	snapshot      string
+	preDurs       []time.Duration
+	postDurs      []time.Duration
+	months        int
+	ranges        *rangeSet
+}
+
+// TestLongHorizonServiceDoubleRunAndEnding 走完整世界 tick：检查长局终局结算
+// 是否正常触发，并验证同种子双跑在长局下仍逐字节一致。
+func TestLongHorizonServiceDoubleRunAndEnding(t *testing.T) {
+	months := longHorizonMonths(t)
+	seed := longHorizonSeed(t)
+	run := func() longRunResult {
+		svc := newAcceptanceGame(t, seed)
+		target := svc.silo
+		res := longRunResult{
+			preDurs:  make([]time.Duration, 0, months),
+			postDurs: make([]time.Duration, 0, months),
+			months:   months,
+			ranges:   newRangeSet(),
+		}
+		// 本场景的内容锚点在 37 月触发终局；之后继续推进以检验长程稳定性
+		// (终局后世界 tick 仍可运行)，不提前 break。
+		hold := longHorizonHoldTheta(t)
+		for m := 1; m <= months; m++ {
+			if !math.IsNaN(hold) && target.BlackBox.Initialized {
+				target.BlackBox.Theta = hold
+			}
+			t0 := time.Now()
+			tick := acceptancePassMonth(t, svc)
+			if res.endingMonth == 0 {
+				res.preDurs = append(res.preDurs, time.Since(t0))
+			} else {
+				res.postDurs = append(res.postDurs, time.Since(t0))
+			}
+			if res.endingMonth == 0 && tick != nil && tick.GameOver {
+				res.endingMonth = m
+				if target.VictoryStatus != nil {
+					res.endingType = target.VictoryStatus.Type
+					res.endingScored = target.VictoryStatus.Score != nil
+				}
+				res.endingDestroy = target.Silo1Destroyed
+				res.preFallTaken = target.PreFallSnapshot.Taken
+				res.narrative = tick.EndingNarrative
+			}
+			sampleStates(res.ranges, svc.silo, svc.agent)
+			res.ranges.note("service.event_logs", float64(len(svc.eventLogs)))
+		}
+		res.snapshot = longHorizonSnapshot(t, svc)
+		return res
+	}
+	a := run()
+	b := run()
+	t.Logf("service: seed=%d months=%d ending_month=%d ending_type=%q narrative_len=%d "+
+		"scored=%v destroyed=%v prefall=%v snapshot_bytes=%d",
+		seed, a.months, a.endingMonth, a.endingType, len(a.narrative),
+		a.endingScored, a.endingDestroy, a.preFallTaken, len(a.snapshot))
+	// 只有终局前的 tick 代表「长局月推进」的耗时；终局后继续推进会每月
+	// persist 一次 (正常玩法不会发生)，单独报告、不纳入性能判据。
+	tickPerf{"service.pre-ending", a.preDurs}.report(t, durationSum(a.preDurs))
+	if len(a.postDurs) > 0 {
+		t.Logf("service.post-ending: ticks=%d mean=%v total=%v (每月 persist，正常玩法不触发)",
+			len(a.postDurs), durationSum(a.postDurs)/time.Duration(len(a.postDurs)), durationSum(a.postDurs))
+	}
+	if a.snapshot != b.snapshot {
+		diffs := jsonDiff(a.snapshot, b.snapshot, 20)
+		t.Fatalf("同种子长局双跑不一致 (seed=%d, ending A=%d/B=%d) diff=%v",
+			seed, a.endingMonth, b.endingMonth, diffs)
+	}
+	a.ranges.log(t, "service")
+	a.ranges.assertWithin(t, "belief.b", 0, 1)
+	a.ranges.assertWithin(t, "belief.permeation", 0, 30)
+	a.ranges.assertWithin(t, "prof.suspicion", 0, 1)
+	a.ranges.assertWithin(t, "silo.legitimacy", 0, 1.5)
+	a.ranges.assertWithin(t, "silo.cohesion", -0.01, 1.5)
+	a.ranges.assertWithin(t, "silo.rebellion", -0.01, 1.5)
+	a.ranges.assertWithin(t, "silo.blackbox_log", 0, 24)
+	a.ranges.assertWithin(t, "silo.blackbox_pending", 0, 12)
+	if a.endingMonth > 0 {
+		if a.endingType == "" {
+			t.Fatal("终局已触发但 VictoryStatus.Type 为空")
+		}
+		if strings.TrimSpace(a.narrative) == "" {
+			t.Fatal("终局已触发但 EndingNarrative 为空")
+		}
+		if !a.endingScored {
+			t.Fatal("终局已触发但 VictoryStatus.Score 为空")
+		}
+		if b.endingMonth != a.endingMonth || b.endingType != a.endingType {
+			t.Fatalf("同种子终局不一致: A=%d/%q B=%d/%q",
+				a.endingMonth, a.endingType, b.endingMonth, b.endingType)
+		}
+	} else {
+		t.Logf("注意：%d 月内未触发终局，仅完成长局稳定性与双跑校验", months)
+	}
+}
+
+// TestLongHorizonDestructionAnchorSettlement 长局推进到几十年后把 1 号堡推到
+// 覆灭锚点 (Alive=false + Silo1Destroyed + 开放遗产快照)，确认终局结算仍会在
+// 锚点当月触发。终局类型由加权结算决定 (本场景为 RESET，也可能是 DEATH)，
+// 这里只断言「结算确实发生且完整」，不锁定具体结局。
+// 正常玩法不会逐月清 VictoryStatus；这里为了把长局维持到指定月份再触发覆灭，
+// 属于沙箱式压力测试。
+func TestLongHorizonDestructionAnchorSettlement(t *testing.T) {
+	months := longHorizonMonths(t)
+	if months > 600 {
+		months = 600 // 该场景逐月压住常规结局，50 年足以代表长程
+	}
+	svc := newAcceptanceGame(t, longHorizonSeed(t))
+	target := svc.silo
+	hold := longHorizonHoldTheta(t)
+	for m := 1; m <= months; m++ {
+		if !math.IsNaN(hold) && target.BlackBox.Initialized {
+			target.BlackBox.Theta = hold
+		}
+		acceptancePassMonth(t, svc)
+		target.VictoryStatus = nil // 沙箱：压住常规结局，维持长局
+	}
+	svc.world.Silo1.Alive = false
+	target.Silo1Destroyed = true
+	target.PreFallSnapshot = model.PreFallIdeologySnapshot{
+		Taken:         true,
+		OpenQualified: true,
+		DominantAxis:  model.IdeologyProForeign,
+	}
+	tick := acceptancePassMonth(t, svc)
+	if !svc.gameOver() || target.VictoryStatus == nil || target.VictoryStatus.Type == "" {
+		t.Fatalf("覆灭锚点未结算: gameOver=%v status=%+v", svc.gameOver(), target.VictoryStatus)
+	}
+	if strings.TrimSpace(tick.EndingNarrative) == "" {
+		t.Fatal("覆灭结算已触发但 EndingNarrative 为空")
+	}
+	if !svc.world.Flags[model.WorldFlagSilo1Destroyed] {
+		t.Fatal("覆灭结算未写入 WorldFlagSilo1Destroyed")
+	}
+	t.Logf("destruction anchor: months=%d type=%q narrative_len=%d world_flag=%v",
+		months, target.VictoryStatus.Type, len(tick.EndingNarrative),
+		svc.world.Flags[model.WorldFlagSilo1Destroyed])
+}
+
+// jsonDiff 递归比较两份 JSON，返回前 limit 条差异的路径与取值。
+func jsonDiff(a, b string, limit int) []string {
+	var va, vb interface{}
+	if err := json.Unmarshal([]byte(a), &va); err != nil {
+		return []string{"unmarshal A: " + err.Error()}
+	}
+	if err := json.Unmarshal([]byte(b), &vb); err != nil {
+		return []string{"unmarshal B: " + err.Error()}
+	}
+	var out []string
+	var walk func(path string, x, y interface{})
+	walk = func(path string, x, y interface{}) {
+		if len(out) >= limit {
+			return
+		}
+		switch xv := x.(type) {
+		case map[string]interface{}:
+			yv, ok := y.(map[string]interface{})
+			if !ok {
+				out = append(out, fmt.Sprintf("%s: type %T vs %T", path, x, y))
+				return
+			}
+			keys := map[string]bool{}
+			for k := range xv {
+				keys[k] = true
+			}
+			for k := range yv {
+				keys[k] = true
+			}
+			sorted := make([]string, 0, len(keys))
+			for k := range keys {
+				sorted = append(sorted, k)
+			}
+			sort.Strings(sorted)
+			for _, k := range sorted {
+				if len(out) >= limit {
+					return
+				}
+				walk(path+"."+k, xv[k], yv[k])
+			}
+		case []interface{}:
+			yv, ok := y.([]interface{})
+			if !ok || len(xv) != len(yv) {
+				out = append(out, fmt.Sprintf("%s: len %d vs %v", path, len(xv), y))
+				return
+			}
+			for i := range xv {
+				if len(out) >= limit {
+					return
+				}
+				walk(fmt.Sprintf("%s[%d]", path, i), xv[i], yv[i])
+			}
+		default:
+			if fmt.Sprint(x) != fmt.Sprint(y) {
+				out = append(out, fmt.Sprintf("%s: %v vs %v", path, x, y))
+			}
+		}
+	}
+	walk("$", va, vb)
+	if len(out) == 0 {
+		out = append(out, "no structural diff (whitespace/ordering only)")
+	}
+	return out
+}
+
+func durationSum(d []time.Duration) time.Duration {
+	var sum time.Duration
+	for _, v := range d {
+		sum += v
+	}
+	return sum
+}
