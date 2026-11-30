@@ -43,9 +43,9 @@ func TestPoliceObedienceRespondsOnlyToMayorPersonalLegitimacy(t *testing.T) {
 
 func TestShadowAuthorityFormula(t *testing.T) {
 	silo := CreateInitialSilo("W Fixture", 122, nil)
-	inputs := AuthorityInputs{BailiffLoyalty: 0.8, ITInternalLoyalty: 0.8, Exposure: 0.25, Delivery: 0.5, Personnel: -0.2, ExternalSignal: 0.1}
+	inputs := AuthorityInputs{BailiffLoyalty: 0.8, ITInternalLoyalty: 0.8, Exposure: 0.25, Delivery: 0.5, Personnel: -0.2}
 	AdvanceAuthority(silo, inputs)
-	wEq := 50 + 25*0.8 + 12*0.5 + 10*(-0.2) + 12*0.1 - 40*0.25
+	wEq := 50 + 25*0.8 + 12*0.5 + 10*(-0.2) - 40*0.25
 	alpha := 1 - math.Pow(2, -1.0/8)
 	want := 70 + alpha*(wEq-70)
 	if math.Abs(silo.Authority.W-want) > 1e-12 {

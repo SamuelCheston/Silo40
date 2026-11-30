@@ -723,7 +723,6 @@ type ShadowAuthority struct {
 	E                    float64 `json:"e"`
 	D                    float64 `json:"d"`
 	P                    float64 `json:"p"`
-	X                    float64 `json:"x"`
 	// Shocks 待消费的 W 冲击队列 (§3.2 的 Σδe)：Protocol 偏离等写入，下一次
 	// 月度权威更新消费一次 (单月合计 cap ±12)。
 	Shocks []float64 `json:"shocks,omitempty"`

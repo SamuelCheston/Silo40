@@ -1274,7 +1274,6 @@ export namespace model {
 	    e: number;
 	    d: number;
 	    p: number;
-	    x: number;
 	    police_obedience: number;
 	    judicial: JudicialAttachment;
 
@@ -1291,7 +1290,6 @@ export namespace model {
 	        this.e = source["e"];
 	        this.d = source["d"];
 	        this.p = source["p"];
-	        this.x = source["x"];
 	        this.police_obedience = source["police_obedience"];
 	        this.judicial = this.convertValues(source["judicial"], JudicialAttachment);
 	    }
