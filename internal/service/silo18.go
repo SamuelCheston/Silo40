@@ -72,7 +72,6 @@ func createSilo18(startYear int) *model.Silo {
 	silo.Cohesion = 0.78
 	silo.Rebellion = 0.08
 	silo.DeptTension = 0.25
-	silo.ClassFragmentation = 0.22
 	silo.EventTrigger = 0.05
 
 	// 老化堡的旧库存与锈蚀基建 (确定性常量，不消耗 RNG)：资源曲线与

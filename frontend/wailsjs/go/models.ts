@@ -1352,7 +1352,6 @@ export namespace model {
 	    cohesion: number;
 	    rebellion: number;
 	    dept_tension: number;
-	    class_fragmentation: number;
 	    history_burden: number;
 	    event_trigger: number;
 	    current_year: number;
@@ -1392,7 +1391,6 @@ export namespace model {
 	        this.cohesion = source["cohesion"];
 	        this.rebellion = source["rebellion"];
 	        this.dept_tension = source["dept_tension"];
-	        this.class_fragmentation = source["class_fragmentation"];
 	        this.history_burden = source["history_burden"];
 	        this.event_trigger = source["event_trigger"];
 	        this.current_year = source["current_year"];

@@ -419,7 +419,6 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			"cohesion":            ctx.Silo.Cohesion,
 			"rebellion":           ctx.Silo.Rebellion,
 			"dept_tension":        ctx.Silo.DeptTension,
-			"class_fragmentation": ctx.Silo.ClassFragmentation,
 			"history_burden":      ctx.Silo.HistoryBurden,
 			"event_trigger":       ctx.Silo.EventTrigger,
 			"safeguard_risk":      ctx.Silo.SafeguardRisk,

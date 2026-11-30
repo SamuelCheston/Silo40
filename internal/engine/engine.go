@@ -1109,39 +1109,6 @@ func (e *GameEngine) updateSiloMetrics(silo *model.Silo, deltaYears float64) {
 		silo.DeptTension = 1.0 - (totalRel / float64(relCount))
 	}
 
-	// 计算精英与平民割裂程度 (ClassFragmentation) - 宏观数据挂在部门之下
-	eliteLoyalty := 0.0
-	commonerLoyalty := 0.0
-	eliteCount := 0
-	commonerCount := 0
-
-	for _, p := range silo.Professions {
-		// 从所属的 cohorts 中计算平均忠诚度 (符合用户“宏观数据挂在部门下”的设计)
-		avgL := 0.0
-		cCount := 0
-		for _, c := range silo.Cohorts {
-			if c.ProfessionID == p.ID {
-				avgL += c.Ideologies[model.IdeologyLoyalty]
-				cCount++
-			}
-		}
-		if cCount > 0 {
-			avgL /= float64(cCount)
-		}
-
-		if p.ClassType == "ELITE" {
-			eliteLoyalty += avgL
-			eliteCount++
-		} else {
-			commonerLoyalty += avgL
-			commonerCount++
-		}
-	}
-
-	if eliteCount > 0 && commonerCount > 0 {
-		silo.ClassFragmentation = math.Abs((eliteLoyalty / float64(eliteCount)) - (commonerLoyalty / float64(commonerCount)))
-	}
-
 	// 每隔一段时间（如每季度）在日志中反馈宏观指标变化
 	if silo.CurrentMonth%3 == 0 && e.logs != nil {
 		e.logf(fmt.Sprintf("[Political] 凝聚力: %.2f, 叛乱风险: %.2f, 部门紧张度: %.2f", silo.Cohesion, silo.Rebellion, silo.DeptTension))

@@ -1692,8 +1692,6 @@ func applySiloMetricDelta(silo *model.Silo, metric string, delta float64) {
 		silo.Rebellion = clampUnit(silo.Rebellion + AmplifyOrderDelta(silo, metric, delta))
 	case "dept_tension":
 		silo.DeptTension = clampUnit(silo.DeptTension + delta)
-	case "class_fragmentation":
-		silo.ClassFragmentation = clampUnit(silo.ClassFragmentation + delta)
 	case "history_burden":
 		silo.HistoryBurden = clampUnit(silo.HistoryBurden + delta)
 	case "event_trigger":
@@ -1735,8 +1733,6 @@ func readSiloMetric(silo *model.Silo, metric string) (float64, bool) {
 		return silo.Rebellion, true
 	case "dept_tension":
 		return silo.DeptTension, true
-	case "class_fragmentation":
-		return silo.ClassFragmentation, true
 	case "history_burden":
 		return silo.HistoryBurden, true
 	case "event_trigger":

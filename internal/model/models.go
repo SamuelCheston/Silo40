@@ -783,7 +783,6 @@ type Silo struct {
 	Cohesion           float64            `gorm:"default:1.0" json:"cohesion"`                               // 凝聚力值
 	Rebellion          float64            `gorm:"default:0.0" json:"rebellion"`                              // 地堡叛乱值
 	DeptTension        float64            `gorm:"default:0.0" json:"dept_tension"`                           // 部门间紧张程度 (0-1)
-	ClassFragmentation float64            `gorm:"default:0.0" json:"class_fragmentation"`                    // 精英与平民割裂程度 (0-1)
 	HistoryBurden      float64            `gorm:"default:0.0" json:"history_burden"`                         // 历史包袱值 (罪恶/荣誉)
 	EventTrigger       float64            `gorm:"default:0.0" json:"event_trigger"`                          // 外部事件触发值
 	CurrentYear        int                `gorm:"default:122" json:"current_year"`                           // 当前年份

@@ -278,39 +278,6 @@ defineMechanics([
         });
       }
 
-      let eliteLoyalty = 0;
-      let commonerLoyalty = 0;
-      let eliteCount = 0;
-      let commonerCount = 0;
-      for (const profession of ctx.silo.professions || []) {
-        let avgLoyalty = 0;
-        let cohortCount = 0;
-        for (const cohort of ctx.silo.cohorts || []) {
-          if (cohort.profession_id !== profession.id) {
-            continue;
-          }
-          avgLoyalty += ((cohort.ideologies || {}).loyalty || 0);
-          cohortCount += 1;
-        }
-        if (cohortCount > 0) {
-          avgLoyalty /= cohortCount;
-        }
-        if (profession.class_type === "ELITE") {
-          eliteLoyalty += avgLoyalty;
-          eliteCount += 1;
-        } else {
-          commonerLoyalty += avgLoyalty;
-          commonerCount += 1;
-        }
-      }
-      if (eliteCount > 0 && commonerCount > 0) {
-        mutations.push({
-          type: "silo_metric_set",
-          metric: "class_fragmentation",
-          value: Math.abs(eliteLoyalty / eliteCount - commonerLoyalty / commonerCount),
-        });
-      }
-
       let deathRate = 0.001;
       for (const value of Object.values(ctx.silo.resources || {})) {
         if (value <= 0) {

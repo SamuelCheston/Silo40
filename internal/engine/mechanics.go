@@ -612,7 +612,6 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 				"cohesion":            ctx.Silo.Cohesion,
 				"rebellion":           ctx.Silo.Rebellion,
 				"dept_tension":        ctx.Silo.DeptTension,
-				"class_fragmentation": ctx.Silo.ClassFragmentation,
 				"history_burden":      ctx.Silo.HistoryBurden,
 				"event_trigger":       ctx.Silo.EventTrigger,
 				"safeguard_risk":      ctx.Silo.SafeguardRisk,
@@ -1282,8 +1281,6 @@ func (e *GameEngine) applySiloMetricSet(silo *model.Silo, metric string, value f
 		silo.Rebellion = clampUnit(value)
 	case "dept_tension":
 		silo.DeptTension = clampUnit(value)
-	case "class_fragmentation":
-		silo.ClassFragmentation = clampUnit(value)
 	case "history_burden":
 		silo.HistoryBurden = clampUnit(value)
 	case "event_trigger":
