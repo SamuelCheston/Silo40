@@ -118,18 +118,17 @@ func blackBoxSignalProduced(silo *model.Silo, signalType string) bool {
 
 // advanceBlackBoxDisguiseTempo 推进世界侧伪装力度 P_s(t) (22-05 §4.1)：
 // 首次 (零值) 均匀初始化到 [Lo, Hi]；此后做带弱均值回归的有界随机游走
-// P ← P + κ(P_c − P) + s(2u−1)，P_c 取区间中点。恰好消耗 1 次 DrawFloat64，
-// 调用点在信号循环之前，保持堡内抽样顺序确定。
+// P ← P + κ(P_c − P) + s(2u−1)。恰好消耗 1 次 DrawFloat64，调用点在信号
+// 循环之前，保持堡内抽样顺序确定。P 跨越 1，故偏差方向不恒定。
 func advanceBlackBoxDisguiseTempo(bb *model.Silo1BlackBoxState) float64 {
 	if bb.DisguiseTempo <= 0 {
 		bb.DisguiseTempo = BlackBoxDisguiseTempoLo +
 			(BlackBoxDisguiseTempoHi-BlackBoxDisguiseTempoLo)*DrawFloat64()
 		return bb.DisguiseTempo
 	}
-	center := 0.5 * (BlackBoxDisguiseTempoLo + BlackBoxDisguiseTempoHi)
 	u := DrawFloat64()
 	bb.DisguiseTempo = clamp(bb.DisguiseTempo+
-		BlackBoxDisguiseTempoKappa*(center-bb.DisguiseTempo)+
+		BlackBoxDisguiseTempoKappa*(BlackBoxDisguiseTempoCenter-bb.DisguiseTempo)+
 		BlackBoxDisguiseTempoStep*(2*u-1),
 		BlackBoxDisguiseTempoLo, BlackBoxDisguiseTempoHi)
 	return bb.DisguiseTempo

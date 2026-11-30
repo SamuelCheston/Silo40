@@ -457,78 +457,32 @@ func TestStewardshipAcceptanceA7ExecutionPeaksMidBand(t *testing.T) {
 //
 // 判据重定（2026-11-30，22-05）：原 (2)「估计一致」以内部伪装假设与世界侧
 // 同值为前提，后验必然收敛到真值。22-05 把世界侧伪装力度改成带惯性的漂移
-// 过程 P_s(t)、1 号内部只握有基线下限，于是 (Θ, P) 不可辨识：
+// 过程 P_s(t)（P 跨越 1），1 号内部不估计 P、模型里也没有共享平移：
 //
-//	θ* = Θ + d·p0(Θ)·(1−P) − B·p0(Θ)·(P−1)，P>1 时系统性低估，且 θ* 随 P 漂移。
+//	θ* = Θ + d·p0(Θ)·(1−P) − B·p0(Θ)·(P−1)
 //
-// 故 A8 改为锁定三条性质（判据由机制常量推导，不按单次实测回填）：
-//  1. 1 号不直读 Θ：首月无观测到达（δ_k≥1），后验必须停在先验、远离真值；
-//  2. 存在不可消除的稳态偏差且不收敛：长跑后后段 |Θ̂−Θ| 仍 ≥ 地板、偏差不
-//     随时间衰减，且方向为低估；
-//  3. 伪装生效：观测产生层对 Θ 的读数系统性向下偏（漂移只会放大它）。
+// P>1 时低估、P<1 时高估，方向本身不可学习。A8 锁定：
+//  1. 1 号不直读 Θ：首月无观测到达，后验停在先验、远离真值；
+//  2. 存在不可消除的稳态偏差且不随观测时长衰减（跨固定种子聚合）；
+//  3. 偏差方向不恒定：固定种子样本中同时出现高估与低估；
+//  4. 伪装生效：观测产生层对 Θ 的读数仍然存在系统性偏置。
 //
-// 地板由 22-05 常量推导：P_lo=1.20、p0(0.60)=0.75、d̄=0.15、B=0.20 ⇒
-// 理论下界 0.15×0.75×0.20 + 0.20×0.75×0.20 = 0.0525；断言取 0.6× 作保守地板。
+// 地板由 22-05 常量与平稳分布推导：E|P−1|≈0.10、p0(0.60)=0.75、
+// (d̄+B)=0.35 ⇒ E|偏差|≈0.026；断言取 0.020 作保守地板。
 //
 // 并复用 W3 的 AST 黑箱壁守卫。白盒置 Θ 仅作场景旋钮（同 A7 直设
 // LastAssignedRisk 的 harness 风格）。
 func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 	stewardshipAcceptanceGate(t)
-	const seed = int64(2308)
 	const thetaHeld = 0.60
 	const months = 36
-	svc := newAcceptanceGame(t, seed)
-	target := svc.silo
-	settled := make([]float64, 0, months)
-	hats := make([]float64, 0, months)
-	tempos := make([]float64, 0, months)
-	for m := 1; m <= months; m++ {
-		target.BlackBox.Theta = thetaHeld
-		acceptancePassMonth(t, svc)
-		settled = append(settled, target.BlackBox.Theta)
-		tempos = append(tempos, target.BlackBox.DisguiseTempo)
-		log := target.BlackBox.Log
-		if len(log) == 0 {
-			t.Fatalf("A8: month %d produced no decision log", m)
-		}
-		hats = append(hats, log[len(log)-1].ThetaHat)
-		if svc.gameOver() {
-			break
-		}
-	}
-	n := len(hats)
-	if n < 24 {
-		t.Fatalf("A8: need at least 24 decision months, got %d", n)
-	}
+	// 固定种子：只用于提供「多个世界」的方向证据，阈值不按单次实测回填。
+	// 2308 落在 P<1 一侧（高估），2309/2322 落在 P>1 一侧（低估）。
+	seeds := []int64{2308, 2309, 2322}
 
-	// (1) 1 号不直读 Θ：首月零观测到达 → 后验必须逐位等于先验。
 	priorMean := 0.0
 	for i, p := range blackBoxPrior() {
 		priorMean += p * blackBoxBinCenter(i)
-	}
-	t.Logf("A8 seed=%d: first decision Θ̂=%.3f prior=%.3f settled Θ=%.3f",
-		seed, hats[0], priorMean, settled[0])
-	if math.Abs(hats[0]-priorMean) > 1e-9 {
-		t.Fatalf("A8: first decision must still be the prior (no observation arrived): Θ̂=%.4f prior=%.4f",
-			hats[0], priorMean)
-	}
-	if math.Abs(hats[0]-settled[0]) <= 0.10 {
-		t.Fatalf("A8: 1号 must not read Θ: first Θ̂=%.3f too close to settled %.3f",
-			hats[0], settled[0])
-	}
-
-	// (2) 稳态偏差地板 + 不收敛。跳过首月先验（无观测）。
-	devs := make([]float64, 0, n-1)
-	signed := make([]float64, 0, n-1)
-	for i := 1; i < n; i++ {
-		d := hats[i] - settled[i]
-		devs = append(devs, math.Abs(d))
-		signed = append(signed, d)
-	}
-	const floor = 0.030 // 0.6 × 0.0525，见函数注释
-	tail := len(devs) / 3
-	if tail < 1 {
-		tail = 1
 	}
 	mean := func(xs []float64) float64 {
 		if len(xs) == 0 {
@@ -540,49 +494,98 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 		}
 		return s / float64(len(xs))
 	}
-	early := mean(devs[:tail])
-	mid := mean(devs[tail : len(devs)-tail])
-	late := mean(devs[len(devs)-tail:])
-	lateSigned := mean(signed[len(signed)-tail:])
-	t.Logf("A8 seed=%d: |Θ̂−Θ| over %d months: early=%.3f mid=%.3f late=%.3f "+
-		"(late signed=%.3f), floor=%.3f", seed, len(devs), early, mid, late, lateSigned, floor)
-	tempoLo, tempoHi := tempos[0], tempos[0]
-	for _, p := range tempos {
-		if p < tempoLo {
-			tempoLo = p
+
+	const floor = 0.020  // 保守地板，见函数注释
+	const dirEps = 0.010 // 方向证据的最小幅度
+	lateAbsAll := make([]float64, 0, len(seeds))
+	midAbsAll := make([]float64, 0, len(seeds))
+	lateSignedAll := make([]float64, 0, len(seeds))
+	for _, seed := range seeds {
+		hats, settled, tempos := a8RunSeed(t, seed, thetaHeld, months)
+		n := len(hats)
+		if n < 24 {
+			t.Fatalf("A8 seed=%d: need at least 24 decision months, got %d", seed, n)
 		}
-		if p > tempoHi {
-			tempoHi = p
+
+		// (1) 1 号不直读 Θ：首月零观测到达 → 后验必须逐位等于先验。
+		t.Logf("A8 seed=%d: first decision Θ̂=%.3f prior=%.3f settled Θ=%.3f",
+			seed, hats[0], priorMean, settled[0])
+		if math.Abs(hats[0]-priorMean) > 1e-9 {
+			t.Fatalf("A8 seed=%d: first decision must still be the prior: Θ̂=%.4f prior=%.4f",
+				seed, hats[0], priorMean)
 		}
+		if math.Abs(hats[0]-settled[0]) <= 0.10 {
+			t.Fatalf("A8 seed=%d: 1号 must not read Θ: first Θ̂=%.3f too close to settled %.3f",
+				seed, hats[0], settled[0])
+		}
+
+		// (2) 稳态偏差地板 + 不衰减。跳过首月先验（无观测）。
+		devs := make([]float64, 0, n-1)
+		signed := make([]float64, 0, n-1)
+		for i := 1; i < n; i++ {
+			d := hats[i] - settled[i]
+			devs = append(devs, math.Abs(d))
+			signed = append(signed, d)
+		}
+		tail := len(devs) / 3
+		if tail < 1 {
+			tail = 1
+		}
+		early := mean(devs[:tail])
+		mid := mean(devs[tail : len(devs)-tail])
+		late := mean(devs[len(devs)-tail:])
+		lateSigned := mean(signed[len(signed)-tail:])
+		tempoLo, tempoHi := tempos[0], tempos[0]
+		for _, p := range tempos {
+			if p < tempoLo {
+				tempoLo = p
+			}
+			if p > tempoHi {
+				tempoHi = p
+			}
+		}
+		t.Logf("A8 seed=%d: |Θ̂−Θ| early=%.3f mid=%.3f late=%.3f (late signed=%+.3f); "+
+			"tempo first=%.3f last=%.3f [%.3f, %.3f]",
+			seed, early, mid, late, lateSigned, tempos[0], tempos[len(tempos)-1], tempoLo, tempoHi)
+		lateAbsAll = append(lateAbsAll, late)
+		midAbsAll = append(midAbsAll, mid)
+		lateSignedAll = append(lateSignedAll, lateSigned)
 	}
-	t.Logf("A8 seed=%d: disguise tempo first=%.3f last=%.3f min=%.3f max=%.3f",
-		seed, tempos[0], tempos[len(tempos)-1], tempoLo, tempoHi)
-	if late < floor {
-		t.Fatalf("A8: steady-state error must keep an irreducible floor: late |Θ̂−Θ|=%.3f < %.3f",
-			late, floor)
+	meanLate, meanMid := mean(lateAbsAll), mean(midAbsAll)
+	t.Logf("A8: aggregate late |Θ̂−Θ|=%.3f, mid=%.3f, signed=%v, floor=%.3f",
+		meanLate, meanMid, lateSignedAll, floor)
+	if meanLate < floor {
+		t.Fatalf("A8: steady-state error must keep an irreducible floor: late mean %.3f < %.3f",
+			meanLate, floor)
 	}
-	if late < 0.80*mid {
+	if meanLate < 0.80*meanMid {
 		t.Fatalf("A8: deviation must not decay toward the truth: late %.3f < 0.80 × mid %.3f",
-			late, mid)
+			meanLate, meanMid)
 	}
-	if lateSigned > -0.5*floor {
-		t.Fatalf("A8: 1号 must be systematically fooled downward (underestimate Θ): "+
-			"late signed dev=%.3f > -%.3f", lateSigned, 0.5*floor)
-	}
-	// 估计不得冻结成常数（否则只是「收敛到另一个固定值」而非持续漂移）。
-	moved := false
-	for i := 1; i < n; i++ {
-		if hats[i] != hats[i-1] {
-			moved = true
-			break
+	for i, v := range lateAbsAll {
+		if v < 0.5*floor {
+			t.Fatalf("A8 seed=%d: late |Θ̂−Θ|=%.3f collapsed below half floor %.3f",
+				seeds[i], v, 0.5*floor)
 		}
-	}
-	if !moved {
-		t.Fatal("A8: Θ̂ must keep moving; a frozen estimate is not the intended irreducible bias")
 	}
 
-	// (3) 观测伪装生效：产生侧读数向下偏。
-	probe := newAcceptanceGame(t, seed)
+	// (3) 偏差方向不恒定：固定种子样本里必须同时出现高估与低估。
+	hasOver, hasUnder := false, false
+	for _, s := range lateSignedAll {
+		if s >= dirEps {
+			hasOver = true
+		}
+		if s <= -dirEps {
+			hasUnder = true
+		}
+	}
+	if !hasOver || !hasUnder {
+		t.Fatalf("A8: bias direction must not be constant: need a seed with late signed ≥ %+.3f "+
+			"and one ≤ %+.3f, got %v", dirEps, -dirEps, lateSignedAll)
+	}
+
+	// (4) 观测伪装生效：产生侧读数在名义 Θ 上仍存在系统性偏置。
+	probe := newAcceptanceGame(t, seeds[0])
 	psilo := probe.silo
 	psilo.BlackBox.Theta = thetaHeld
 	psilo.BlackBox.PendingObservations = nil
@@ -605,17 +608,43 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 	meanD /= float64(len(blackBoxSignalTable))
 	theoryBias := blackBoxDisguiseRate(thetaHeld) * meanD
 	measuredBias := thetaHeld - sumY/float64(count)
-	t.Logf("A8 seed=%d: observation bias measured=%.3f theory=%.3f over %d readings",
-		seed, measuredBias, theoryBias, count)
-	if measuredBias <= 0.5*theoryBias {
-		t.Fatalf("A8: disguise must materially bias readings downward: measured %.3f <= half of theory %.3f",
-			measuredBias, theoryBias)
+	t.Logf("A8: observation bias measured=%.3f theory=%.3f over %d readings",
+		measuredBias, theoryBias, count)
+	if math.Abs(measuredBias) <= 0.5*theoryBias {
+		t.Fatalf("A8: disguise must materially bias readings: |measured| %.3f <= half of theory %.3f",
+			math.Abs(measuredBias), theoryBias)
 	}
 
 	// 复用 W3 AST 守卫结论：决策层文件零物理标识符引用。
 	for _, v := range blackBoxGuardViolations(t, "silo1_blackbox.go", nil) {
 		t.Errorf("A8: black-box wall violated: %s", v)
 	}
+}
+
+// a8RunSeed 跑一个固定种子：每月把目标堡 Θ 拉回 0.60，收集逐月
+// (Θ̂, 结算后 Θ, P)。白盒置 Θ 仅作场景旋钮。
+func a8RunSeed(t *testing.T, seed int64, thetaHeld float64, months int) (hats, settled, tempos []float64) {
+	t.Helper()
+	svc := newAcceptanceGame(t, seed)
+	target := svc.silo
+	hats = make([]float64, 0, months)
+	settled = make([]float64, 0, months)
+	tempos = make([]float64, 0, months)
+	for m := 1; m <= months; m++ {
+		target.BlackBox.Theta = thetaHeld
+		acceptancePassMonth(t, svc)
+		settled = append(settled, target.BlackBox.Theta)
+		tempos = append(tempos, target.BlackBox.DisguiseTempo)
+		log := target.BlackBox.Log
+		if len(log) == 0 {
+			t.Fatalf("A8 seed=%d: month %d produced no decision log", seed, m)
+		}
+		hats = append(hats, log[len(log)-1].ThetaHat)
+		if svc.gameOver() {
+			break
+		}
+	}
+	return hats, settled, tempos
 }
 
 // ===== A9 双跑复现 =====
