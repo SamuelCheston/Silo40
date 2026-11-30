@@ -886,7 +886,7 @@ func (r *midgameRecorder) eventReady(id string, m int, s *midgameSample) bool {
 	case "first_receiver_verifies":
 		return m >= 30 && s.ShareCount > 0 && s.HasBelief045
 	case "info_fact_fading":
-		return m >= 37 && s.PublicFactCount > 0 && s.HasMaturedBelowFloor
+		return m >= 37 && s.ShareCount > 0 && s.HasMaturedBelowFloor
 	case "judicial_crosscheck":
 		return m >= 37 && s.JudicialBothMatured
 	case "line_routine_checksum":
@@ -944,8 +944,8 @@ func (r *midgameRecorder) blockers(id string) []string {
 			"没有任何部门信念 B≥0.45")
 		add(r.MaxMonth >= 30, "时间门（124-06）未到")
 	case "info_fact_fading":
-		add(r.maxOf(func(s *midgameSample) int { return s.PublicFactCount }) > 0,
-			"public_fact_cross_dept 未点火")
+		add(r.maxOf(func(s *midgameSample) int { return s.ShareCount }) > 0,
+			"action_share_info 未点火（事实需先经分享进入部门信念层）")
 		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.HasMaturedBelowFloor }),
 			"观测期内未同时出现 matured 且 B 跌破 0.30 的部门信念")
 		add(r.MaxMonth >= 37, "时间门（125-01）未到")

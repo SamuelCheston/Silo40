@@ -11,8 +11,15 @@ defineEvent({
   // 地板 0.30 以下却尚未归零——这正是「覆盖跌破淡忘地板」的可读信号。
   // 注意：L-3 的「节点熄灭／完成键回退」语义仍未实装（不新增机制），本事件
   // 只做预警面，不回退任何完成键。
+  //
+  // 前置门槛是「玩家至少分享过一次」而不是 `public_fact_cross_dept`：后者
+  // 需要 ≥3 条公开证据，把淡忘预警的观察面绑在公开发布量上。实测固定种子账本
+  // 里，真正的「成熟后跌破地板」发生在玩家早期分享过、随后不再喂的部门
+  // （pact-open 的 IT、rebellion/covert 的 Mayor），这些局未必有 3 条公开证据，
+  // 旧的公开事实门因此把已经发生的淡忘整段挡在窗口外（0/12）。分享一次即可
+  // 保证事实先在部门层站住、再自行淡忘，是淡忘预警的最小真实前置。
   trigger: all(
-    eventTriggered("special", "public_fact_cross_dept"),
+    eventTriggered("player_action", "action_share_info"),
     timestampAtOrAfter(125, 1) // 相对 Y3 起，initial calibration, TODO(balance)
   ),
   script: {
