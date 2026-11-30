@@ -733,6 +733,15 @@ func ComputeInformationEnvironment(silo *model.Silo) InformationEnvironment {
 	}
 
 	// E_now：按 ALL_FRAGMENTS 的目录序逐事实聚合。
+	// Q：只读 Judicial 层信念 × 已登记公开证据；E 的公开归因也读同一层。
+	var judicialBeliefs *[]model.FactBelief
+	for i := range silo.Professions {
+		if silo.Professions[i].Name == "Judicial" {
+			judicialBeliefs = &silo.Professions[i].Beliefs
+			break
+		}
+	}
+
 	eNow := 0.0
 	for _, factID := range model.ALL_FRAGMENTS {
 		spec := FragmentSpecFor(factID)
@@ -753,17 +762,34 @@ func ComputeInformationEnvironment(silo *model.Silo) InformationEnvironment {
 		}
 		eNow += spec.QE * groupSum
 	}
+
+	// 公开证据的曝光：已公开发布、任何人可查的 IT/司法事实本身就是暴露来源。
+	// 此前 E 只读部门/具名人物信念，public evidence (provenance/coverage) 只进 Q，
+	// 玩家把证据公之于众后 E 不涨——《人治》因此停在信念覆盖率上。ADR「开发
+	// 阶段机制不得阻碍内容开发」下补上：公开记录与信念层是两个独立渠道，按
+	// qE×coverage×provenance×归因计入。TODO(balance): 可能与信念层重复计入，
+	// 先由 clamp01 封顶，后续按 sim 校准权重。
+	for _, record := range silo.PublicEvidence {
+		spec := FragmentSpecFor(record.FactID)
+		if spec.QE <= 0 {
+			continue
+		}
+		attribution := 1.0
+		if belief := BeliefIn(judicialBeliefs, record.FactID); belief != nil {
+			a := 0.0
+			for _, version := range spec.Versions {
+				a += belief.Versions[version.ID] * version.Attribution
+			}
+			if a > 0 {
+				attribution = a
+			}
+		}
+		eNow += spec.QE * clamp01(record.Coverage) * clamp01(record.Provenance) * attribution
+	}
+
 	env.ExposureNow = clamp01(eNow)
 	env.Exposure = math.Max(clamp01(silo.Authority.E), env.ExposureNow)
 
-	// Q：只读 Judicial 层信念 × 已登记公开证据。
-	var judicialBeliefs *[]model.FactBelief
-	for i := range silo.Professions {
-		if silo.Professions[i].Name == "Judicial" {
-			judicialBeliefs = &silo.Professions[i].Beliefs
-			break
-		}
-	}
 	q := 0.0
 	for _, record := range silo.PublicEvidence {
 		spec := FragmentSpecFor(record.FactID)
