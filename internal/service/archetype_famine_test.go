@@ -943,9 +943,9 @@ func runFamineSilentInformationRouteWithTrack(t *testing.T, seed int64) (int, *f
 			t.Errorf("public evidence %s was not produced by the silent route", factID)
 		}
 	}
-	// 被动路线（只等 12 个月法警观察链，不主动抬第二条事实）在每个部门只
-	// 成熟 1 条事实；gate=2 不成立，按设计意图结算《深闭》。
-	assertPassiveLineSettlesExclusionist(t, svc)
+	// 被动路线（只等 12 个月法警观察链）不写死结局：victory_check 与仲裁
+	// 共用同一个 gate，必须等每部门成熟事实数达到门槛才请求/结算。
+	assertPassiveLineSettlesAtGate(t, svc)
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
 		t.Fatalf("terminal state accepted another action: %+v", outcome.Result)
 	}

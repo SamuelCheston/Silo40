@@ -44,18 +44,66 @@ func TestVictoryCheckMechanicRequestsPersonalRule(t *testing.T) {
 	}
 }
 
+// TestVictoryCheckMechanicRequiresGateMaturedFacts 锁住 JS 主路径与仲裁共用
+// 的《共证》结构门：每个部门只成熟 1 条事实、而 gate=2 时，victory_check
+// 不得发出 INFORMATION 请求（否则会被仲裁提前落下非共证结局）；补到 gate
+// 条成熟事实后才请求。
+func TestVictoryCheckMechanicRequiresGateMaturedFacts(t *testing.T) {
+	e := NewGameEngine()
+	gate := DefaultInformationConfig().GateFactCount
+	gatedSilo := func(matured int) *model.Silo {
+		silo := &model.Silo{TotalPopulation: 1000}
+		for _, name := range []string{"IT", "Mayor"} {
+			dept := model.Profession{Name: name}
+			for i := 0; i < matured; i++ {
+				dept.Beliefs = append(dept.Beliefs, model.FactBelief{
+					FactID:  name + "_" + string(rune('A'+i)),
+					B:       0.9,
+					Matured: true,
+				})
+			}
+			silo.Professions = append(silo.Professions, dept)
+		}
+		return silo
+	}
+
+	below := gatedSilo(gate - 1)
+	e.runEventMechanic(EVENT_VICTORY_CHECK, e.CreateVictoryCheckEvent(below, &model.Agent{}), NewEventContext())
+	if below.VictoryStatus != nil {
+		t.Fatalf("victory_check must not request below the gate (%d matured, gate=%d), got %+v",
+			gate-1, gate, below.VictoryStatus)
+	}
+
+	atGate := gatedSilo(gate)
+	e.runEventMechanic(EVENT_VICTORY_CHECK, e.CreateVictoryCheckEvent(atGate, &model.Agent{}), NewEventContext())
+	if atGate.VictoryStatus == nil || !atGate.VictoryStatus.IsWon || atGate.VictoryStatus.Type != "INFORMATION" {
+		t.Fatalf("victory_check must request INFORMATION at the gate (%d matured), got %+v",
+			gate, atGate.VictoryStatus)
+	}
+}
+
 // TestCheckVictoryConditionsFallbackSemantics 锁住 Go 兜底结局镜像的语义。
 // 该镜像是 events/mechanics/core_systems.js VICTORY_CHECK mechanic 的降级
 // 副本（JS 缺失/报错时生效）；修改任一侧结局规则必须同步另一侧并更新本测试。
 func TestCheckVictoryConditionsFallbackSemantics(t *testing.T) {
 	e := &GameEngine{}
+	gate := DefaultInformationConfig().GateFactCount
 
+	matured := func(name string, count int) model.Profession {
+		dept := model.Profession{Name: name}
+		for i := 0; i < count; i++ {
+			dept.Beliefs = append(dept.Beliefs, model.FactBelief{
+				FactID:  name + "_" + string(rune('A'+i)),
+				B:       0.9,
+				Matured: true,
+			})
+		}
+		return dept
+	}
 	baseSilo := func() *model.Silo {
 		return &model.Silo{
 			TotalPopulation: 1000,
-			Professions: []model.Profession{
-				{Name: "IT", KnownFragments: []string{"Mayor_1", "Mayor_2"}},
-			},
+			Professions:     []model.Profession{matured("IT", gate-1)},
 		}
 	}
 	agent := &model.Agent{}
@@ -70,16 +118,21 @@ func TestCheckVictoryConditionsFallbackSemantics(t *testing.T) {
 		}
 	})
 
-	t.Run("all departments holding 5+ fragments wins INFORMATION", func(t *testing.T) {
+	t.Run("all departments holding the gate's matured facts wins INFORMATION", func(t *testing.T) {
 		silo := baseSilo()
-		frags := []string{"Mayor_1", "Mayor_2", "IT_1", "IT_2", "Police_1"}
-		silo.Professions = []model.Profession{
-			{Name: "IT", KnownFragments: frags},
-			{Name: "Mayor", KnownFragments: frags},
-		}
+		silo.Professions = []model.Profession{matured("IT", gate), matured("Mayor", gate)}
 		e.checkVictoryConditions(silo, agent)
 		if silo.VictoryStatus == nil || !silo.VictoryStatus.IsWon || silo.VictoryStatus.Type != "INFORMATION" {
 			t.Fatalf("expected INFORMATION win, got %+v", silo.VictoryStatus)
+		}
+	})
+
+	t.Run("one matured fact per department does not request below the gate", func(t *testing.T) {
+		silo := baseSilo()
+		silo.Professions = []model.Profession{matured("IT", gate-1), matured("Mayor", gate-1)}
+		e.checkVictoryConditions(silo, agent)
+		if silo.VictoryStatus != nil {
+			t.Fatalf("expected no premature request below the gate, got %+v", silo.VictoryStatus)
 		}
 	})
 

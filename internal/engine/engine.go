@@ -814,22 +814,22 @@ func (e *GameEngine) checkVictoryConditions(silo *model.Silo, agent *model.Agent
 		}
 	}
 
-	// 3. 信息终局请求：每个部门至少获得5个其他部门的信息碎片。
-	allDeptsHaveFragments := false
+	// 3. 信息终局请求：每个部门至少持有 GateFactCount 条已成熟事实。
+	// 与 JS victory_check 和结局仲裁共用 InformationConfig.GateFactCount；
+	// 不再使用旧的 KnownFragments >= 5 口径，避免"部门刚成熟第一条"就提前
+	// 请求、被仲裁落下非共证结局。
+	informationGate := DefaultInformationConfig().GateFactCount
+	allDeptsHaveMatured := false
 	if len(silo.Professions) > 0 {
-		allDeptsHaveFragments = true
-		for _, prof := range silo.Professions {
-			unique := map[string]bool{}
-			for _, f := range prof.KnownFragments {
-				unique[f] = true
-			}
-			if len(unique) < 5 {
-				allDeptsHaveFragments = false
+		allDeptsHaveMatured = true
+		for i := range silo.Professions {
+			if MaturedFactCount(&silo.Professions[i]) < informationGate {
+				allDeptsHaveMatured = false
 				break
 			}
 		}
 	}
-	if allDeptsHaveFragments {
+	if allDeptsHaveMatured {
 		silo.VictoryStatus = &model.VictoryStatus{
 			IsWon:       true,
 			Type:        "INFORMATION",

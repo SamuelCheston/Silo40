@@ -83,6 +83,12 @@ type InformationConfig struct {
 	// 的最大值 (18 号设计 §4 夹逼与 §7 公平重调)。
 	PermeationMonths int
 
+	// GateFactCount 每个部门进入《共证》结构门所需的成熟事实数。这是唯一
+	// 事实源：结局仲裁 (service.informationGateFactCount) 与 victory_check
+	// 的 JS 主路径、Go 兜底都从这里读同一个值，不允许各写一份数字。
+	// TODO(balance): 与 PermeationMonths 同批校准。
+	GateFactCount int
+
 	// §8.1 AP 与怀疑独立：AP_cost = ceil(base·(1+0.5·mismatch))。
 	APMismatchSlope float64
 
@@ -190,6 +196,7 @@ func DefaultInformationConfig() InformationConfig {
 		// (weighted_endings.informationGateFactCount=1)，使结构桥在正常玩法下
 		// 可达，但仍要求跨全部部门维持满一年。
 		PermeationMonths: 18,
+		GateFactCount:    2,
 
 		APMismatchSlope: 0.5,
 

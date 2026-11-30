@@ -1018,9 +1018,9 @@ func TestRiftInformationReachable(t *testing.T) {
 			t.Errorf("%s did not fire in the rift route (Q=%v, evidence=%+v)", key, svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.PublicEvidence)
 		}
 	}
-	// 被动路线（只等 12 个月法警观察链，不主动抬第二条事实）在每个部门只
-	// 成熟 1 条事实；gate=2 不成立，按设计意图结算《深闭》。
-	assertPassiveLineSettlesExclusionist(t, svc)
+	// 被动路线（只等 12 个月法警观察链）不写死结局：victory_check 与仲裁
+	// 共用同一个 gate，必须等每部门成熟事实数达到门槛才请求/结算。
+	assertPassiveLineSettlesAtGate(t, svc)
 	settledMonths := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - startAbs
 	t.Logf("rift passive information line: seed=2401 Judicial settled=%d-%02d (%d circulation months, %d actions) rebellion peak=%.3f (≥0.7: %d months, ≥0.8: %d months) living-chain rebellion=%.3f (cap 0.8, fracture feed 0.9) panic peak=%.3f",
 		svc.silo.CurrentYear, svc.silo.CurrentMonth, settledMonths, circulationActions,
