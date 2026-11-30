@@ -1,4 +1,4 @@
-# Silo40 内容可达性审计（四组：`2fd8cae` → `babeabc` → `a5bdd2b` ×2）
+# Silo40 内容可达性审计（五组：`2fd8cae` → `babeabc` → `a5bdd2b` ×2 → `1f93e91` AP 放开）
 
 > 审计对象：`/home/lnb/Silo40`。只记录“实测碰不到”的客观事实与成因，不含修改建议；未改动任何机制代码。
 > 每组矩阵相同：5 个种子（2300–2304）× 7 条路线 × 2 个口径 = 70 局。
@@ -8,6 +8,8 @@
 > 3. 第三组 `a5bdd2b`：96 月上限，同组互斥轮换
 > 4. 第四组 `a5bdd2b`：无时长窗口（跑到终局事件，安全护栏 1200 月），同组互斥轮换
 > 第一、二组数据原文保留；第三、四组见后半部分，附录 E/F 分别为两组全量事件表。
+
+> 第五组（AP 放开）见文末 §21–25；前四组表保留作对照。
 
 ## 四组结论速览
 
@@ -2046,3 +2048,141 @@ negotiation: TAKEOVER / HANDS_OFF
 | special | `structural_reinforcement.js` | 底层结构加固<br>`special:structural_reinforcement` | 35/158 | 35/171 | 25 | 双口径 |
 | special | `terms_thin_out.js` | 条款少了几个名字<br>`special:terms_thin_out` | 0/0 | 35/35 | 36 | 仅 normal |
 | special | `ultimatum_aftermath.js` | 通牒余波<br>`special:ultimatum_aftermath` | 35/35 | 35/35 | 52 | 双口径 |
+
+---
+
+# 第五组：基线 `1f93e91`（玩家 AP 放开，无窗口，同组轮换）
+
+> 第五组绑定 `origin/main` **1f93e91**（ADR-0023 玩家 AP 放开：初始/上限 10000、月恢复 10000，仅玩家堡）。
+> 口径同第四组：不设时长窗口、跑到终局事件、同组互斥轮换。矩阵不变（5 种子 × 7 路线 × 2 口径 = 70 局）。
+> **本节只记录 AP 放开后的原始基线，尚未叠加任何内容门槛放开**；门槛放开的取舍见 §25。
+
+## 21. 第五组总览与终局
+
+| 指标 | 第四组 `a5bdd2b` 终局 | 第五组 `1f93e91` AP 放开 |
+|---|---|---|
+| 双口径均未触发 | 68 | **127** |
+| 仅 normal 触发 | 93 | 34 |
+| 仅 zero-input 触发 | 0 | 32 |
+| 双口径都触发 | 52 | 20 |
+| 结算结局 | EXCLUSIONIST 61 / FRACTURE 6 / TIME 3 | INFORMATION 25 / EXCLUSIONIST 37 / PERSONAL_RULE 3 / FRACTURE 5 |
+
+按口径分：
+
+| 口径 | 结局与月份 |
+|---|---|
+| zero-input | EXCLUSIONIST 30 局（98–98 月）；FRACTURE 5 局（76–98 月） |
+| normal | EXCLUSIONIST 7 局（13–14 月）；INFORMATION 25 局（16–16 月）；PERSONAL_RULE 3 局（13–13 月） |
+
+normal 35 局全部在第 13–16 月结算，其中 25 局是 **INFORMATION《共证》**。zero-input 不受 AP 影响，仍是第 98 月 EXCLUSIONIST 30 / FRACTURE 5，与第四组一致。
+
+## 22. 为什么 normal 会提前收束
+
+AP 10000 后 click-all 每月能把所有卡点完，`publish_evidence` 第 7 月首次下发、被点 47 次，`verify_evidence` 被点 70 次。信息桥资格在第 16 月满足，`INFORMATION《共证》` 成为默认结局。于是：
+
+- 第 16 月之后才有前置的内容（撤离意愿首月 24、身份/整肃/约章更晚）全部被结算截断；
+- 21 张卡继续“从未下发”，40 条事件里只有 `public_fact_cross_dept` 因发布链打开而变为可达；
+- “双口径均未触发”从 68 涨到 127，不是因为门槛更严，而是因为游戏更早结束。
+
+## 23. 21 张从未下发卡：逐条根因与 AP 放开后的状态
+
+| 卡 | 挂载的前置 | 根因类型 | 第五组状态 |
+|---|---|---|---|
+| `CHECKSUM_REOPEN_LINE` | special:checksum_goes_silent | 前置事实没人产生：checksum 需 contact_watch["IT"]，整局未建立 | 仍未下发 |
+| `CITATION_TRACE_SOURCE` | special:citation_goes_unattributed | 早结算截断：publish 链已通，但第 16 月先《共证》 | 仍未下发 |
+| `ESCAPE_PLAN_AGRICULTURAL` | departure_willingness + Agricultural≥0.25 | 早结算截断：离开意愿首月 24，晚于第 16 月 | 仍未下发 |
+| `ESCAPE_PLAN_MECHANICAL` | departure_willingness + Mechanical≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PLAN_MEDICAL` | departure_willingness + Medical≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PLAN_MINES` | departure_willingness + Mines≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PLAN_ORDER` | departure_willingness + Mayor≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PLAN_SUPPLY` | departure_willingness + Supply≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PREP_CARE` | departure_willingness + Medical≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PREP_PRODUCTION` | departure_willingness + Agricultural≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PREP_TRANSFER_MATERIALS` | departure_willingness + Supply≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `ESCAPE_PREP_TRANSFER_SUPPLIES` | departure_willingness + Supply≥0.25 | 早结算截断：同上 | 仍未下发 |
+| `LEGITIMACY_SURVEY` | stage first_signal + Mayor≥0.15 | 硬门槛：关系未达；但第 16 月前也未走到 | 仍未下发 |
+| `MAYOR_ALLY_ACCEPT` | legitimacy_survey 完成 | 互斥/下游：依赖 legitimacy_survey | 仍未下发 |
+| `MAYOR_ALLY_BYPASS` | legitimacy_survey 完成 | 互斥/下游：依赖 legitimacy_survey | 仍未下发 |
+| `PURGE_PLOT_LEAK` | silo1_purge_omen + Judicial/Mayor≥0.2 | 下游：通牒链未签发 | 仍未下发 |
+| `PURGE_ROSTER_TAMPER` | silo1_purge_omen + IT/Medical≥0.2 | 下游：通牒链未签发 | 仍未下发 |
+| `REVIEW_ACCEPT_EXTRA_STEP` | special:review_lingers | 下游：身份复查链未走到 | 仍未下发 |
+| `SUCCESSION_PURE_RULE` | special:mayor_public_stand | 下游：市长线未走到 | 仍未下发 |
+| `SUCCESSION_SEED_PROCEDURE` | special:mayor_public_stand | 下游：市长线未走到 | 仍未下发 |
+| `TERMINATION_CHANNEL_JAM` | termination_channel_test + Mechanical/IT≥0.2 | 下游：终止链未点亮 | 仍未下发 |
+
+21 张卡都有 `action_gates.json` 条目，**没有发现卡表登记缺失**。阻塞分三类：关系/阶段硬门槛、上游事件未产生、以及第 16 月早结算截断。
+
+## 24. 40 条无卡事件：逐条根因
+
+| 事件 | 根因簇 | 根因类型 | 第五组 |
+|---|---|---|---|
+| `crisis:bombing_terminal` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `crisis:silo1_purge_execution` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `crisis:termination_release` | 一号堡线 | 下游：终止自检未触发 | 未触发 |
+| `special:agent_erasure_staged` | 身份线 | 下游 | 未触发 |
+| `special:archive_access_trail` | 身份线 | 下游：复查已开 | 未触发 |
+| `special:archive_review_opened` | 身份线 | 下游：痕迹计数≥5 | 未触发 |
+| `special:charter_lock_day` | 约章线 | 硬门槛：W≤18、Q≥0.85、独立事实≥2；且早结算 | 未触发 |
+| `special:checksum_goes_silent` | 身份线 | 前置事实没人产生：contact_watch["IT"] 未建立 | 未触发 |
+| `special:checksum_silence_holds` | 身份线 | 下游：checksum_goes_silent 未触发 | 未触发 |
+| `special:citation_goes_unanswered` | 公共事实 | 早结算截断 | 未触发 |
+| `special:citation_goes_unattributed` | 公共事实 | 早结算截断 | 未触发 |
+| `special:clause_copies_circulate` | 约章线 | 下游：锁定日未触发 | 未触发 |
+| `special:copies_stall_at_one_floor` | 约章线 | 下游：锁定日未触发 | 未触发 |
+| `special:desk_temporarily_handed_over` | 身份线 | 结构：需 archive_review_bound（由反制链写入）+痕迹≥6 | 未触发 |
+| `special:escape_window_riot_bill` | 撤离线 | 互斥/样本：仅 1 局开窗且轮换选了 ORDERLY | 未触发 |
+| `special:fact_cited_absent` | 公共事实 | 早结算截断：上游 publish 已通，后续未到 | 未触发 |
+| `special:home_checked_while_out` | 身份线 | 结构：需 identity_query_bound + 痕迹≥8 | 未触发 |
+| `special:identity_query_local` | 身份线 | 下游：痕迹计数≥3 | 未触发 |
+| `special:identity_trace_accumulates` | 身份线 | 硬门槛：STATION_INFILTRATE 需 Mechanical≥0.2；且早结算 | 未触发 |
+| `special:info_vigil_eve` | 公共事实 | 早结算截断 | 未触发 |
+| `special:last_interlock_warming` | 保障线 | 硬门槛：safeguard_risk≥0.6 | 未触发 |
+| `special:mayor_ally_price` | 市长线 | 下游：mayor_ally_accept 未解锁 | 未触发 |
+| `special:mayor_bypass_drift` | 市长线 | 下游：mayor_ally_bypass 未解锁 | 未触发 |
+| `special:mayor_crisis_stage` | 市长线 | 下游：mayor_ally_accept 未解锁 | 未触发 |
+| `special:mayor_public_stand` | 市长线 | 硬门槛：legitimacy≥0.5；且上游未到 | 未触发 |
+| `special:police_obedience_shift` | 市长线 | 下游：公开担当未触发 | 未触发 |
+| `special:public_fact_cross_dept` | 公共事实 | AP 已解决：publish/verify 可点后第 8 月触发 | normal 35 局（首月 8） |
+| `special:receipt_comes_unsigned` | 公共事实 | 早结算截断 | 未触发 |
+| `special:reset_completed` | 重置线 | 结构：canTrigger 恒 false，需引擎写入端 | 未触发 |
+| `special:review_becomes_standard` | 身份线 | 下游：review_lingers 未触发 | 未触发 |
+| `special:review_lingers` | 身份线 | 下游：desk/home 未触发 | 未触发 |
+| `special:shift_ledger_discrepancy` | 身份线 | 下游 | 未触发 |
+| `special:silo1_purge_exposed` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `special:silo1_purge_omen` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `special:silo1_purge_softened` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `special:silo1_ultimatum_cross` | 一号堡线 | 硬门槛：引擎 OrderPressure≥0.45 且 Propaganda≥2 | 未触发 |
+| `special:strike_reconnaissance` | 一号堡线 | 下游：通牒未签发 | 未触发 |
+| `special:termination_channel_disrupted` | 一号堡线 | 下游：终止自检未触发 | 未触发 |
+| `special:termination_channel_test` | 一号堡线 | 下游：整肃前兆未触发 | 未触发 |
+| `special:verification_receipt` | 公共事实 | 早结算截断 | 未触发 |
+
+## 25. 按 ADR-0023 的放开取舍（待裁决，尚未执行）
+
+第五组证明：AP 放开后，21+40 的主要阻塞已从“各自的门槛”变成“第 16 月《共证》早结算”。此时直接放开关系/确信/正当性门槛会被早结算完全掩盖，违反 ADR-0023“不得继续放宽门槛来掩盖”。因此先给取舍，不先改内容：
+
+| 方案 | 做法 | 代价 |
+|---|---|---|
+| A（推荐） | 审计专用“延迟结局”：终局仲裁在到达第 24–36 月前不结算 INFORMATION（或后移《共证》资格窗口），只用于观察内容，不动正式玩法 | 需改审计 harness 或加开发期开关；正式玩法不变 |
+| B | 接受《共证》为 AP 放开后的正常结局，只审计第 1–16 月可见内容，晚段内容单列“与早胜利互斥” | 不碰机制，但晚段内容继续看不到 |
+| C | 调整 normal 策略：不自动点 `publish/verify/share`，模拟不抢结局的玩家 | 改变“点满 AP”的既有口径，需重跑并重述四组可比性 |
+
+若选 A，放开清单（按 ADR-0023，均标 `TODO(balance)`）建议为：
+
+| 位置 | 现状 | 建议放开 | 依据 |
+|---|---|---|---|
+| `action_gates.json` ESCAPE_PLAN_*/ESCAPE_PREP_* | 部门关系 ≥0.25 | 去掉关系门，保留 `departure_willingness` | 平衡门槛挡住 12 张内容卡 |
+| `action_gates.json` LEGITIMACY_SURVEY | Mayor ≥0.15 | 去掉关系门，保留 `first_signal` | 市长线入口被关系门卡死 |
+| `action_gates.json` STATION_INFILTRATE | Mechanical ≥0.20 | 去掉关系门 | 身份线唯一入口 |
+| `publish_evidence.js` | B ≥0.90 | 降到 0.85（与 verify 同档） | 成熟/确信窗口 |
+| `charter_lock_day.js` | W≤18、Q≥0.85、事实≥2 | W≤100、Q≥0.5、事实≥1 | ADR-0023 明列 W 门 |
+| `mayor_public_stand.js` | legitimacy ≥0.5 | 降到 0.2 | 长期积累阈值 |
+| `last_interlock_warming.js` | safeguard_risk ≥0.6 | 降到 0.3 | 长期积累阈值 |
+| 身份计数（archive_review 5 / desk 6 / home 8） | 高积累 | 降到 3 / 4 / 5 | 长期积累阈值 |
+
+结构性缺口（不属于“放开门槛”，需单独修内容/引擎）：
+
+- `checksum_goes_silent`：`contact_watch["IT"]` 整局没有生产者；应补 IT 观察入口或改用已有事实。
+- `desk_temporarily_handed_over` / `home_checked_while_out`：依赖 `archive_review_bound` / `identity_query_bound`，两者由引擎反制链写入，需确认是否可达。
+- `reset_completed`：`canTrigger` 恒 false，需确认引擎写入端是否还存在。
+- `silo1_ultimatum_cross`：引擎按 `OrderPressure≥0.45` 且 `Propaganda≥2` 签发；AP 放开后宣传可达，但本组仍在第 16 月前结束。归入 A 方案后复测。
