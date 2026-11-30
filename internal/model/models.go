@@ -1273,6 +1273,24 @@ type EndingDecision struct {
 	// 哪一支/后果)。文案取自既有事件定义与完成键事实；缺料时为空，呈现端
 	// 退化为既有结算行。纯增量字段，旧档反序列化为 nil，不升存档版本。
 	Recap []EndingRecapEntry `json:"recap,omitempty"`
+	// ---- v10 仲裁可观测性 (只读审计，不改仲裁) ----
+	// 单候选池会让 P2 加权"跑了也等于没跑"，且这种现象此前在日志里不可见。
+	// 以下字段把池大小、各候选距资格门的差距、玩家/结构分占比与动作类型分布
+	// 固定写进结算审计，供普查汇总。纯增量字段，旧档为 nil，不升存档版本。
+	PoolSize    int                         `json:"pool_size,omitempty"`
+	GateGaps    map[string]string           `json:"gate_gaps,omitempty"`
+	ScoreShare  map[string]EndingScoreShare `json:"score_share,omitempty"`
+	ActionTypes map[string]int              `json:"action_types,omitempty"`
+}
+
+// EndingScoreShare 一个入池候选的玩家贡献分与结构分 (派系/居民/1 号堡/制度
+// 加成) 的绝对分数与占比。PlayerShare+StructuralShare=1 (总分为 0 时二者均 0，
+// 表示该候选没有真正进入加权，例如 P0 硬失败护栏)。
+type EndingScoreShare struct {
+	Player          float64 `json:"player"`
+	Structural      float64 `json:"structural"`
+	PlayerShare     float64 `json:"player_share"`
+	StructuralShare float64 `json:"structural_share"`
 }
 
 // EndingRecapEntry 结局回读的一条关键抉择。Line 为空表示不隶属五条可玩线
