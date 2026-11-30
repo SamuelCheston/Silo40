@@ -476,13 +476,16 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		if !decisiveFired && exposes < pressureExposes {
 			exposeReserve = 25
 		}
-		// Famine retune: the AP income is only ~3/month, so the expose fund must
-		// not starve the investigation — the second belief (>=0.9, a real publish
-		// prerequisite) is what the whole decisive sequence waits for. Let the
-		// investigation spend the fund while that belief is still missing; the
-		// portfolio shares keep waiting for the true surplus.
+		// AP economy: income is only ~3/month, so the expose fund must not starve
+		// the investigation — the second belief (>=0.9, a real publish prerequisite)
+		// is what the whole decisive sequence waits for. Keep the investigation
+		// funded while that belief is still missing so it matures *before* the W
+		// trough; verifying inside the trough drains the 20 AP the publish needs
+		// and the window closes again (bedrock measured: W<=42 months carried
+		// AP<20 and the second fact never published). The portfolio shares keep
+		// waiting for the true surplus.
 		investigateReserve := exposeReserve
-		if archetype == engine.ArchetypeFamine && playerCoreBelief(svc, "Judicial_2") < 0.9 {
+		if playerCoreBelief(svc, "Judicial_2") < 0.9 {
 			investigateReserve = 0
 		}
 		gameMonth := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - startAbs
