@@ -13,6 +13,11 @@ defineEvent({
       if (countermeasure && countermeasure.triggered) {
         return { effects: [], emit: [] };
       }
+      // 临时口径：没做反制不等于失手。只有玩家实际接下反制窗口却未完成
+      // (offer 已触发、done 未触发) 才构成失手事实并 emit 重置完成；
+      // 人口/恐慌/历史包袱/叛乱这些压力增量照常施加。
+      var offer = ctx.states["player_action:RESET_COUNTERMEASURE_OFFER"];
+      var failed = !!(offer && offer.triggered);
       return {
         effects: [
           siloPopulationDelta(-1500),
@@ -20,7 +25,7 @@ defineEvent({
           professionMetricDeltaAll("panic_value", 0.10),
           siloMetricDelta("rebellion", 0.06),
         ],
-        emit: ["special:reset_completed"],
+        emit: failed ? ["special:reset_completed"] : [],
       };
     },
   },

@@ -582,18 +582,75 @@ func TestLongHorizonServiceDoubleRunAndEnding(t *testing.T) {
 	}
 }
 
+// censusRow 是自然终局普查的单局记录。
+type censusRow struct {
+	route      string
+	seed       int64
+	month      int
+	typ        string
+	nar        int
+	selected   string
+	pool       []string
+	exclInPool bool
+	exclScore  float64
+	resetScore float64
+	normalcy   bool
+	// 重置链各节点与反制动作是否点火
+	nodeCensus      bool
+	nodeRequisition bool
+	nodeExecution   bool
+	nodeCompleted   bool
+	offerTaken      bool
+	doneTaken       bool
+}
+
+// captureCensusEnding 从终局状态回填月份/类型/选择池；tick 为 nil 表示由
+// 玩家动作触发，没有当月的 TickResult 叙事。
+func captureCensusEnding(target *model.Silo, tick *model.TickResult, month int, rec *censusRow) {
+	rec.month = month
+	if tick != nil {
+		rec.nar = len(tick.EndingNarrative)
+	}
+	if target.VictoryStatus == nil {
+		return
+	}
+	rec.typ = target.VictoryStatus.Type
+	d := target.VictoryStatus.Decision
+	if d == nil {
+		return
+	}
+	rec.selected = d.Selected
+	rec.pool = append([]string(nil), d.Pool...)
+	for _, outcome := range d.Pool {
+		if outcome == endingExclusionist {
+			rec.exclInPool = true
+		}
+	}
+	rec.exclScore = d.Scores[endingExclusionist]
+	rec.resetScore = d.Scores[endingReset]
+}
+
 // TestLongHorizonEndingCensus 常规对局自然终局普查 (opt-in，不判定通过/失败，
 // 只输出分布)：多组种子 × 多条路线，统计终局月份与结局类型，用来判断「37 月
 // 终局」是个例还是普遍现象。路线用玩家侧真值 Θ 的月度策略近似：
 //
 //	SILO40_ENDING_SEEDS=6        每组路线使用的种子数 (2300..2300+N-1)
 //	SILO40_ENDING_CAP_MONTHS=96  单局上限；到上限仍未终局记为 censored
+//	SILO40_ENDING_PLAY=zero      zero=零输入；active=每月可点动作卡点到 AP 用尽
 func TestLongHorizonEndingCensus(t *testing.T) {
 	if os.Getenv("SILO40_LONG_HORIZON") == "" {
 		t.Skip("set SILO40_LONG_HORIZON=1 to run the ending census")
 	}
 	seeds := longHorizonEnvInt(t, "SILO40_ENDING_SEEDS", 5)
 	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 96)
+	playMode := strings.TrimSpace(os.Getenv("SILO40_ENDING_PLAY"))
+	if playMode == "" {
+		playMode = "zero"
+	}
+	if playMode != "zero" && playMode != "active" {
+		t.Fatalf("invalid SILO40_ENDING_PLAY=%q (want zero|active)", playMode)
+	}
+	t.Logf("census mode: seeds=%d cap_months=%d play=%s", seeds, capMonths, playMode)
 	routes := []struct {
 		name      string
 		hold      float64
@@ -607,20 +664,7 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 		{"rift", math.NaN(), engine.ArchetypeRift},
 		{"famine", math.NaN(), engine.ArchetypeFamine},
 	}
-	type row struct {
-		route      string
-		seed       int64
-		month      int
-		typ        string
-		nar        int
-		selected   string
-		pool       []string
-		exclInPool bool
-		exclScore  float64
-		resetScore float64
-		normalcy   bool
-	}
-	var rows []row
+	var rows []censusRow
 	for _, r := range routes {
 		for i := 0; i < seeds; i++ {
 			seed := int64(2300 + i)
@@ -637,38 +681,38 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 				}
 			}
 			target := svc.silo
-			rec := row{route: r.name, seed: seed}
+			rec := censusRow{route: r.name, seed: seed}
 			for m := 1; m <= capMonths; m++ {
 				if !math.IsNaN(r.hold) && target.BlackBox.Initialized {
 					target.BlackBox.Theta = r.hold
 				}
 				tick := acceptancePassMonth(t, svc)
 				if tick.GameOver {
-					rec.month = m
-					rec.nar = len(tick.EndingNarrative)
-					if target.VictoryStatus != nil {
-						rec.typ = target.VictoryStatus.Type
-						if d := target.VictoryStatus.Decision; d != nil {
-							rec.selected = d.Selected
-							rec.pool = append([]string(nil), d.Pool...)
-							for _, outcome := range d.Pool {
-								if outcome == endingExclusionist {
-									rec.exclInPool = true
-								}
-							}
-							rec.exclScore = d.Scores[endingExclusionist]
-							rec.resetScore = d.Scores[endingReset]
-						}
-					}
+					captureCensusEnding(target, tick, m, &rec)
 					break
+				}
+				if playMode == "active" {
+					playCensusMonth(t, svc, m)
+					if svc.gameOver() {
+						captureCensusEnding(target, nil, m, &rec)
+						break
+					}
 				}
 			}
 			rec.normalcy = contentTriggered(svc, normalcyFactKey)
+			rec.nodeCensus = contentTriggered(svc, "special:reset_omen_census")
+			rec.nodeRequisition = contentTriggered(svc, "crisis:reset_omen_requisition")
+			rec.nodeExecution = contentTriggered(svc, "crisis:reset_execution")
+			rec.nodeCompleted = contentTriggered(svc, resetFactKey)
+			rec.offerTaken = contentTriggered(svc, "player_action:RESET_COUNTERMEASURE_OFFER")
+			rec.doneTaken = contentTriggered(svc, "player_action:reset_countermeasure_done")
 			rows = append(rows, rec)
 			t.Logf("census: route=%-16s seed=%d ending_month=%d type=%q narrative_len=%d "+
-				"selected=%q pool=%v excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v",
+				"selected=%q pool=%v excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v "+
+				"reset_chain{census:%v requisition:%v execution:%v completed:%v offer:%v done:%v}",
 				rec.route, rec.seed, rec.month, rec.typ, rec.nar,
-				rec.selected, rec.pool, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy)
+				rec.selected, rec.pool, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy,
+				rec.nodeCensus, rec.nodeRequisition, rec.nodeExecution, rec.nodeCompleted, rec.offerTaken, rec.doneTaken)
 		}
 	}
 	// 汇总：整体月份分布 + 类型分布 + 各路线中位数。
@@ -712,6 +756,118 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 	for _, typ := range types {
 		t.Logf("census type %-16s count=%d", typ, typeCount[typ])
 	}
+	// 重置链各节点点火率 (分母=全部对局，含 censored)。
+	count := func(f func(censusRow) bool) int {
+		n := 0
+		for _, rec := range rows {
+			if f(rec) {
+				n++
+			}
+		}
+		return n
+	}
+	t.Logf("census reset_chain ignition over %d games: census=%d requisition=%d execution=%d completed=%d offer=%d done=%d",
+		len(rows),
+		count(func(r censusRow) bool { return r.nodeCensus }),
+		count(func(r censusRow) bool { return r.nodeRequisition }),
+		count(func(r censusRow) bool { return r.nodeExecution }),
+		count(func(r censusRow) bool { return r.nodeCompleted }),
+		count(func(r censusRow) bool { return r.offerTaken }),
+		count(func(r censusRow) bool { return r.doneTaken }))
+}
+
+// playCensusMonth 按「可点动作卡点到 AP 用尽」的脚本推进当月：只执行
+// 无时长动作 (gather/share/PLAYER_EVENT)，避免内部月推进打乱普查的月份计数。
+// 优先级：先接动作卡 (PLAYER_EVENT)，再分享可分享事实，最后才探查补料——
+// 纯按 AP 从低到高点击会让玩家一路探查、永远攒不够分享所需 AP。
+func playCensusMonth(t *testing.T, svc *GameService, month int) {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		if svc.gameOver() {
+			return
+		}
+		ap := svc.agent.ActionPoints
+		var best model.AgentAction
+		bestPri, bestCost := 99, 0
+		found := false
+		for _, meta := range svc.availablePlayerActions() {
+			if !meta.Enabled || meta.DurationMonths > 0 || float64(meta.APCost) > ap {
+				continue
+			}
+			action, ok := censusActionFor(svc, meta, month)
+			if !ok {
+				continue
+			}
+			pri := censusActionPriority(meta.ActionType)
+			if !found || pri < bestPri || (pri == bestPri && meta.APCost < bestCost) {
+				best, bestPri, bestCost, found = action, pri, meta.APCost, true
+			}
+		}
+		if !found {
+			return
+		}
+		outcome, err := svc.ExecuteAction(best)
+		if err != nil || outcome == nil || !outcome.Result.Executed {
+			return
+		}
+		if svc.agent.ActionPoints >= ap {
+			return
+		}
+	}
+}
+
+// censusActionPriority 越小越先做：动作卡 > 分享 > 探查。
+func censusActionPriority(t model.AgentActionType) int {
+	switch t {
+	case model.ActionPlayerEvent:
+		return 0
+	case model.ActionShareInfo:
+		return 1
+	case model.ActionGatherInfo, model.ActionSilentProbe:
+		return 2
+	}
+	return 99
+}
+
+// censusActionFor 把动作卡映射成可执行动作；无法解析目标/碎片的返回 false。
+func censusActionFor(svc *GameService, meta model.PlayerActionMeta, month int) (model.AgentAction, bool) {
+	switch meta.ActionType {
+	case model.ActionPlayerEvent:
+		return model.AgentAction{Type: model.ActionPlayerEvent, ActionID: meta.ID}, true
+	case model.ActionGatherInfo, model.ActionSilentProbe:
+		dept := censusRotatingDept(svc, month)
+		if dept == "" {
+			return model.AgentAction{}, false
+		}
+		return model.AgentAction{Type: meta.ActionType, TargetDept: dept}, true
+	case model.ActionShareInfo:
+		for offset := 0; offset < len(svc.silo.Professions); offset++ {
+			dept := censusRotatingDept(svc, month+offset)
+			prof := departmentByAddress(svc.silo, dept)
+			fragment, ok := strongestShareableFactFor(svc.agent, prof)
+			if !ok {
+				continue
+			}
+			return model.AgentAction{
+				Type:        model.ActionShareInfo,
+				TargetDept:  dept,
+				FragmentIds: []string{fragment},
+			}, true
+		}
+	}
+	return model.AgentAction{}, false
+}
+
+// censusRotatingDept 按月轮换部门，避免脚本玩家把所有探索压在单一部门上。
+func censusRotatingDept(svc *GameService, month int) string {
+	if len(svc.silo.Professions) == 0 {
+		return ""
+	}
+	idx := (month - 1) % len(svc.silo.Professions)
+	if idx < 0 {
+		idx = 0
+	}
+	return svc.silo.Professions[idx].Name
 }
 
 func longHorizonEnvInt(t *testing.T, key string, def int) int {
