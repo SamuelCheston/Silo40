@@ -1,25 +1,29 @@
-# Silo40 内容可达性审计（两轮：`2fd8cae` → `babeabc`）
+# Silo40 内容可达性审计（四组：`2fd8cae` → `babeabc` → `a5bdd2b` ×2）
 
 > 审计对象：`/home/lnb/Silo40`。只记录“实测碰不到”的客观事实与成因，不含修改建议；未改动任何机制代码。
-> 两轮矩阵完全相同：5 个种子（2300–2304）× 7 条路线 × 2 个口径 = 70 局，单局上限 96 月（跨月动作跨出的月份也计入）。
-> **第一轮绑定 `2fd8cae`；第二轮绑定 `babeabc`**（`origin/main` 起跑时最新，已含三条修复：撤离链 `2901848`、信息桥 `ec2b1be`、EXCLUSIONIST 权重 `f4f015e`）。
-> 第一轮数据原样保留在下文，第二轮数据与两轮对照见后半部分；两份附录分别对应两个 commit。
+> 每组矩阵相同：5 个种子（2300–2304）× 7 条路线 × 2 个口径 = 70 局。
+> **四组绑定与口径**：
+> 1. 第一组 `2fd8cae`：96 月上限，修复后 click-all（同组取排序首项）
+> 2. 第二组 `babeabc`：96 月上限，同上（含撤离链/信息桥/EXCLUSIONIST 三条修复）
+> 3. 第三组 `a5bdd2b`：96 月上限，同组互斥轮换
+> 4. 第四组 `a5bdd2b`：无时长窗口（跑到终局事件，安全护栏 1200 月），同组互斥轮换
+> 第一、二组数据原文保留；第三、四组见后半部分，附录 E/F 分别为两组全量事件表。
 
-## 两轮结论速览
+## 四组结论速览
 
-| 指标 | 第一轮 `2fd8cae` | 第二轮 `babeabc` |
-|---|---|---|
-| 内容事件定义 | 212 | 213 |
-| 双口径都触发 | 52 | 52 |
-| 仅 normal 触发 | 57 | 60 |
-| **双口径均未触发** | **103** | **101** |
-| 被修复覆盖 | — | 4 |
-| 修完仍不可达 | — | 99 |
-| 反向变化 | — | 2 |
-| 结算结局 | FRACTURE 4 / 未结算 66 | FRACTURE 4 / 未结算 66 |
+| 指标 | 1组 2fd8cae 96月 | 2组 babeabc 96月 | 3组 a5bdd2b 96月 | 4组 a5bdd2b 终局 |
+|---|---|---|---|---|
+| 内容事件定义 | 212 | 213 | 213 | 213 |
+| 双口径都触发 | 52 | 52 | 52 | 52 |
+| 仅 normal 触发 | 57 | 60 | 93 | 93 |
+| **双口径均未触发** | **103** | **101** | **68** | **68** |
+| 结算结局 | FRACTURE 4 / 未结算 66 | FRACTURE 4 / 未结算 66 | FRACTURE 3 / 未结算 67 | EXCLUSIONIST 61 / FRACTURE 6 / TIME 3 |
 
-**第一轮的 103 只作上界。第二轮的新数字是 101：其中 4 条被修复覆盖，99 条修完仍碰不到，另有 2 条反向变化（含 1 条本轮新增定义）。**
-被覆盖的 4 条全部在撤离主线；信息桥修复改的是 INFORMATION 结局结构门而非 `publish_evidence` 卡面，发布门槛 B≥0.90 仍未达，D 组链路依旧不通。详见第 9–13 节。
+**关键结论**
+- 103（上界）→ 101（三修复）→ 68（同组轮换）→ 68（无窗口）。
+- 原 99 条“修完仍不可达”拆解：**32 条策略假阴性**（同组固定首项）、**0 条 96 月截断**、**67 条在轮换+终局后仍不可达**。
+- 96 月上限没有藏住内容事件：第三、四组事件可达性只差 2 条 fracture 事件的 normal 局数各 +1；它藏住的是终局结算。
+- Y130M1 的 `silo1_destroyed_signal` 是真正的终局时钟（第 97 月），第四组全部 70 局在第 97–98 月结算；主导结局为 EXCLUSIONIST《深闭》61 局。
 
 ---
 
@@ -1351,3 +1355,694 @@
 | `termination_channel_jam.js` | 值夜里的一次检修 | `TERMINATION_CHANNEL_JAM` | 从未下发 | 0 | 0 | 0 |
 | `verify_evidence.js` | 核验档案 | `verify_evidence` | 可点并已执行 | 35 | 35 | 35 |
 | `wall_resubmit_with_note.js` | 附说明重递 | `WALL_RESUBMIT_WITH_NOTE` | 从未下发 | 0 | 0 | 0 |
+
+---
+
+# 第三组：基线 `a5bdd2b`（同组互斥轮换，96 月上限）
+
+> 第三组绑定 `origin/main` **a5bdd2b**（第三轮起跑时最新）。矩阵不变：5 种子 × 7 路线 × 2 口径 = 70 局，单局上限仍为 96 月。
+> 相对第二组只改审计策略：normal 口径在同组互斥卡之间按每局 variant 轮换分支，不再固定点排序第一张。
+> 第一、二组数据原样保留在上文。
+
+## 14. 策略改动：同组互斥轮换
+
+旧策略 `playMonthLogged` 在可点卡里按 `clickCardPriority` 与 AP 成本排序后固定取第一张；同组互斥卡一旦点掉一张，其余立刻变为不可用，于是 `ROUTE_SURVEY_DECLINE` 被点 35 次、`ACCEPT`/`DEFER` 各可点 35 次却 0 次点击。第三组加入 `rotatePick`：对以下 8 组，按每局 variant 在组内可点成员中轮换，variant=该组 normal 第几局（0–34）。
+
+```
+route_survey: ACCEPT / DECLINE / DEFER
+charter_contact: ACCEPT / DECLINE / DEFER
+charter_second: ACCEPT / DECLINE
+mayor_ally: ACCEPT / BYPASS
+succession: PURE_RULE / SEED_PROCEDURE
+pre_fall: LOYALTY / OPEN_INQUIRY / TOTAL_RIOT
+escape_window: ORDERLY / RIOT
+negotiation: TAKEOVER / HANDS_OFF
+```
+
+### 14.1 轮换是否生效（第三组动作卡）
+
+| 卡 | 下发 | 可点 | 点击 |
+|---|---|---|---|
+| `ROUTE_SURVEY_ACCEPT` | 35 | 35 | 12 |
+| `ROUTE_SURVEY_DECLINE` | 35 | 35 | 12 |
+| `ROUTE_SURVEY_DEFER` | 35 | 35 | 11 |
+| `CHARTER_CONTACT_ACCEPT` | 35 | 35 | 12 |
+| `CHARTER_CONTACT_DECLINE` | 35 | 35 | 12 |
+| `CHARTER_CONTACT_DEFER` | 35 | 35 | 11 |
+| `CHARTER_SECOND_ACCEPT` | 11 | 11 | 6 |
+| `CHARTER_SECOND_DECLINE` | 11 | 11 | 5 |
+| `PRE_FALL_LOYALTY_MOBILIZATION` | 35 | 35 | 12 |
+| `PRE_FALL_OPEN_INQUIRY` | 35 | 35 | 12 |
+| `PRE_FALL_TOTAL_RIOT` | 35 | 35 | 11 |
+| `NEGOTIATION_TAKEOVER` | 154 | 6 | 4 |
+| `NEGOTIATION_HANDS_OFF` | 504 | 6 | 2 |
+
+`ROUTE_SURVEY_ACCEPT/DECLINE/DEFER` 分别点击 12/12/11 次，说明三个分支都被实际走到；旧策略下 `ACCEPT`/`DEFER` 恒为 0。
+
+## 15. 第三组：99 条的拆解
+
+第二组判定“两种口径都未触发、且第一组也未触发”的 99 条，在第三组中的结果：
+
+| 分类 | 条数 | 说明 |
+|---|---|---|
+| 被轮换判回可达 | **32** | 旧策略固定首项的假阴性；轮换后在 normal 口径触发 |
+| 仍不可达 | **67** | 第三组两种口径仍为 0 |
+| 合计 | 99 | |
+
+### 15.1 被轮换判回可达的 32 条
+
+| 文件 | 内容 | 第三组 normal 局/次 | 首月 |
+|---|---|---|---|
+| `advance_party_report.js` | 先遣回报<br>`crisis:advance_party_report` | 12/12 | 32 |
+| `charter_window_expiry.js` | 约章动能流失<br>`crisis:charter_window_expiry` | 18/18 | 7 |
+| `accusation_stand_with_drafters.js` | 留在起草桌旁<br>`player_actions:accusation_stand_with_drafters` | 18/18 | 50 |
+| `advance_party_dispatch.js` | 先遣出发<br>`player_actions:advance_party_dispatch` | 12/12 | 28 |
+| `charter_contact_accept.js` | 接受：把断点交给程序<br>`player_actions:charter_contact_accept` | 12/12 | 1 |
+| `charter_contact_defer.js` | 暂缓：先不回应<br>`player_actions:charter_contact_defer` | 11/11 | 1 |
+| `charter_second_accept.js` | 再接受：把起草会重新点起来<br>`player_actions:charter_second_accept` | 6/6 | 7 |
+| `charter_second_decline.js` | 再拒绝：这一次把门带上<br>`player_actions:charter_second_decline` | 5/5 | 7 |
+| `escape_negotiation_guarantee.js` | 磋商：给出可信的保障<br>`player_actions:escape_negotiation_guarantee` | 1/1 | 86 |
+| `escape_reception_stocking.js` | 接应点囤备<br>`player_actions:escape_reception_stocking` | 9/9 | 40 |
+| `escape_window_orderly.js` | 有序占用撤离通道<br>`player_actions:escape_window_orderly` | 1/1 | 84 |
+| `negotiation_takeover.js` | 抉择：接管市长职位<br>`player_actions:negotiation_takeover` | 4/4 | 30 |
+| `pre_fall_loyalty_mobilization.js` | 以全面忠诚动员换取秩序<br>`player_actions:pre_fall_loyalty_mobilization` | 12/12 | 85 |
+| `pre_fall_open_inquiry.js` | 维持最低秩序，公开质询照常<br>`player_actions:pre_fall_open_inquiry` | 12/12 | 85 |
+| `route_survey_accept.js` | 接受：开始勘察路线<br>`player_actions:route_survey_accept` | 12/12 | 24 |
+| `route_survey_defer.js` | 暂缓：先把别的事做完<br>`player_actions:route_survey_defer` | 11/11 | 24 |
+| `wall_resubmit_with_note.js` | 附说明重递<br>`player_actions:wall_resubmit_with_note` | 18/18 | 31 |
+| `accusation_reaches_the_table.js` | 收走的是草稿<br>`special:accusation_reaches_the_table` | 18/18 | 50 |
+| `accusation_widens.js` | 名单继续变长<br>`special:accusation_widens` | 18/18 | 53 |
+| `charter_accept_momentum.js` | 起草会的账<br>`special:charter_accept_momentum` | 12/12 | 6 |
+| `charter_defer_knock.js` | 第二次敲门<br>`special:charter_defer_knock` | 11/11 | 7 |
+| `charter_draft_convened.js` | 起草会议召开<br>`special:charter_draft_convened` | 18/18 | 3 |
+| `charter_draft_step.js` | 起草步骤：供证不代笔<br>`special:charter_draft_step` | 18/864 | 1 |
+| `charter_supporter_accused.js` | 指控支持者<br>`special:charter_supporter_accused` | 18/18 | 49 |
+| `escape_window_open.js` | 开窗<br>`special:escape_window_open` | 1/1 | 84 |
+| `escape_window_orderly_yield.js` | 轮班表的利息<br>`special:escape_window_orderly_yield` | 1/1 | 87 |
+| `procedural_wall.js` | 程序派的墙<br>`special:procedural_wall` | 18/18 | 30 |
+| `route_accept_cost_due.js` | 路线的账<br>`special:route_accept_cost_due` | 12/12 | 29 |
+| `route_confirmed.js` | 路线成形<br>`special:route_confirmed` | 12/12 | 24 |
+| `route_survey_step.js` | 勘察：丈量大山的心脏<br>`special:route_survey_step` | 12/12 | 24 |
+| `wall_gets_a_second_review.js` | 墙又退回一页<br>`special:wall_gets_a_second_review` | 18/18 | 31 |
+| `wall_locks_from_inside.js` | 门从里面闩死了<br>`special:wall_locks_from_inside` | 18/18 | 34 |
+
+这 32 条覆盖了约章接受支/暂缓支、约章起草与程序墙、撤离勘察接受支、先遣、撤离磋商、秩序派系动员、谈判接管等。它们此前被判不可达，根因是策略在同组里只走了拒绝/首项分支。
+
+## 16. 第三组终局
+
+| 结局 | zero-input | normal |
+|---|---|---|
+| INFORMATION《共证》 | 0 | 0 |
+| REBELLION《越岭》 | 0 | 0 |
+| RULE_OF_LAW《公议》 | 0 | 0 |
+| TIME《无人裁决》 | 0 | 0 |
+| PERSONAL_RULE《人治》 | 0 | 0 |
+| EXCLUSIONIST《深闭》 | 0 | 0 |
+| RESET《遗忘》 | 0 | 0 |
+| FRACTURE《断层》 | 3 | 0 |
+| DEATH《寂堡》 | 0 | 0 |
+| AGENT_COMPROMISED《除名》 | 0 | 0 |
+| （96 月上限未结算） | 32 | 35 |
+
+第三组 normal 35 局全部停在 97 月未结算；这正说明 96 月上限是截断，而不是“没有后续”。第四组把它跑掉。
+
+---
+
+# 第四组：基线 `a5bdd2b`（无时长窗口，跑到终局）
+
+> 第四组绑定同一 `origin/main` **a5bdd2b**，策略同第三组；口径改为 **不设时长窗口**：单局跑到终局事件结算为止，安全护栏 1200 月只防死循环（`SILO40_REACH_AUDIT_CAP=0`）。
+> 依据 ADR-0022：不设固定月数窗口，终局事件即结算；“到 96 月上限仍未结算”不作为结论。
+
+## 17. 第四组结果
+
+| 指标 | 第一组 2fd8cae 96月 | 第二组 babeabc 96月 | 第三组 a5bdd2b 96月 | 第四组 a5bdd2b 终局 |
+|---|---|---|---|---|
+| 内容事件定义 | 212 | 213 | 213 | 213 |
+| 双口径都触发 | 52 | 52 | 52 | 52 |
+| 仅 normal 触发 | 57 | 60 | 93 | 93 |
+| 双口径均未触发 | 103 | 101 | 68 | 68 |
+| 结算结局 | FRACTURE 4 / 未结算 66 | FRACTURE 4 / 未结算 66 | FRACTURE 3 / 未结算 67 | EXCLUSIONIST 61 / FRACTURE 6 / TIME 3 |
+
+第四组 70 局**全部结算**，最晚在第 98 月；没有“未结算”。按口径分：
+
+| 结局 | zero-input | normal |
+|---|---|---|
+| EXCLUSIONIST | 30 | 31 |
+| FRACTURE | 5 | 1 |
+| TIME | 0 | 3 |
+
+结案月份：EXCLUSIONIST 97月×31 / 98月×30；FRACTURE 76月×1 / 91月×1 / 96月×1 / 97月×1 / 98月×2；TIME 97月×3。
+
+## 18. 99 条在无窗口口径下的再拆解
+
+| 分类 | 条数 | 说明 |
+|---|---|---|
+| 策略假阴性（同组固定首项） | **32** | 第三组轮换后即触发 |
+| 时长截断（只是没走到终局） | **0** | 第三组 96 月内 0，第四组跑到终局才触发 |
+| 仍不可达 | **67** | 轮换 + 跑到终局后两种口径仍为 0 |
+| 合计 | 99 | |
+
+**结论：99 条里 32 条是策略假阴性，0 条是 96 月截断，67 条在轮换与终局口径下仍碰不到。** 96 月上限没有藏住内容事件——第三组与第四组的事件可达性几乎完全一致，只差 `fracture_confirmed` / `fracture_point_of_no_return` 两条的 normal 局数各 +1。它藏住的是**终局结算**：第三组 67 局“未结算”在第四组全部结算。
+
+## 19. Y130M1 强制覆灭的角色
+
+`events/histories/silo1_destroyed_signal.js` 在 `timestampAtOrAfter(130, 1)`（相对 Y8M1，即第 97 月）点火，置 `silo1_destroyed`；同月 `special:silo1_fallout` 触发；随后 `victory_check` 读到 `silo1_destroyed` 并请求 TIME 仲裁。
+第四组里 `silo1_destroyed_signal` 在 normal 35 局、zero-input 32 局触发，首月 97；`silo1_fallout` 同月触发。
+
+- 它是**真正的终局时钟**，不是时长窗口：所有 70 局在第 97–98 月结算，96 月上限恰好切在它前一个 tick。
+- 它把“未结算”变成可结算，但**没有**让任何内容事件从不可达变为可达（时长截断项 = 0）。
+- 结算分布：EXCLUSIONIST《深闭》61 局、FRACTURE《断层》6 局、TIME《无人裁决》3 局。TIME 请求由覆灭触发，但权重/思潮让 EXCLUSIONIST 成为主导；TIME 只在 3 局（normal）胜出。
+- 因此前两轮“66 局到 96 月未结算”的说法只描述截断，不描述结局；真实默认结局是 EXCLUSIONIST。
+
+## 20. 仍不可达的 67 条：再分“真碰不到”与“策略还没点”
+
+67 条按第四组动作卡状态再分：
+
+| 状态 | 条数 |
+|---|---|
+| 卡可点但未被点击（仍是策略/AP 预算问题） | 5 |
+| 卡下发但从未可点（内容条件未满足） | 1 |
+| 卡从未下发（unlock 门槛未成立） | 21 |
+| 无玩家卡（上游事实门槛未成立） | 40 |
+| 合计 | 67 |
+
+所以“真碰不到”（门槛或上游事实卡住）是 **62 条**；另有 **5 条**只是本策略的 AP 预算/优先级没点到。若把本轮之外新增的 1 条 `escape_spillover_send_physical`（可点 4519 次、点击 0）也算上，策略仍未点到的共 6 条。
+
+### 20.1 可点但未被点击的策略项（99 内 5 条，另附组外 1 条）
+
+| 文件 | 内容 | 卡 | 下发 | 可点 | 点击 |
+|---|---|---|---|---|---|
+| `escape_departure_launch.js` | 出发<br>`player_actions:escape_departure_launch` | `ESCAPE_DEPARTURE_LAUNCH` | 42 | 15 | 0 |
+| `escape_window_riot.js` | 全面暴乱<br>`player_actions:escape_window_riot` | `ESCAPE_WINDOW_RIOT` | 1 | 1 | 0 |
+| `expose_execution_failure.js` | 公开执行失败<br>`player_actions:expose_execution_failure` | `expose_execution_failure` | 9214 | 70 | 0 |
+| `negotiation_offer_terms.js` | 谈判：把条款摆上桌面<br>`player_actions:negotiation_offer_terms` | `NEGOTIATION_OFFER_TERMS` | 5014 | 3348 | 0 |
+| `route_survey_reaccept.js` | 再接受：挑更险的时辰重新丈量<br>`player_actions:route_survey_reaccept` | `ROUTE_SURVEY_REACCEPT` | 4202 | 2721 | 0 |
+| `escape_spillover_send_physical.js` | 投递：实体交接<br>`player_actions:escape_spillover_send_physical` | `ESCAPE_SPILLOVER_SEND_PHYSICAL` | 8359 | 4519 | 0 |
+
+### 20.2 仍不可达的 67 条逐条状态
+
+| 文件 | 内容 | 键 | 状态 |
+|---|---|---|---|
+| `bombing_terminal.js` | 远程投送打击 | `crisis:bombing_terminal` | 无玩家卡（上游事实） |
+| `silo1_purge_execution.js` | 本地整肃执行 | `crisis:silo1_purge_execution` | 无玩家卡（上游事实） |
+| `termination_release.js` | 终止投放生效 | `crisis:termination_release` | 无玩家卡（上游事实） |
+| `checksum_reopen_line.js` | 重开例行校验 | `player_actions:checksum_reopen_line` | 卡从未下发 |
+| `citation_trace_source.js` | 翻到那一页 | `player_actions:citation_trace_source` | 卡从未下发 |
+| `escape_departure_launch.js` | 出发 | `player_actions:escape_departure_launch` | 卡可点但未被点击 |
+| `escape_plan_agricultural.js` | 预案对接：农业 | `player_actions:escape_plan_agricultural` | 卡从未下发 |
+| `escape_plan_mechanical.js` | 预案对接：机械 | `player_actions:escape_plan_mechanical` | 卡从未下发 |
+| `escape_plan_medical.js` | 预案对接：医疗 | `player_actions:escape_plan_medical` | 卡从未下发 |
+| `escape_plan_mines.js` | 预案对接：矿业 | `player_actions:escape_plan_mines` | 卡从未下发 |
+| `escape_plan_order.js` | 预案对接：秩序 | `player_actions:escape_plan_order` | 卡从未下发 |
+| `escape_plan_supply.js` | 预案对接：补给 | `player_actions:escape_plan_supply` | 卡从未下发 |
+| `escape_prep_care.js` | 照护准备 | `player_actions:escape_prep_care` | 卡从未下发 |
+| `escape_prep_production.js` | 生产起点 | `player_actions:escape_prep_production` | 卡从未下发 |
+| `escape_prep_transfer_materials.js` | 划拨：封存装备材料 | `player_actions:escape_prep_transfer_materials` | 卡从未下发 |
+| `escape_prep_transfer_supplies.js` | 划拨：封存便携补给 | `player_actions:escape_prep_transfer_supplies` | 卡从未下发 |
+| `escape_window_riot.js` | 全面暴乱 | `player_actions:escape_window_riot` | 卡可点但未被点击 |
+| `expose_execution_failure.js` | 公开执行失败 | `player_actions:expose_execution_failure` | 卡可点但未被点击 |
+| `legitimacy_survey.js` | 接触：调查居民实际信任谁 | `player_actions:legitimacy_survey` | 卡从未下发 |
+| `mayor_ally_accept.js` | 接受：把他当部分盟友 | `player_actions:mayor_ally_accept` | 卡从未下发 |
+| `mayor_ally_bypass.js` | 绕过：他不知道真相，所以不可用 | `player_actions:mayor_ally_bypass` | 卡从未下发 |
+| `negotiation_offer_terms.js` | 谈判：把条款摆上桌面 | `player_actions:negotiation_offer_terms` | 卡可点但未被点击 |
+| `publish_evidence.js` | 公开发布证据 | `player_actions:publish_evidence` | 卡下发但从未可点 |
+| `review_accept_extra_step.js` | 把复核手续走完 | `player_actions:review_accept_extra_step` | 卡从未下发 |
+| `route_survey_reaccept.js` | 再接受：挑更险的时辰重新丈量 | `player_actions:route_survey_reaccept` | 卡可点但未被点击 |
+| `silo1_purge_countermeasure.js` | 复核夜的两页名册 | `player_actions:silo1_purge_countermeasure` | 卡从未下发 |
+| `purge_plot_leak.js` | 把清点的时间讲出去 | `player_actions:silo1_purge_plot_leak` | 卡从未下发 |
+| `succession_pure_rule.js` | 继承抉择：接受纯粹人治 | `player_actions:succession_pure_rule` | 卡从未下发 |
+| `succession_seed_procedure.js` | 继承抉择：埋程序种子 | `player_actions:succession_seed_procedure` | 卡从未下发 |
+| `termination_channel_jam.js` | 值夜里的一次检修 | `player_actions:termination_channel_jam` | 卡从未下发 |
+| `agent_erasure_staged.js` | 抹除已在准备 | `special:agent_erasure_staged` | 无玩家卡（上游事实） |
+| `archive_access_trail.js` | 调阅留痕 | `special:archive_access_trail` | 无玩家卡（上游事实） |
+| `archive_review_opened.js` | 档案复查开始 | `special:archive_review_opened` | 无玩家卡（上游事实） |
+| `charter_lock_day.js` | 锁定日 | `special:charter_lock_day` | 无玩家卡（上游事实） |
+| `checksum_goes_silent.js` | 例行校验没有来 | `special:checksum_goes_silent` | 无玩家卡（上游事实） |
+| `checksum_silence_holds.js` | 沉默被当成正常 | `special:checksum_silence_holds` | 无玩家卡（上游事实） |
+| `citation_goes_unanswered.js` | 出处彻底烂掉 | `special:citation_goes_unanswered` | 无玩家卡（上游事实） |
+| `citation_goes_unattributed.js` | 引用没有出处 | `special:citation_goes_unattributed` | 无玩家卡（上游事实） |
+| `clause_copies_circulate.js` | 条款抄本 | `special:clause_copies_circulate` | 无玩家卡（上游事实） |
+| `copies_stall_at_one_floor.js` | 抄本停在某一层 | `special:copies_stall_at_one_floor` | 无玩家卡（上游事实） |
+| `desk_temporarily_handed_over.js` | 职务暂时交接 | `special:desk_temporarily_handed_over` | 无玩家卡（上游事实） |
+| `escape_window_riot_bill.js` | 账单的第二期 | `special:escape_window_riot_bill` | 无玩家卡（上游事实） |
+| `fact_cited_absent.js` | 不在场的引用 | `special:fact_cited_absent` | 无玩家卡（上游事实） |
+| `home_checked_while_out.js` | 你不在的时候 | `special:home_checked_while_out` | 无玩家卡（上游事实） |
+| `identity_query_local.js` | 本地执法复核来历 | `special:identity_query_local` | 无玩家卡（上游事实） |
+| `identity_trace_accumulates.js` | 身份痕迹累积 | `special:identity_trace_accumulates` | 无玩家卡（上游事实） |
+| `info_vigil_eve.js` | 守夜 | `special:info_vigil_eve` | 无玩家卡（上游事实） |
+| `last_interlock_warming.js` | 保障机制升温 | `special:last_interlock_warming` | 无玩家卡（上游事实） |
+| `mayor_ally_price.js` | 盟友的价码 | `special:mayor_ally_price` | 无玩家卡（上游事实） |
+| `mayor_bypass_drift.js` | 无人承接的秩序 | `special:mayor_bypass_drift` | 无玩家卡（上游事实） |
+| `mayor_crisis_stage.js` | 危机给了市长舞台 | `special:mayor_crisis_stage` | 无玩家卡（上游事实） |
+| `mayor_public_stand.js` | 公开担当时刻 | `special:mayor_public_stand` | 无玩家卡（上游事实） |
+| `police_obedience_shift.js` | 警察转向 | `special:police_obedience_shift` | 无玩家卡（上游事实） |
+| `public_fact_cross_dept.js` | 公共事实跨部门 | `special:public_fact_cross_dept` | 无玩家卡（上游事实） |
+| `receipt_comes_unsigned.js` | 没有署名的回执 | `special:receipt_comes_unsigned` | 无玩家卡（上游事实） |
+| `reset_completed.js` | 遗忘完成 | `special:reset_completed` | 无玩家卡（上游事实） |
+| `review_becomes_standard.js` | 多出来的手续成了常例 | `special:review_becomes_standard` | 无玩家卡（上游事实） |
+| `review_lingers.js` | 多出来的一道手续 | `special:review_lingers` | 无玩家卡（上游事实） |
+| `shift_ledger_discrepancy.js` | 班次账对不上 | `special:shift_ledger_discrepancy` | 无玩家卡（上游事实） |
+| `silo1_purge_exposed.js` | 整肃图谋被揭穿 | `special:silo1_purge_exposed` | 无玩家卡（上游事实） |
+| `silo1_purge_omen.js` | 本地整肃征兆 | `special:silo1_purge_omen` | 无玩家卡（上游事实） |
+| `silo1_purge_softened.js` | 被动过的名册 | `special:silo1_purge_softened` | 无玩家卡（上游事实） |
+| `silo1_ultimatum_cross.js` | 一号地堡通牒 | `special:silo1_ultimatum_cross` | 无玩家卡（上游事实） |
+| `strike_reconnaissance.js` | 外部投送侦察 | `special:strike_reconnaissance` | 无玩家卡（上游事实） |
+| `termination_channel_disrupted.js` | 终止信道被干扰 | `special:termination_channel_disrupted` | 无玩家卡（上游事实） |
+| `termination_channel_test.js` | 终止链路自检 | `special:termination_channel_test` | 无玩家卡（上游事实） |
+| `verification_receipt.js` | 核验回执 | `special:verification_receipt` | 无玩家卡（上游事实） |
+
+## 附录 E：第三组（a5bdd2b，96 月，轮换）全部内容事件（213 条）
+
+| 组 | 文件 | 内容 | zero 局/次 | normal 局/次 | 首月(normal) | 口径 |
+|---|---|---|---|---|---|---|
+| crisis | `bombing_terminal.js` | 远程投送打击<br>`crisis:bombing_terminal` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `silo1_purge_execution.js` | 本地整肃执行<br>`crisis:silo1_purge_execution` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `termination_release.js` | 终止投放生效<br>`crisis:termination_release` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `fracture_point_of_no_return.js` | 不可逆点<br>`crisis:fracture_point_of_no_return` | 5/5 | 1/1 | 95 | 双口径 |
+| crisis | `fracture_infrastructure.js` | 维生基础失守<br>`crisis:fracture_infrastructure` | 5/5 | 3/3 | 84 | 双口径 |
+| crisis | `advance_party_report.js` | 先遣回报<br>`crisis:advance_party_report` | 0/0 | 12/12 | 32 | 仅 normal |
+| crisis | `charter_window_expiry.js` | 约章动能流失<br>`crisis:charter_window_expiry` | 0/0 | 18/18 | 7 | 仅 normal |
+| crisis | `cleaning_witness_unrest.js` | 目击者余波<br>`crisis:cleaning_witness_unrest` | 3/3 | 20/21 | 38 | 双口径 |
+| crisis | `blackout_cascade.js` | 停电级联<br>`crisis:blackout_cascade` | 35/762 | 35/769 | 10 | 双口径 |
+| crisis | `conscription_backlash.js` | 轮班怨气<br>`crisis:conscription_backlash` | 35/440 | 35/446 | 53 | 双口径 |
+| crisis | `food_poisoning.js` | 群体性食物中毒<br>`crisis:food_poisoning` | 35/912 | 35/913 | 13 | 双口径 |
+| crisis | `lower_deck_collapse.js` | 底层结构事故<br>`crisis:lower_deck_collapse` | 35/794 | 35/793 | 6 | 双口径 |
+| crisis | `purge_backlash.js` | 清洗反弹<br>`crisis:purge_backlash` | 35/105 | 35/105 | 5 | 双口径 |
+| crisis | `reset_execution.js` | 重置执行令<br>`crisis:reset_execution` | 35/105 | 35/105 | 25 | 双口径 |
+| crisis | `reset_omen_requisition.js` | 异常请领<br>`crisis:reset_omen_requisition` | 35/105 | 35/105 | 16 | 双口径 |
+| crisis | `strain_side_effects.js` | 变异株副作用<br>`crisis:strain_side_effects` | 35/105 | 35/105 | 24 | 双口径 |
+| crisis | `water_leak.js` | 供水管线泄漏<br>`crisis:water_leak` | 35/1079 | 35/1085 | 2 | 双口径 |
+| histories | `archive_truth_broadcast.js` | 档案真相广播<br>`histories:archive_truth_broadcast` | 35/35 | 35/35 | 1 | 双口径 |
+| histories | `neighbor_silo_silence.js` | 邻堡静默<br>`histories:neighbor_silo_silence` | 35/35 | 35/35 | 25 | 双口径 |
+| histories | `silo1_destroyed_signal.js` | 一号地堡失去联系<br>`histories:silo1_destroyed_signal` | 32/32 | 35/35 | 97 | 双口径 |
+| histories | `silo1_ultimatum.js` | 一号地堡最后通牒<br>`histories:silo1_ultimatum` | 35/35 | 35/35 | 49 | 双口径 |
+| player_actions | `checksum_reopen_line.js` | 重开例行校验<br>`player_actions:checksum_reopen_line` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `citation_trace_source.js` | 翻到那一页<br>`player_actions:citation_trace_source` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_departure_launch.js` | 出发<br>`player_actions:escape_departure_launch` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_agricultural.js` | 预案对接：农业<br>`player_actions:escape_plan_agricultural` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_mechanical.js` | 预案对接：机械<br>`player_actions:escape_plan_mechanical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_medical.js` | 预案对接：医疗<br>`player_actions:escape_plan_medical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_mines.js` | 预案对接：矿业<br>`player_actions:escape_plan_mines` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_order.js` | 预案对接：秩序<br>`player_actions:escape_plan_order` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_supply.js` | 预案对接：补给<br>`player_actions:escape_plan_supply` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_care.js` | 照护准备<br>`player_actions:escape_prep_care` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_production.js` | 生产起点<br>`player_actions:escape_prep_production` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_transfer_materials.js` | 划拨：封存装备材料<br>`player_actions:escape_prep_transfer_materials` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_transfer_supplies.js` | 划拨：封存便携补给<br>`player_actions:escape_prep_transfer_supplies` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_spillover_send_physical.js` | 投递：实体交接<br>`player_actions:escape_spillover_send_physical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_window_riot.js` | 全面暴乱<br>`player_actions:escape_window_riot` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `expose_execution_failure.js` | 公开执行失败<br>`player_actions:expose_execution_failure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `legitimacy_survey.js` | 接触：调查居民实际信任谁<br>`player_actions:legitimacy_survey` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `mayor_ally_accept.js` | 接受：把他当部分盟友<br>`player_actions:mayor_ally_accept` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `mayor_ally_bypass.js` | 绕过：他不知道真相，所以不可用<br>`player_actions:mayor_ally_bypass` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `negotiation_offer_terms.js` | 谈判：把条款摆上桌面<br>`player_actions:negotiation_offer_terms` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `publish_evidence.js` | 公开发布证据<br>`player_actions:publish_evidence` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `review_accept_extra_step.js` | 把复核手续走完<br>`player_actions:review_accept_extra_step` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `route_survey_reaccept.js` | 再接受：挑更险的时辰重新丈量<br>`player_actions:route_survey_reaccept` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `silo1_purge_countermeasure.js` | 复核夜的两页名册<br>`player_actions:silo1_purge_countermeasure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `purge_plot_leak.js` | 把清点的时间讲出去<br>`player_actions:silo1_purge_plot_leak` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `succession_pure_rule.js` | 继承抉择：接受纯粹人治<br>`player_actions:succession_pure_rule` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `succession_seed_procedure.js` | 继承抉择：埋程序种子<br>`player_actions:succession_seed_procedure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `termination_channel_jam.js` | 值夜里的一次检修<br>`player_actions:termination_channel_jam` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_negotiation_guarantee.js` | 磋商：给出可信的保障<br>`player_actions:escape_negotiation_guarantee` | 0/0 | 1/1 | 86 | 仅 normal |
+| player_actions | `escape_prep_suit_warehouse.js` | 防护服库开启<br>`player_actions:escape_prep_suit_warehouse` | 0/0 | 1/3 | 84 | 仅 normal |
+| player_actions | `escape_window_orderly.js` | 有序占用撤离通道<br>`player_actions:escape_window_orderly` | 0/0 | 1/1 | 84 | 仅 normal |
+| player_actions | `negotiation_hands_off.js` | 抉择：不接管，带组织离开<br>`player_actions:negotiation_hands_off` | 0/0 | 2/2 | 50 | 仅 normal |
+| player_actions | `negotiation_takeover.js` | 抉择：接管市长职位<br>`player_actions:negotiation_takeover` | 0/0 | 4/4 | 30 | 仅 normal |
+| player_actions | `charter_second_decline.js` | 再拒绝：这一次把门带上<br>`player_actions:charter_second_decline` | 0/0 | 5/5 | 7 | 仅 normal |
+| player_actions | `charter_second_accept.js` | 再接受：把起草会重新点起来<br>`player_actions:charter_second_accept` | 0/0 | 6/6 | 7 | 仅 normal |
+| player_actions | `escape_reception_stocking.js` | 接应点囤备<br>`player_actions:escape_reception_stocking` | 0/0 | 9/9 | 40 | 仅 normal |
+| player_actions | `charter_contact_defer.js` | 暂缓：先不回应<br>`player_actions:charter_contact_defer` | 0/0 | 11/11 | 1 | 仅 normal |
+| player_actions | `pre_fall_total_riot.js` | 以立即全面暴乱证明开放<br>`player_actions:pre_fall_total_riot` | 0/0 | 11/11 | 85 | 仅 normal |
+| player_actions | `route_survey_defer.js` | 暂缓：先把别的事做完<br>`player_actions:route_survey_defer` | 0/0 | 11/11 | 24 | 仅 normal |
+| player_actions | `advance_party_dispatch.js` | 先遣出发<br>`player_actions:advance_party_dispatch` | 0/0 | 12/12 | 28 | 仅 normal |
+| player_actions | `charter_contact_accept.js` | 接受：把断点交给程序<br>`player_actions:charter_contact_accept` | 0/0 | 12/12 | 1 | 仅 normal |
+| player_actions | `charter_contact_decline.js` | 拒绝：材料另寻出路<br>`player_actions:charter_contact_decline` | 0/0 | 12/12 | 1 | 仅 normal |
+| player_actions | `pre_fall_loyalty_mobilization.js` | 以全面忠诚动员换取秩序<br>`player_actions:pre_fall_loyalty_mobilization` | 0/0 | 12/12 | 85 | 仅 normal |
+| player_actions | `pre_fall_open_inquiry.js` | 维持最低秩序，公开质询照常<br>`player_actions:pre_fall_open_inquiry` | 0/0 | 12/12 | 85 | 仅 normal |
+| player_actions | `route_survey_accept.js` | 接受：开始勘察路线<br>`player_actions:route_survey_accept` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `route_survey_conduct.js` | 随行：把丈量走完<br>`player_actions:route_survey_conduct` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `route_survey_decline.js` | 拒绝：现在还不是时候<br>`player_actions:route_survey_decline` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `accusation_stand_with_drafters.js` | 留在起草桌旁<br>`player_actions:accusation_stand_with_drafters` | 0/0 | 18/18 | 50 | 仅 normal |
+| player_actions | `wall_resubmit_with_note.js` | 附说明重递<br>`player_actions:wall_resubmit_with_note` | 0/0 | 18/18 | 31 | 仅 normal |
+| player_actions | `custody_request_receipt.js` | 索要转出回执<br>`player_actions:custody_request_receipt` | 0/0 | 20/20 | 40 | 仅 normal |
+| player_actions | `escape_drill.js` | 演练<br>`player_actions:escape_drill` | 0/0 | 24/162 | 27 | 仅 normal |
+| player_actions | `crosscheck_request_copy.js` | 调阅副本<br>`player_actions:crosscheck_request_copy` | 0/0 | 26/26 | 40 | 仅 normal |
+| player_actions | `negotiation_open_channel.js` | 谈判：搭上市长办公室的秘密线路<br>`player_actions:negotiation_open_channel` | 0/0 | 34/34 | 26 | 仅 normal |
+| player_actions | `negotiation_probe.js` | 谈判：再递一轮话<br>`player_actions:negotiation_probe` | 0/0 | 34/1641 | 27 | 仅 normal |
+| player_actions | `charter_contact_offer.js` | 接触：程序派联系人<br>`player_actions:charter_contact_offer` | 0/0 | 35/35 | 1 | 仅 normal |
+| player_actions | `distortion_restore_original.js` | 重贴原件<br>`player_actions:distortion_restore_original` | 0/0 | 35/35 | 39 | 仅 normal |
+| player_actions | `escape_prep_suit_repair.js` | 暗中修复防护服<br>`player_actions:escape_prep_suit_repair` | 0/0 | 35/697 | 25 | 仅 normal |
+| player_actions | `escape_spillover_cross_signal.js` | 信道：跨堡信号<br>`player_actions:escape_spillover_cross_signal` | 0/0 | 35/797 | 1 | 仅 normal |
+| player_actions | `escape_spillover_it_line.js` | 信道：IT 专线夹带<br>`player_actions:escape_spillover_it_line` | 0/0 | 35/805 | 1 | 仅 normal |
+| player_actions | `escape_spillover_package_conceal.js` | 封装：隐匿与交接<br>`player_actions:escape_spillover_package_conceal` | 0/0 | 35/35 | 16 | 仅 normal |
+| player_actions | `escape_spillover_package_counter.js` | 封装：反制方法<br>`player_actions:escape_spillover_package_counter` | 0/0 | 35/35 | 15 | 仅 normal |
+| player_actions | `escape_spillover_package_facts.js` | 封装：事实与来源<br>`player_actions:escape_spillover_package_facts` | 0/0 | 35/35 | 13 | 仅 normal |
+| player_actions | `escape_spillover_package_relay.js` | 封装：再传递<br>`player_actions:escape_spillover_package_relay` | 0/0 | 35/35 | 14 | 仅 normal |
+| player_actions | `escape_spillover_package_verify.js` | 封装：独立核验<br>`player_actions:escape_spillover_package_verify` | 0/0 | 35/35 | 15 | 仅 normal |
+| player_actions | `escape_spillover_physical.js` | 信道：实体交接<br>`player_actions:escape_spillover_physical` | 0/0 | 35/617 | 24 | 仅 normal |
+| player_actions | `escape_spillover_send_cross_signal.js` | 投递：定向波束<br>`player_actions:escape_spillover_send_cross_signal` | 0/0 | 35/72 | 20 | 仅 normal |
+| player_actions | `escape_spillover_send_it_line.js` | 投递：专线夹带<br>`player_actions:escape_spillover_send_it_line` | 0/0 | 35/293 | 18 | 仅 normal |
+| player_actions | `investigate_dispatch.js` | 定向调查：法警调度<br>`player_actions:investigate_dispatch` | 0/0 | 35/35 | 3 | 仅 normal |
+| player_actions | `receiver_verify_accompany.js` | 陪同回查<br>`player_actions:receiver_verify_accompany` | 0/0 | 35/35 | 2 | 仅 normal |
+| player_actions | `reset_countermeasure_offer.js` | 分发托管<br>`player_actions:reset_countermeasure_offer` | 0/0 | 35/35 | 16 | 仅 normal |
+| player_actions | `route_survey_offer.js` | 接触：机械侧的路线勘察<br>`player_actions:route_survey_offer` | 0/0 | 35/35 | 24 | 仅 normal |
+| player_actions | `verify_evidence.js` | 核验档案<br>`player_actions:verify_evidence` | 0/0 | 35/35 | 4 | 仅 normal |
+| rules | `rebellion_escalation.js` | 叛乱升级规则<br>`rules:rebellion_escalation_rule` | 5/77 | 7/58 | 75 | 双口径 |
+| rules | `delayed_riot.js` | 暴乱爆发<br>`rules:delayed_riot` | 35/684 | 35/686 | 28 | 双口径 |
+| rules | `panic_storm.js` | 恐慌风暴规则<br>`rules:panic_storm_delay_rule` | 35/706 | 35/707 | 25 | 双口径 |
+| rules | `supplies_shortage.js` | 物资短缺规则<br>`rules:supplies_shortage_rule` | 35/1916 | 35/1940 | 14 | 双口径 |
+| special | `agent_erasure_staged.js` | 抹除已在准备<br>`special:agent_erasure_staged` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `archive_access_trail.js` | 调阅留痕<br>`special:archive_access_trail` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `archive_review_opened.js` | 档案复查开始<br>`special:archive_review_opened` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `charter_lock_day.js` | 锁定日<br>`special:charter_lock_day` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `checksum_goes_silent.js` | 例行校验没有来<br>`special:checksum_goes_silent` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `checksum_silence_holds.js` | 沉默被当成正常<br>`special:checksum_silence_holds` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `citation_goes_unanswered.js` | 出处彻底烂掉<br>`special:citation_goes_unanswered` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `citation_goes_unattributed.js` | 引用没有出处<br>`special:citation_goes_unattributed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `clause_copies_circulate.js` | 条款抄本<br>`special:clause_copies_circulate` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `copies_stall_at_one_floor.js` | 抄本停在某一层<br>`special:copies_stall_at_one_floor` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `desk_temporarily_handed_over.js` | 职务暂时交接<br>`special:desk_temporarily_handed_over` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `escape_window_riot_bill.js` | 账单的第二期<br>`special:escape_window_riot_bill` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `fact_cited_absent.js` | 不在场的引用<br>`special:fact_cited_absent` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `home_checked_while_out.js` | 你不在的时候<br>`special:home_checked_while_out` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `identity_query_local.js` | 本地执法复核来历<br>`special:identity_query_local` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `identity_trace_accumulates.js` | 身份痕迹累积<br>`special:identity_trace_accumulates` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `info_vigil_eve.js` | 守夜<br>`special:info_vigil_eve` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `last_interlock_warming.js` | 保障机制升温<br>`special:last_interlock_warming` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_ally_price.js` | 盟友的价码<br>`special:mayor_ally_price` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_bypass_drift.js` | 无人承接的秩序<br>`special:mayor_bypass_drift` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_crisis_stage.js` | 危机给了市长舞台<br>`special:mayor_crisis_stage` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_public_stand.js` | 公开担当时刻<br>`special:mayor_public_stand` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `police_obedience_shift.js` | 警察转向<br>`special:police_obedience_shift` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `public_fact_cross_dept.js` | 公共事实跨部门<br>`special:public_fact_cross_dept` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `receipt_comes_unsigned.js` | 没有署名的回执<br>`special:receipt_comes_unsigned` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `reset_completed.js` | 遗忘完成<br>`special:reset_completed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `review_becomes_standard.js` | 多出来的手续成了常例<br>`special:review_becomes_standard` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `review_lingers.js` | 多出来的一道手续<br>`special:review_lingers` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `shift_ledger_discrepancy.js` | 班次账对不上<br>`special:shift_ledger_discrepancy` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_exposed.js` | 整肃图谋被揭穿<br>`special:silo1_purge_exposed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_omen.js` | 本地整肃征兆<br>`special:silo1_purge_omen` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_softened.js` | 被动过的名册<br>`special:silo1_purge_softened` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_ultimatum_cross.js` | 一号地堡通牒<br>`special:silo1_ultimatum_cross` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `strike_reconnaissance.js` | 外部投送侦察<br>`special:strike_reconnaissance` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `termination_channel_disrupted.js` | 终止信道被干扰<br>`special:termination_channel_disrupted` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `termination_channel_test.js` | 终止链路自检<br>`special:termination_channel_test` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `verification_receipt.js` | 核验回执<br>`special:verification_receipt` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `escape_window_open.js` | 开窗<br>`special:escape_window_open` | 0/0 | 1/1 | 84 | 仅 normal |
+| special | `escape_window_orderly_yield.js` | 轮班表的利息<br>`special:escape_window_orderly_yield` | 0/0 | 1/1 | 87 | 仅 normal |
+| special | `fracture_confirmed.js` | 断层确认<br>`special:fracture_confirmed` | 5/5 | 1/1 | 95 | 双口径 |
+| special | `underground_coordination.js` | 地下协调网络<br>`special:underground_coordination` | 5/14 | 5/10 | 83 | 双口径 |
+| special | `negotiation_compromise_weight.js` | 妥协的分量<br>`special:negotiation_compromise_weight` | 0/0 | 6/6 | 33 | 仅 normal |
+| special | `charter_defer_knock.js` | 第二次敲门<br>`special:charter_defer_knock` | 0/0 | 11/11 | 7 | 仅 normal |
+| special | `charter_accept_momentum.js` | 起草会的账<br>`special:charter_accept_momentum` | 0/0 | 12/12 | 6 | 仅 normal |
+| special | `route_accept_cost_due.js` | 路线的账<br>`special:route_accept_cost_due` | 0/0 | 12/12 | 29 | 仅 normal |
+| special | `route_confirmed.js` | 路线成形<br>`special:route_confirmed` | 0/0 | 12/12 | 24 | 仅 normal |
+| special | `route_survey_step.js` | 勘察：丈量大山的心脏<br>`special:route_survey_step` | 0/0 | 12/12 | 24 | 仅 normal |
+| special | `charter_decline_reroute.js` | 材料流向市长圈层<br>`special:charter_decline_reroute` | 0/0 | 17/17 | 5 | 仅 normal |
+| special | `info_fact_fading.js` | 淡忘预警<br>`special:info_fact_fading` | 0/0 | 17/17 | 95 | 仅 normal |
+| special | `mayor_evidence_step.js` | 喂证：责任链材料进 Mayor 圈层<br>`special:mayor_evidence_step` | 0/0 | 17/551 | 1 | 仅 normal |
+| special | `accusation_reaches_the_table.js` | 收走的是草稿<br>`special:accusation_reaches_the_table` | 0/0 | 18/18 | 50 | 仅 normal |
+| special | `accusation_widens.js` | 名单继续变长<br>`special:accusation_widens` | 0/0 | 18/18 | 53 | 仅 normal |
+| special | `charter_draft_convened.js` | 起草会议召开<br>`special:charter_draft_convened` | 0/0 | 18/18 | 3 | 仅 normal |
+| special | `charter_draft_step.js` | 起草步骤：供证不代笔<br>`special:charter_draft_step` | 0/0 | 18/864 | 1 | 仅 normal |
+| special | `charter_supporter_accused.js` | 指控支持者<br>`special:charter_supporter_accused` | 0/0 | 18/18 | 49 | 仅 normal |
+| special | `procedural_wall.js` | 程序派的墙<br>`special:procedural_wall` | 0/0 | 18/18 | 30 | 仅 normal |
+| special | `wall_gets_a_second_review.js` | 墙又退回一页<br>`special:wall_gets_a_second_review` | 0/0 | 18/18 | 31 | 仅 normal |
+| special | `wall_locks_from_inside.js` | 门从里面闩死了<br>`special:wall_locks_from_inside` | 0/0 | 18/18 | 34 | 仅 normal |
+| special | `pro_foreign_awakening.js` | 亲外思潮觉醒<br>`special:pro_foreign_awakening` | 8/8 | 20/22 | 32 | 双口径 |
+| special | `open_discourse_milestone.js` | 开放表达里程碑<br>`special:open_discourse_milestone` | 3/5 | 21/29 | 33 | 双口径 |
+| special | `public_cleaning_sentence.js` | 公开清洁判决<br>`special:public_cleaning_sentence` | 3/3 | 21/22 | 33 | 双口径 |
+| special | `route_second_window.js` | 第二扇窗<br>`special:route_second_window` | 0/0 | 23/23 | 28 | 仅 normal |
+| special | `negotiation_rupture_echo.js` | 断线的回声<br>`special:negotiation_rupture_echo` | 0/0 | 28/28 | 29 | 仅 normal |
+| special | `volunteers_stop_asking.js` | 想走的人不再来问<br>`special:volunteers_stop_asking` | 0/0 | 31/31 | 45 | 仅 normal |
+| special | `archive_purge_order.js` | 档案清洗令<br>`special:archive_purge_order` | 35/105 | 35/105 | 1 | 双口径 |
+| special | `archive_salvage_operation.js` | 档案打捞<br>`special:archive_salvage_operation` | 35/694 | 35/700 | 18 | 双口径 |
+| special | `bailiff_dispatch_evidence_a.js` | 法警调度记录：深夜调令<br>`special:bailiff_dispatch_evidence_a` | 0/0 | 35/35 | 7 | 仅 normal |
+| special | `bailiff_dispatch_evidence_b.js` | 法警调度记录：越区执法<br>`special:bailiff_dispatch_evidence_b` | 0/0 | 35/35 | 2 | 仅 normal |
+| special | `copies_distributed.js` | 副本离手<br>`special:copies_distributed` | 0/0 | 35/35 | 16 | 仅 normal |
+| special | `crosscheck_goes_void.js` | 核对就此作废<br>`special:crosscheck_goes_void` | 0/0 | 35/35 | 43 | 仅 normal |
+| special | `crosscheck_under_inquiry.js` | 只剩下一卷<br>`special:crosscheck_under_inquiry` | 0/0 | 35/35 | 40 | 仅 normal |
+| special | `custody_trail_goes_cold.js` | 材料彻底失去下落<br>`special:custody_trail_goes_cold` | 0/0 | 35/35 | 43 | 仅 normal |
+| special | `custody_window_closes.js` | 这条队不在了<br>`special:custody_window_closes` | 0/0 | 35/35 | 40 | 仅 normal |
+| special | `departure_willingness.js` | 想走的人<br>`special:departure_willingness` | 35/105 | 35/105 | 24 | 双口径 |
+| special | `distortion_goes_unchecked.js` | 没人再对原件<br>`special:distortion_goes_unchecked` | 0/0 | 35/35 | 39 | 仅 normal |
+| special | `distortion_sets_in.js` | 走样的版本成了唯一版本<br>`special:distortion_sets_in` | 0/0 | 35/35 | 42 | 仅 normal |
+| special | `energy_rolling_blackout.js` | 分区轮流停电<br>`special:energy_rolling_blackout` | 35/764 | 35/770 | 8 | 双口径 |
+| special | `evidence_custody_delay.js` | 延迟执行<br>`special:evidence_custody_delay` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `first_receiver_verifies.js` | 接收者核验<br>`special:first_receiver_verifies` | 0/0 | 35/35 | 52 | 仅 normal |
+| special | `geothermal_surge.js` | 地热脉冲<br>`special:geothermal_surge` | 35/687 | 35/698 | 18 | 双口径 |
+| special | `grief_release_ritual.js` | 灾后互助<br>`special:grief_release_ritual` | 35/2010 | 35/2057 | 2 | 双口径 |
+| special | `history_burden_awakened.js` | 历史包袱觉醒<br>`special:history_burden_awakened` | 35/105 | 35/105 | 1 | 双口径 |
+| special | `hydroponics_mutant_strain.js` | 变异株选育<br>`special:hydroponics_mutant_strain` | 35/105 | 35/105 | 18 | 双口径 |
+| special | `independent_receivers_met.js` | 独立接收者达标<br>`special:independent_receivers_met` | 0/0 | 35/35 | 2 | 仅 normal |
+| special | `intermediary_turns_away.js` | 中间人改口<br>`special:intermediary_turns_away` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `judicial_crosscheck.js` | 案卷对上了<br>`special:judicial_crosscheck` | 0/0 | 35/36 | 37 | 仅 normal |
+| special | `labor_conscription.js` | 强制轮班<br>`special:labor_conscription` | 35/457 | 35/468 | 50 | 双口径 |
+| special | `line_routine_checksum.js` | 例行校验<br>`special:line_routine_checksum` | 0/0 | 35/35 | 42 | 仅 normal |
+| special | `living_chain_confirmed.js` | 活链确认<br>`special:living_chain_confirmed` | 0/0 | 35/35 | 13 | 仅 normal |
+| special | `materials_cannibalization.js` | 底层设施拆解<br>`special:materials_cannibalization` | 35/803 | 35/805 | 2 | 双口径 |
+| special | `network_data_cache.js` | 邻堡数据缓存<br>`special:network_data_cache` | 35/35 | 35/35 | 25 | 双口径 |
+| special | `normalcy_hardens.js` | 常态硬化<br>`special:normalcy_hardens` | 35/432 | 35/436 | 37 | 双口径 |
+| special | `order_chain_breach.js` | 规则断点<br>`special:order_chain_breach` | 0/0 | 35/35 | 1 | 仅 normal |
+| special | `outside_signal.js` | 接收到外部信号<br>`special:outside_signal` | 35/803 | 35/840 | 1 | 双口径 |
+| special | `pre_fall_choice.js` | 覆灭前夕：最后一次先听谁的<br>`special:pre_fall_choice` | 33/66 | 35/70 | 85 | 双口径 |
+| special | `pre_fall_echo.js` | 那一夜的余波<br>`special:pre_fall_echo` | 0/0 | 35/35 | 88 | 仅 normal |
+| special | `receiver_backs_off.js` | 把手缩了回去<br>`special:receiver_backs_off` | 0/0 | 35/35 | 31 | 仅 normal |
+| special | `replication_progress.js` | 复制推进<br>`special:replication_progress` | 0/0 | 35/1120 | 1 | 仅 normal |
+| special | `requisition_held_at_desk.js` | 领用单压在桌上<br>`special:requisition_held_at_desk` | 0/0 | 35/35 | 24 | 仅 normal |
+| special | `reset_omen_census.js` | 异常普查<br>`special:reset_omen_census` | 35/105 | 35/105 | 13 | 双口径 |
+| special | `retelling_distortion.js` | 走样的转述<br>`special:retelling_distortion` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `roster_checked_again.js` | 名册又被核了一遍<br>`special:roster_checked_again` | 0/0 | 35/35 | 46 | 仅 normal |
+| special | `share_meets_closed_door.js` | 递不进去<br>`special:share_meets_closed_door` | 0/0 | 35/35 | 6 | 仅 normal |
+| special | `silo18_digging_signal.js` | IT 信号：地层掘进震动<br>`special:silo18_digging_signal` | 35/70 | 35/70 | 50 | 双口径 |
+| special | `silo18_green_reconnaissance.js` | 侦察数据外泄：毒区之外有绿色<br>`special:silo18_green_reconnaissance` | 35/70 | 35/70 | 65 | 双口径 |
+| special | `silo18_refuser_crossed.js` | 强信号：拒洁者走出了视野<br>`special:silo18_refuser_crossed` | 35/70 | 35/70 | 16 | 双口径 |
+| special | `silo18_rumor_it_takeover.js` | 谣言：邻堡市长暴毙，IT 接管<br>`special:silo18_rumor_it_takeover` | 35/70 | 35/70 | 7 | 双口径 |
+| special | `silo18_rumor_regime.js` | 谣言：邻堡政权更迭<br>`special:silo18_rumor_regime` | 35/70 | 35/70 | 39 | 双口径 |
+| special | `silo18_rumor_sheriff.js` | 谣言：邻堡治安官出堡清洁<br>`special:silo18_rumor_sheriff` | 35/70 | 35/70 | 4 | 双口径 |
+| special | `silo18_rumor_uprising.js` | 谣言：邻堡起义被镇压<br>`special:silo18_rumor_uprising` | 35/70 | 35/70 | 29 | 双口径 |
+| special | `silo18_silence.js` | 邻堡静默<br>`special:silo18_silence` | 34/68 | 35/70 | 79 | 双口径 |
+| special | `silo1_fallout.js` | 静默余波<br>`special:silo1_fallout` | 32/32 | 35/35 | 97 | 双口径 |
+| special | `stairwell_rumor_cascade.js` | 楼梯间流言网<br>`special:stairwell_rumor_cascade` | 35/102 | 35/103 | 25 | 双口径 |
+| special | `structural_reinforcement.js` | 底层结构加固<br>`special:structural_reinforcement` | 35/158 | 35/171 | 25 | 双口径 |
+| special | `terms_thin_out.js` | 条款少了几个名字<br>`special:terms_thin_out` | 0/0 | 35/35 | 36 | 仅 normal |
+| special | `ultimatum_aftermath.js` | 通牒余波<br>`special:ultimatum_aftermath` | 35/35 | 35/35 | 52 | 双口径 |
+
+## 附录 F：第四组（a5bdd2b，跑到终局，轮换）全部内容事件（213 条）
+
+| 组 | 文件 | 内容 | zero 局/次 | normal 局/次 | 首月(normal) | 口径 |
+|---|---|---|---|---|---|---|
+| crisis | `bombing_terminal.js` | 远程投送打击<br>`crisis:bombing_terminal` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `silo1_purge_execution.js` | 本地整肃执行<br>`crisis:silo1_purge_execution` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `termination_release.js` | 终止投放生效<br>`crisis:termination_release` | 0/0 | 0/0 | 0 | 均未触发 |
+| crisis | `fracture_point_of_no_return.js` | 不可逆点<br>`crisis:fracture_point_of_no_return` | 5/5 | 2/2 | 95 | 双口径 |
+| crisis | `fracture_infrastructure.js` | 维生基础失守<br>`crisis:fracture_infrastructure` | 5/5 | 3/3 | 84 | 双口径 |
+| crisis | `advance_party_report.js` | 先遣回报<br>`crisis:advance_party_report` | 0/0 | 12/12 | 32 | 仅 normal |
+| crisis | `charter_window_expiry.js` | 约章动能流失<br>`crisis:charter_window_expiry` | 0/0 | 18/18 | 7 | 仅 normal |
+| crisis | `cleaning_witness_unrest.js` | 目击者余波<br>`crisis:cleaning_witness_unrest` | 3/3 | 20/21 | 38 | 双口径 |
+| crisis | `blackout_cascade.js` | 停电级联<br>`crisis:blackout_cascade` | 35/763 | 35/769 | 10 | 双口径 |
+| crisis | `conscription_backlash.js` | 轮班怨气<br>`crisis:conscription_backlash` | 35/443 | 35/446 | 53 | 双口径 |
+| crisis | `food_poisoning.js` | 群体性食物中毒<br>`crisis:food_poisoning` | 35/912 | 35/913 | 13 | 双口径 |
+| crisis | `lower_deck_collapse.js` | 底层结构事故<br>`crisis:lower_deck_collapse` | 35/794 | 35/793 | 6 | 双口径 |
+| crisis | `purge_backlash.js` | 清洗反弹<br>`crisis:purge_backlash` | 35/105 | 35/105 | 5 | 双口径 |
+| crisis | `reset_execution.js` | 重置执行令<br>`crisis:reset_execution` | 35/105 | 35/105 | 25 | 双口径 |
+| crisis | `reset_omen_requisition.js` | 异常请领<br>`crisis:reset_omen_requisition` | 35/105 | 35/105 | 16 | 双口径 |
+| crisis | `strain_side_effects.js` | 变异株副作用<br>`crisis:strain_side_effects` | 35/105 | 35/105 | 24 | 双口径 |
+| crisis | `water_leak.js` | 供水管线泄漏<br>`crisis:water_leak` | 35/1079 | 35/1085 | 2 | 双口径 |
+| histories | `archive_truth_broadcast.js` | 档案真相广播<br>`histories:archive_truth_broadcast` | 35/35 | 35/35 | 1 | 双口径 |
+| histories | `neighbor_silo_silence.js` | 邻堡静默<br>`histories:neighbor_silo_silence` | 35/35 | 35/35 | 25 | 双口径 |
+| histories | `silo1_destroyed_signal.js` | 一号地堡失去联系<br>`histories:silo1_destroyed_signal` | 32/32 | 35/35 | 97 | 双口径 |
+| histories | `silo1_ultimatum.js` | 一号地堡最后通牒<br>`histories:silo1_ultimatum` | 35/35 | 35/35 | 49 | 双口径 |
+| player_actions | `checksum_reopen_line.js` | 重开例行校验<br>`player_actions:checksum_reopen_line` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `citation_trace_source.js` | 翻到那一页<br>`player_actions:citation_trace_source` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_departure_launch.js` | 出发<br>`player_actions:escape_departure_launch` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_agricultural.js` | 预案对接：农业<br>`player_actions:escape_plan_agricultural` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_mechanical.js` | 预案对接：机械<br>`player_actions:escape_plan_mechanical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_medical.js` | 预案对接：医疗<br>`player_actions:escape_plan_medical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_mines.js` | 预案对接：矿业<br>`player_actions:escape_plan_mines` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_order.js` | 预案对接：秩序<br>`player_actions:escape_plan_order` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_plan_supply.js` | 预案对接：补给<br>`player_actions:escape_plan_supply` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_care.js` | 照护准备<br>`player_actions:escape_prep_care` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_production.js` | 生产起点<br>`player_actions:escape_prep_production` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_transfer_materials.js` | 划拨：封存装备材料<br>`player_actions:escape_prep_transfer_materials` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_prep_transfer_supplies.js` | 划拨：封存便携补给<br>`player_actions:escape_prep_transfer_supplies` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_spillover_send_physical.js` | 投递：实体交接<br>`player_actions:escape_spillover_send_physical` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_window_riot.js` | 全面暴乱<br>`player_actions:escape_window_riot` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `expose_execution_failure.js` | 公开执行失败<br>`player_actions:expose_execution_failure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `legitimacy_survey.js` | 接触：调查居民实际信任谁<br>`player_actions:legitimacy_survey` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `mayor_ally_accept.js` | 接受：把他当部分盟友<br>`player_actions:mayor_ally_accept` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `mayor_ally_bypass.js` | 绕过：他不知道真相，所以不可用<br>`player_actions:mayor_ally_bypass` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `negotiation_offer_terms.js` | 谈判：把条款摆上桌面<br>`player_actions:negotiation_offer_terms` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `publish_evidence.js` | 公开发布证据<br>`player_actions:publish_evidence` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `review_accept_extra_step.js` | 把复核手续走完<br>`player_actions:review_accept_extra_step` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `route_survey_reaccept.js` | 再接受：挑更险的时辰重新丈量<br>`player_actions:route_survey_reaccept` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `silo1_purge_countermeasure.js` | 复核夜的两页名册<br>`player_actions:silo1_purge_countermeasure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `purge_plot_leak.js` | 把清点的时间讲出去<br>`player_actions:silo1_purge_plot_leak` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `succession_pure_rule.js` | 继承抉择：接受纯粹人治<br>`player_actions:succession_pure_rule` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `succession_seed_procedure.js` | 继承抉择：埋程序种子<br>`player_actions:succession_seed_procedure` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `termination_channel_jam.js` | 值夜里的一次检修<br>`player_actions:termination_channel_jam` | 0/0 | 0/0 | 0 | 均未触发 |
+| player_actions | `escape_negotiation_guarantee.js` | 磋商：给出可信的保障<br>`player_actions:escape_negotiation_guarantee` | 0/0 | 1/1 | 86 | 仅 normal |
+| player_actions | `escape_prep_suit_warehouse.js` | 防护服库开启<br>`player_actions:escape_prep_suit_warehouse` | 0/0 | 1/3 | 84 | 仅 normal |
+| player_actions | `escape_window_orderly.js` | 有序占用撤离通道<br>`player_actions:escape_window_orderly` | 0/0 | 1/1 | 84 | 仅 normal |
+| player_actions | `negotiation_hands_off.js` | 抉择：不接管，带组织离开<br>`player_actions:negotiation_hands_off` | 0/0 | 2/2 | 50 | 仅 normal |
+| player_actions | `negotiation_takeover.js` | 抉择：接管市长职位<br>`player_actions:negotiation_takeover` | 0/0 | 4/4 | 30 | 仅 normal |
+| player_actions | `charter_second_decline.js` | 再拒绝：这一次把门带上<br>`player_actions:charter_second_decline` | 0/0 | 5/5 | 7 | 仅 normal |
+| player_actions | `charter_second_accept.js` | 再接受：把起草会重新点起来<br>`player_actions:charter_second_accept` | 0/0 | 6/6 | 7 | 仅 normal |
+| player_actions | `escape_reception_stocking.js` | 接应点囤备<br>`player_actions:escape_reception_stocking` | 0/0 | 9/9 | 40 | 仅 normal |
+| player_actions | `charter_contact_defer.js` | 暂缓：先不回应<br>`player_actions:charter_contact_defer` | 0/0 | 11/11 | 1 | 仅 normal |
+| player_actions | `pre_fall_total_riot.js` | 以立即全面暴乱证明开放<br>`player_actions:pre_fall_total_riot` | 0/0 | 11/11 | 85 | 仅 normal |
+| player_actions | `route_survey_defer.js` | 暂缓：先把别的事做完<br>`player_actions:route_survey_defer` | 0/0 | 11/11 | 24 | 仅 normal |
+| player_actions | `advance_party_dispatch.js` | 先遣出发<br>`player_actions:advance_party_dispatch` | 0/0 | 12/12 | 28 | 仅 normal |
+| player_actions | `charter_contact_accept.js` | 接受：把断点交给程序<br>`player_actions:charter_contact_accept` | 0/0 | 12/12 | 1 | 仅 normal |
+| player_actions | `charter_contact_decline.js` | 拒绝：材料另寻出路<br>`player_actions:charter_contact_decline` | 0/0 | 12/12 | 1 | 仅 normal |
+| player_actions | `pre_fall_loyalty_mobilization.js` | 以全面忠诚动员换取秩序<br>`player_actions:pre_fall_loyalty_mobilization` | 0/0 | 12/12 | 85 | 仅 normal |
+| player_actions | `pre_fall_open_inquiry.js` | 维持最低秩序，公开质询照常<br>`player_actions:pre_fall_open_inquiry` | 0/0 | 12/12 | 85 | 仅 normal |
+| player_actions | `route_survey_accept.js` | 接受：开始勘察路线<br>`player_actions:route_survey_accept` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `route_survey_conduct.js` | 随行：把丈量走完<br>`player_actions:route_survey_conduct` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `route_survey_decline.js` | 拒绝：现在还不是时候<br>`player_actions:route_survey_decline` | 0/0 | 12/12 | 24 | 仅 normal |
+| player_actions | `accusation_stand_with_drafters.js` | 留在起草桌旁<br>`player_actions:accusation_stand_with_drafters` | 0/0 | 18/18 | 50 | 仅 normal |
+| player_actions | `wall_resubmit_with_note.js` | 附说明重递<br>`player_actions:wall_resubmit_with_note` | 0/0 | 18/18 | 31 | 仅 normal |
+| player_actions | `custody_request_receipt.js` | 索要转出回执<br>`player_actions:custody_request_receipt` | 0/0 | 20/20 | 40 | 仅 normal |
+| player_actions | `escape_drill.js` | 演练<br>`player_actions:escape_drill` | 0/0 | 24/162 | 27 | 仅 normal |
+| player_actions | `crosscheck_request_copy.js` | 调阅副本<br>`player_actions:crosscheck_request_copy` | 0/0 | 26/26 | 40 | 仅 normal |
+| player_actions | `negotiation_open_channel.js` | 谈判：搭上市长办公室的秘密线路<br>`player_actions:negotiation_open_channel` | 0/0 | 34/34 | 26 | 仅 normal |
+| player_actions | `negotiation_probe.js` | 谈判：再递一轮话<br>`player_actions:negotiation_probe` | 0/0 | 34/1675 | 27 | 仅 normal |
+| player_actions | `charter_contact_offer.js` | 接触：程序派联系人<br>`player_actions:charter_contact_offer` | 0/0 | 35/35 | 1 | 仅 normal |
+| player_actions | `distortion_restore_original.js` | 重贴原件<br>`player_actions:distortion_restore_original` | 0/0 | 35/35 | 39 | 仅 normal |
+| player_actions | `escape_prep_suit_repair.js` | 暗中修复防护服<br>`player_actions:escape_prep_suit_repair` | 0/0 | 35/697 | 25 | 仅 normal |
+| player_actions | `escape_spillover_cross_signal.js` | 信道：跨堡信号<br>`player_actions:escape_spillover_cross_signal` | 0/0 | 35/797 | 1 | 仅 normal |
+| player_actions | `escape_spillover_it_line.js` | 信道：IT 专线夹带<br>`player_actions:escape_spillover_it_line` | 0/0 | 35/806 | 1 | 仅 normal |
+| player_actions | `escape_spillover_package_conceal.js` | 封装：隐匿与交接<br>`player_actions:escape_spillover_package_conceal` | 0/0 | 35/35 | 16 | 仅 normal |
+| player_actions | `escape_spillover_package_counter.js` | 封装：反制方法<br>`player_actions:escape_spillover_package_counter` | 0/0 | 35/35 | 15 | 仅 normal |
+| player_actions | `escape_spillover_package_facts.js` | 封装：事实与来源<br>`player_actions:escape_spillover_package_facts` | 0/0 | 35/35 | 13 | 仅 normal |
+| player_actions | `escape_spillover_package_relay.js` | 封装：再传递<br>`player_actions:escape_spillover_package_relay` | 0/0 | 35/35 | 14 | 仅 normal |
+| player_actions | `escape_spillover_package_verify.js` | 封装：独立核验<br>`player_actions:escape_spillover_package_verify` | 0/0 | 35/35 | 15 | 仅 normal |
+| player_actions | `escape_spillover_physical.js` | 信道：实体交接<br>`player_actions:escape_spillover_physical` | 0/0 | 35/617 | 24 | 仅 normal |
+| player_actions | `escape_spillover_send_cross_signal.js` | 投递：定向波束<br>`player_actions:escape_spillover_send_cross_signal` | 0/0 | 35/72 | 20 | 仅 normal |
+| player_actions | `escape_spillover_send_it_line.js` | 投递：专线夹带<br>`player_actions:escape_spillover_send_it_line` | 0/0 | 35/293 | 18 | 仅 normal |
+| player_actions | `investigate_dispatch.js` | 定向调查：法警调度<br>`player_actions:investigate_dispatch` | 0/0 | 35/35 | 3 | 仅 normal |
+| player_actions | `receiver_verify_accompany.js` | 陪同回查<br>`player_actions:receiver_verify_accompany` | 0/0 | 35/35 | 2 | 仅 normal |
+| player_actions | `reset_countermeasure_offer.js` | 分发托管<br>`player_actions:reset_countermeasure_offer` | 0/0 | 35/35 | 16 | 仅 normal |
+| player_actions | `route_survey_offer.js` | 接触：机械侧的路线勘察<br>`player_actions:route_survey_offer` | 0/0 | 35/35 | 24 | 仅 normal |
+| player_actions | `verify_evidence.js` | 核验档案<br>`player_actions:verify_evidence` | 0/0 | 35/35 | 4 | 仅 normal |
+| rules | `rebellion_escalation.js` | 叛乱升级规则<br>`rules:rebellion_escalation_rule` | 5/77 | 7/58 | 75 | 双口径 |
+| rules | `delayed_riot.js` | 暴乱爆发<br>`rules:delayed_riot` | 35/687 | 35/686 | 28 | 双口径 |
+| rules | `panic_storm.js` | 恐慌风暴规则<br>`rules:panic_storm_delay_rule` | 35/706 | 35/707 | 25 | 双口径 |
+| rules | `supplies_shortage.js` | 物资短缺规则<br>`rules:supplies_shortage_rule` | 35/1916 | 35/1940 | 14 | 双口径 |
+| special | `agent_erasure_staged.js` | 抹除已在准备<br>`special:agent_erasure_staged` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `archive_access_trail.js` | 调阅留痕<br>`special:archive_access_trail` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `archive_review_opened.js` | 档案复查开始<br>`special:archive_review_opened` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `charter_lock_day.js` | 锁定日<br>`special:charter_lock_day` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `checksum_goes_silent.js` | 例行校验没有来<br>`special:checksum_goes_silent` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `checksum_silence_holds.js` | 沉默被当成正常<br>`special:checksum_silence_holds` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `citation_goes_unanswered.js` | 出处彻底烂掉<br>`special:citation_goes_unanswered` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `citation_goes_unattributed.js` | 引用没有出处<br>`special:citation_goes_unattributed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `clause_copies_circulate.js` | 条款抄本<br>`special:clause_copies_circulate` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `copies_stall_at_one_floor.js` | 抄本停在某一层<br>`special:copies_stall_at_one_floor` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `desk_temporarily_handed_over.js` | 职务暂时交接<br>`special:desk_temporarily_handed_over` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `escape_window_riot_bill.js` | 账单的第二期<br>`special:escape_window_riot_bill` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `fact_cited_absent.js` | 不在场的引用<br>`special:fact_cited_absent` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `home_checked_while_out.js` | 你不在的时候<br>`special:home_checked_while_out` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `identity_query_local.js` | 本地执法复核来历<br>`special:identity_query_local` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `identity_trace_accumulates.js` | 身份痕迹累积<br>`special:identity_trace_accumulates` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `info_vigil_eve.js` | 守夜<br>`special:info_vigil_eve` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `last_interlock_warming.js` | 保障机制升温<br>`special:last_interlock_warming` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_ally_price.js` | 盟友的价码<br>`special:mayor_ally_price` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_bypass_drift.js` | 无人承接的秩序<br>`special:mayor_bypass_drift` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_crisis_stage.js` | 危机给了市长舞台<br>`special:mayor_crisis_stage` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `mayor_public_stand.js` | 公开担当时刻<br>`special:mayor_public_stand` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `police_obedience_shift.js` | 警察转向<br>`special:police_obedience_shift` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `public_fact_cross_dept.js` | 公共事实跨部门<br>`special:public_fact_cross_dept` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `receipt_comes_unsigned.js` | 没有署名的回执<br>`special:receipt_comes_unsigned` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `reset_completed.js` | 遗忘完成<br>`special:reset_completed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `review_becomes_standard.js` | 多出来的手续成了常例<br>`special:review_becomes_standard` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `review_lingers.js` | 多出来的一道手续<br>`special:review_lingers` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `shift_ledger_discrepancy.js` | 班次账对不上<br>`special:shift_ledger_discrepancy` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_exposed.js` | 整肃图谋被揭穿<br>`special:silo1_purge_exposed` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_omen.js` | 本地整肃征兆<br>`special:silo1_purge_omen` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_purge_softened.js` | 被动过的名册<br>`special:silo1_purge_softened` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `silo1_ultimatum_cross.js` | 一号地堡通牒<br>`special:silo1_ultimatum_cross` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `strike_reconnaissance.js` | 外部投送侦察<br>`special:strike_reconnaissance` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `termination_channel_disrupted.js` | 终止信道被干扰<br>`special:termination_channel_disrupted` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `termination_channel_test.js` | 终止链路自检<br>`special:termination_channel_test` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `verification_receipt.js` | 核验回执<br>`special:verification_receipt` | 0/0 | 0/0 | 0 | 均未触发 |
+| special | `escape_window_open.js` | 开窗<br>`special:escape_window_open` | 0/0 | 1/1 | 84 | 仅 normal |
+| special | `escape_window_orderly_yield.js` | 轮班表的利息<br>`special:escape_window_orderly_yield` | 0/0 | 1/1 | 87 | 仅 normal |
+| special | `fracture_confirmed.js` | 断层确认<br>`special:fracture_confirmed` | 5/5 | 2/2 | 95 | 双口径 |
+| special | `underground_coordination.js` | 地下协调网络<br>`special:underground_coordination` | 5/14 | 5/10 | 83 | 双口径 |
+| special | `negotiation_compromise_weight.js` | 妥协的分量<br>`special:negotiation_compromise_weight` | 0/0 | 6/6 | 33 | 仅 normal |
+| special | `charter_defer_knock.js` | 第二次敲门<br>`special:charter_defer_knock` | 0/0 | 11/11 | 7 | 仅 normal |
+| special | `charter_accept_momentum.js` | 起草会的账<br>`special:charter_accept_momentum` | 0/0 | 12/12 | 6 | 仅 normal |
+| special | `route_accept_cost_due.js` | 路线的账<br>`special:route_accept_cost_due` | 0/0 | 12/12 | 29 | 仅 normal |
+| special | `route_confirmed.js` | 路线成形<br>`special:route_confirmed` | 0/0 | 12/12 | 24 | 仅 normal |
+| special | `route_survey_step.js` | 勘察：丈量大山的心脏<br>`special:route_survey_step` | 0/0 | 12/12 | 24 | 仅 normal |
+| special | `charter_decline_reroute.js` | 材料流向市长圈层<br>`special:charter_decline_reroute` | 0/0 | 17/17 | 5 | 仅 normal |
+| special | `info_fact_fading.js` | 淡忘预警<br>`special:info_fact_fading` | 0/0 | 17/17 | 95 | 仅 normal |
+| special | `mayor_evidence_step.js` | 喂证：责任链材料进 Mayor 圈层<br>`special:mayor_evidence_step` | 0/0 | 17/551 | 1 | 仅 normal |
+| special | `accusation_reaches_the_table.js` | 收走的是草稿<br>`special:accusation_reaches_the_table` | 0/0 | 18/18 | 50 | 仅 normal |
+| special | `accusation_widens.js` | 名单继续变长<br>`special:accusation_widens` | 0/0 | 18/18 | 53 | 仅 normal |
+| special | `charter_draft_convened.js` | 起草会议召开<br>`special:charter_draft_convened` | 0/0 | 18/18 | 3 | 仅 normal |
+| special | `charter_draft_step.js` | 起草步骤：供证不代笔<br>`special:charter_draft_step` | 0/0 | 18/864 | 1 | 仅 normal |
+| special | `charter_supporter_accused.js` | 指控支持者<br>`special:charter_supporter_accused` | 0/0 | 18/18 | 49 | 仅 normal |
+| special | `procedural_wall.js` | 程序派的墙<br>`special:procedural_wall` | 0/0 | 18/18 | 30 | 仅 normal |
+| special | `wall_gets_a_second_review.js` | 墙又退回一页<br>`special:wall_gets_a_second_review` | 0/0 | 18/18 | 31 | 仅 normal |
+| special | `wall_locks_from_inside.js` | 门从里面闩死了<br>`special:wall_locks_from_inside` | 0/0 | 18/18 | 34 | 仅 normal |
+| special | `pro_foreign_awakening.js` | 亲外思潮觉醒<br>`special:pro_foreign_awakening` | 8/8 | 20/22 | 32 | 双口径 |
+| special | `open_discourse_milestone.js` | 开放表达里程碑<br>`special:open_discourse_milestone` | 3/5 | 21/29 | 33 | 双口径 |
+| special | `public_cleaning_sentence.js` | 公开清洁判决<br>`special:public_cleaning_sentence` | 3/3 | 21/22 | 33 | 双口径 |
+| special | `route_second_window.js` | 第二扇窗<br>`special:route_second_window` | 0/0 | 23/23 | 28 | 仅 normal |
+| special | `negotiation_rupture_echo.js` | 断线的回声<br>`special:negotiation_rupture_echo` | 0/0 | 28/28 | 29 | 仅 normal |
+| special | `volunteers_stop_asking.js` | 想走的人不再来问<br>`special:volunteers_stop_asking` | 0/0 | 31/31 | 45 | 仅 normal |
+| special | `archive_purge_order.js` | 档案清洗令<br>`special:archive_purge_order` | 35/105 | 35/105 | 1 | 双口径 |
+| special | `archive_salvage_operation.js` | 档案打捞<br>`special:archive_salvage_operation` | 35/694 | 35/700 | 18 | 双口径 |
+| special | `bailiff_dispatch_evidence_a.js` | 法警调度记录：深夜调令<br>`special:bailiff_dispatch_evidence_a` | 0/0 | 35/35 | 7 | 仅 normal |
+| special | `bailiff_dispatch_evidence_b.js` | 法警调度记录：越区执法<br>`special:bailiff_dispatch_evidence_b` | 0/0 | 35/35 | 2 | 仅 normal |
+| special | `copies_distributed.js` | 副本离手<br>`special:copies_distributed` | 0/0 | 35/35 | 16 | 仅 normal |
+| special | `crosscheck_goes_void.js` | 核对就此作废<br>`special:crosscheck_goes_void` | 0/0 | 35/35 | 43 | 仅 normal |
+| special | `crosscheck_under_inquiry.js` | 只剩下一卷<br>`special:crosscheck_under_inquiry` | 0/0 | 35/35 | 40 | 仅 normal |
+| special | `custody_trail_goes_cold.js` | 材料彻底失去下落<br>`special:custody_trail_goes_cold` | 0/0 | 35/35 | 43 | 仅 normal |
+| special | `custody_window_closes.js` | 这条队不在了<br>`special:custody_window_closes` | 0/0 | 35/35 | 40 | 仅 normal |
+| special | `departure_willingness.js` | 想走的人<br>`special:departure_willingness` | 35/105 | 35/105 | 24 | 双口径 |
+| special | `distortion_goes_unchecked.js` | 没人再对原件<br>`special:distortion_goes_unchecked` | 0/0 | 35/35 | 39 | 仅 normal |
+| special | `distortion_sets_in.js` | 走样的版本成了唯一版本<br>`special:distortion_sets_in` | 0/0 | 35/35 | 42 | 仅 normal |
+| special | `energy_rolling_blackout.js` | 分区轮流停电<br>`special:energy_rolling_blackout` | 35/764 | 35/770 | 8 | 双口径 |
+| special | `evidence_custody_delay.js` | 延迟执行<br>`special:evidence_custody_delay` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `first_receiver_verifies.js` | 接收者核验<br>`special:first_receiver_verifies` | 0/0 | 35/35 | 52 | 仅 normal |
+| special | `geothermal_surge.js` | 地热脉冲<br>`special:geothermal_surge` | 35/687 | 35/698 | 18 | 双口径 |
+| special | `grief_release_ritual.js` | 灾后互助<br>`special:grief_release_ritual` | 35/2010 | 35/2057 | 2 | 双口径 |
+| special | `history_burden_awakened.js` | 历史包袱觉醒<br>`special:history_burden_awakened` | 35/105 | 35/105 | 1 | 双口径 |
+| special | `hydroponics_mutant_strain.js` | 变异株选育<br>`special:hydroponics_mutant_strain` | 35/105 | 35/105 | 18 | 双口径 |
+| special | `independent_receivers_met.js` | 独立接收者达标<br>`special:independent_receivers_met` | 0/0 | 35/35 | 2 | 仅 normal |
+| special | `intermediary_turns_away.js` | 中间人改口<br>`special:intermediary_turns_away` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `judicial_crosscheck.js` | 案卷对上了<br>`special:judicial_crosscheck` | 0/0 | 35/36 | 37 | 仅 normal |
+| special | `labor_conscription.js` | 强制轮班<br>`special:labor_conscription` | 35/457 | 35/468 | 50 | 双口径 |
+| special | `line_routine_checksum.js` | 例行校验<br>`special:line_routine_checksum` | 0/0 | 35/35 | 42 | 仅 normal |
+| special | `living_chain_confirmed.js` | 活链确认<br>`special:living_chain_confirmed` | 0/0 | 35/35 | 13 | 仅 normal |
+| special | `materials_cannibalization.js` | 底层设施拆解<br>`special:materials_cannibalization` | 35/803 | 35/805 | 2 | 双口径 |
+| special | `network_data_cache.js` | 邻堡数据缓存<br>`special:network_data_cache` | 35/35 | 35/35 | 25 | 双口径 |
+| special | `normalcy_hardens.js` | 常态硬化<br>`special:normalcy_hardens` | 35/432 | 35/436 | 37 | 双口径 |
+| special | `order_chain_breach.js` | 规则断点<br>`special:order_chain_breach` | 0/0 | 35/35 | 1 | 仅 normal |
+| special | `outside_signal.js` | 接收到外部信号<br>`special:outside_signal` | 35/803 | 35/840 | 1 | 双口径 |
+| special | `pre_fall_choice.js` | 覆灭前夕：最后一次先听谁的<br>`special:pre_fall_choice` | 33/66 | 35/70 | 85 | 双口径 |
+| special | `pre_fall_echo.js` | 那一夜的余波<br>`special:pre_fall_echo` | 0/0 | 35/35 | 88 | 仅 normal |
+| special | `receiver_backs_off.js` | 把手缩了回去<br>`special:receiver_backs_off` | 0/0 | 35/35 | 31 | 仅 normal |
+| special | `replication_progress.js` | 复制推进<br>`special:replication_progress` | 0/0 | 35/1120 | 1 | 仅 normal |
+| special | `requisition_held_at_desk.js` | 领用单压在桌上<br>`special:requisition_held_at_desk` | 0/0 | 35/35 | 24 | 仅 normal |
+| special | `reset_omen_census.js` | 异常普查<br>`special:reset_omen_census` | 35/105 | 35/105 | 13 | 双口径 |
+| special | `retelling_distortion.js` | 走样的转述<br>`special:retelling_distortion` | 0/0 | 35/35 | 37 | 仅 normal |
+| special | `roster_checked_again.js` | 名册又被核了一遍<br>`special:roster_checked_again` | 0/0 | 35/35 | 46 | 仅 normal |
+| special | `share_meets_closed_door.js` | 递不进去<br>`special:share_meets_closed_door` | 0/0 | 35/35 | 6 | 仅 normal |
+| special | `silo18_digging_signal.js` | IT 信号：地层掘进震动<br>`special:silo18_digging_signal` | 35/70 | 35/70 | 50 | 双口径 |
+| special | `silo18_green_reconnaissance.js` | 侦察数据外泄：毒区之外有绿色<br>`special:silo18_green_reconnaissance` | 35/70 | 35/70 | 65 | 双口径 |
+| special | `silo18_refuser_crossed.js` | 强信号：拒洁者走出了视野<br>`special:silo18_refuser_crossed` | 35/70 | 35/70 | 16 | 双口径 |
+| special | `silo18_rumor_it_takeover.js` | 谣言：邻堡市长暴毙，IT 接管<br>`special:silo18_rumor_it_takeover` | 35/70 | 35/70 | 7 | 双口径 |
+| special | `silo18_rumor_regime.js` | 谣言：邻堡政权更迭<br>`special:silo18_rumor_regime` | 35/70 | 35/70 | 39 | 双口径 |
+| special | `silo18_rumor_sheriff.js` | 谣言：邻堡治安官出堡清洁<br>`special:silo18_rumor_sheriff` | 35/70 | 35/70 | 4 | 双口径 |
+| special | `silo18_rumor_uprising.js` | 谣言：邻堡起义被镇压<br>`special:silo18_rumor_uprising` | 35/70 | 35/70 | 29 | 双口径 |
+| special | `silo18_silence.js` | 邻堡静默<br>`special:silo18_silence` | 34/68 | 35/70 | 79 | 双口径 |
+| special | `silo1_fallout.js` | 静默余波<br>`special:silo1_fallout` | 32/32 | 35/70 | 97 | 双口径 |
+| special | `stairwell_rumor_cascade.js` | 楼梯间流言网<br>`special:stairwell_rumor_cascade` | 35/102 | 35/103 | 25 | 双口径 |
+| special | `structural_reinforcement.js` | 底层结构加固<br>`special:structural_reinforcement` | 35/158 | 35/171 | 25 | 双口径 |
+| special | `terms_thin_out.js` | 条款少了几个名字<br>`special:terms_thin_out` | 0/0 | 35/35 | 36 | 仅 normal |
+| special | `ultimatum_aftermath.js` | 通牒余波<br>`special:ultimatum_aftermath` | 35/35 | 35/35 | 52 | 双口径 |
