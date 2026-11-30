@@ -168,6 +168,28 @@
 
 **验收（写入 G2 观测账）**：信息/约章局在 25–85 月内平均可见中期事件由 7.17 降到 5.33，同时平均看到 6.25 条反制耦合事件；T3-2 窗口内分享月的复制心跳出现断档（`replication_progress` 被抑制）；所有新事件在同种子双跑中点火月一致。注意：`archive_access_trail` 在 T3-2 监视窗口内会提前到约 19 月点火，25–85 窗口账显示 0 是窗口过滤，不是未点火（复跑日志中可看到该月 `档案复查开始` 后紧接 `调阅留痕`）。
 
+### 4.6 第二批：中期事件的反制余波（2026-11-30）
+
+第一批让 4 条中期事件读上了反制账本（`first_receiver_verifies`／`clause_copies_circulate`／`verification_receipt`／`archive_access_trail`），其余 8 条仍只在无反制干扰时按原样点火。第二批不新写机制，只给这 8 条各补一条**后续链**：正常节点照旧先发生，反制状态留下痕迹后，再由一条余波节点把"世界在回手"写进同一件事的后果里。全部为 `ONCE`，共 8 条，符合 §6.4 后续批次 ≤8／批的密度约束。
+
+| 前序中期事件 | 反制状态（只读） | 后续链事件 | 后果形态 |
+| --- | --- | --- | --- |
+| `fact_cited_absent` | T1-3 关系冷却生效中 | `citation_goes_unattributed` | 引用扩散但出处变薄：历史包袱、恐慌 |
+| `retelling_distortion` | T1-3 关系冷却生效中 | `distortion_goes_unchecked` | 纠偏停摆：部门张力、恐慌 |
+| `procedural_wall` | T1-3 关系冷却生效中 | `wall_gets_a_second_review` | 第二次退件：部门张力、恐慌、组织怀疑度 |
+| `judicial_crosscheck` | T3-2 监视痕迹（键保留即可） | `crosscheck_under_inquiry` | 案卷被调走：历史包袱、张力、恐慌 |
+| `line_routine_checksum` | T3-2 监视痕迹（IT） | `checksum_goes_silent` | 例行校验缺席：恐慌、张力 |
+| `charter_supporter_accused` | T3-2 监视痕迹（任一部门） | `accusation_reaches_the_table` | 起草桌被收：凝聚、恐慌、组织怀疑度 |
+| `evidence_custody_delay` | T2-4 保障侵蚀（一次性） | `custody_window_closes` | 队列被转走：历史包袱、恐慌、组织怀疑度 |
+| `desk_temporarily_handed_over`／`home_checked_while_out` | T3-1b 灰置月数归零后 | `review_lingers` | 多一道手续：张力、恐慌、历史包袱 |
+
+三条口径：
+
+1. **窗口与痕迹的区别**：T1-3/T2-4 读"当前仍在生效"（关系冷却 >0、`guarantee_eroded`）；T3-2 的监视窗口只有 3 个月，远早于这些中期事件，后续链读的是"该部门被问过话"这一历史痕迹（`contact_watch` 键保留、月数已归零），不声称当前仍在监视。第一批的 `first_receiver_verifies`／`receiver_backs_off` 仍按"当前生效"判定，窗口归零后恢复正常分支。
+2. **确定性**：后续链读既有 `CountermeasureState` 与内容完成键，不新增字段、不抽 RNG；同种子同操作逐字节一致。
+3. **不耦合 `info_fact_fading`**：淡忘由 `0.005/月` 与成熟计数决定，T3-2 只封 3 个月（0.015 的 B 变化），把它写成淡忘的前置属于伪耦合（[27 §10.2](./27-midgame-event-observation.md)）。该事件保持原样，不新增余波。
+4. **错峰**：后续链相对前序事件分别延迟 1–3 个月（`monthsSinceEventGte`），把同一批前序事件在 37–39 月集中点火的情况摊开，避免同月叠出三条同类故事。
+
 ## 5. 藏在日常小动作里：呈现通道纪律
 
 【裁决】反制的呈现必须是玩家从已有叙事与日常反馈里**读出来**的，不能靠一条"你被发现了"的提示。反制事件就是"一些不属于任何流程的小事同时发生了"（[agent_erasure_staged.js](../../events/special/agent_erasure_staged.js) 既有文案范式）。

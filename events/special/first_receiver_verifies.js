@@ -37,7 +37,9 @@ defineEvent({
         }
       }
       for (var dept in watch) {
-        return false;
+        if (watch[dept] > 0) {
+          return false;
+        }
       }
       for (var i = 0; i < profs.length; i++) {
         var bs = profs[i].beliefs || [];
