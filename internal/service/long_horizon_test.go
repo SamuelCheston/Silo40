@@ -646,15 +646,16 @@ func captureCensusEnding(target *model.Silo, tick *model.TickResult, month int, 
 // 只输出分布)：多组种子 × 多条路线，统计终局月份与结局类型，用来判断「37 月
 // 终局」是个例还是普遍现象。路线用玩家侧真值 Θ 的月度策略近似：
 //
-//	SILO40_ENDING_SEEDS=6        每组路线使用的种子数 (2300..2300+N-1)
-//	SILO40_ENDING_CAP_MONTHS=96  单局上限；到上限仍未终局记为 censored
-//	SILO40_ENDING_PLAY=zero      zero=零输入；active=每月可点动作卡点到 AP 用尽
+//	SILO40_ENDING_SEEDS=6       每组路线使用的种子数 (2300..2300+N-1)
+//	SILO40_ENDING_CAP_MONTHS=1200 单局上限；仅作防死循环护栏，不是游戏地平线
+//	                            (ADR-0022：不设时长窗口，终局事件发生即结算)
+//	SILO40_ENDING_PLAY=zero     zero=零输入；active=每月可点动作卡点到 AP 用尽
 func TestLongHorizonEndingCensus(t *testing.T) {
 	if os.Getenv("SILO40_LONG_HORIZON") == "" {
 		t.Skip("set SILO40_LONG_HORIZON=1 to run the ending census")
 	}
 	seeds := longHorizonEnvInt(t, "SILO40_ENDING_SEEDS", 5)
-	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 96)
+	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 1200)
 	playMode := strings.TrimSpace(os.Getenv("SILO40_ENDING_PLAY"))
 	if playMode == "" {
 		playMode = "zero"
@@ -958,13 +959,13 @@ func censusRotatingDept(svc *GameService, month int) string {
 //
 //	SILO40_LONG_HORIZON=1
 //	SILO40_ENDING_SEEDS=5
-//	SILO40_ENDING_CAP_MONTHS=240
+//	SILO40_ENDING_CAP_MONTHS=1200  仅作防死循环护栏，不是游戏地平线 (ADR-0022)
 func TestLongHorizonEndingCensusClickAll(t *testing.T) {
 	if os.Getenv("SILO40_LONG_HORIZON") == "" {
 		t.Skip("set SILO40_LONG_HORIZON=1 to run the ending census")
 	}
 	seeds := longHorizonEnvInt(t, "SILO40_ENDING_SEEDS", 5)
-	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 240)
+	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 1200)
 	routes := []struct {
 		name      string
 		hold      float64
