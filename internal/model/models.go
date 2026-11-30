@@ -116,7 +116,6 @@ type Agent struct {
 	Traits            []string     `gorm:"type:text;serializer:json" json:"traits"` // 特质 (如: "地堡土著", "一号地堡密使")
 	Ambition          float64      `gorm:"default:0.0" json:"ambition"`             // 野心 (开局定死，仅事件可改)
 	Influence         float64      `gorm:"default:0.0" json:"influence"`            // 个人影响力
-	PoliticalPoints   float64      `gorm:"default:0.0" json:"political_points"`     // 政治点数
 	ActionPoints      float64      `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
 	PropagandaLevel   float64      `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
 	SuspicionLevel    float64      `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数

@@ -725,7 +725,6 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 			"political_prestige": ctx.Actor.PoliticalPrestige(),
 			"ambition":           ctx.Actor.Ambition(),
 			"influence":          ctx.Actor.Influence(),
-			"political_points":   ctx.Actor.PoliticalPoints(),
 			"propaganda_level":   ctx.Actor.PropagandaLevel(),
 			"traits":             append([]string(nil), ctx.Actor.Traits()...),
 			"known_fragments":    append([]string(nil), ctx.Actor.KnownFragments()...),
@@ -1153,8 +1152,6 @@ func (e *GameEngine) applyActorMetricDelta(actor *ActorView, field string, delta
 		actor.SetAmbition(clamp01(actor.Ambition() + delta))
 	case "influence":
 		actor.SetInfluence(clamp01(actor.Influence() + delta))
-	case "political_points":
-		actor.SetPoliticalPoints(math.Max(0, actor.PoliticalPoints()+delta))
 	case "propaganda_level":
 		actor.SetPropagandaLevel(math.Max(0, actor.PropagandaLevel()+delta))
 	}
@@ -1175,8 +1172,6 @@ func (e *GameEngine) applyActorMetricSet(actor *ActorView, field string, value f
 		actor.SetAmbition(clamp01(value))
 	case "influence":
 		actor.SetInfluence(clamp01(value))
-	case "political_points":
-		actor.SetPoliticalPoints(math.Max(0, value))
 	case "propaganda_level":
 		actor.SetPropagandaLevel(math.Max(0, value))
 	}

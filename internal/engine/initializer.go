@@ -210,7 +210,6 @@ func CreateInitialAgent(name, profession string, traitIds []string, silo *model.
 		Traits:            []string{},
 		Ambition:          0.1,
 		Influence:         0.1,
-		PoliticalPoints:   0,
 		ActionPoints:      50,
 		PropagandaLevel:   0.0,
 		SuspicionLevel:    0.0,

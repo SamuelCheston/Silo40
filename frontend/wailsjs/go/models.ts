@@ -420,7 +420,6 @@ export namespace model {
 	    traits: string[];
 	    ambition: number;
 	    influence: number;
-	    political_points: number;
 	    action_points: number;
 	    propaganda_level: number;
 	    suspicion_level: number;
@@ -448,7 +447,6 @@ export namespace model {
 	        this.traits = source["traits"];
 	        this.ambition = source["ambition"];
 	        this.influence = source["influence"];
-	        this.political_points = source["political_points"];
 	        this.action_points = source["action_points"];
 	        this.propaganda_level = source["propaganda_level"];
 	        this.suspicion_level = source["suspicion_level"];

@@ -42,10 +42,6 @@ defineMechanics([
         mutations.push({ type: "actor_metric_set", field: "influence", value: next });
       }
 
-      if (ctx.actor.kind === "PLAYER") {
-        mutations.push({ type: "actor_metric_delta", field: "political_points", value: prestige * 0.1 * deltaYears });
-      }
-
       // AP 经济 (TODO(balance))：两个口径合并后的取值——
       // 1) 17-information-economy §3：流通动词 (成本 2–4) 必须可持续跑赢恒定淡忘，
       //    校准为年恢复 36 (~3/月)；

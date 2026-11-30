@@ -547,13 +547,7 @@ func (e *GameEngine) UpdateActorState(view *ActorView, silo *model.Silo, deltaYe
 		}
 	}
 
-	// 5. 给予政治点数 (仅玩家特工) 和行动点数 (AP)
-	const pointGainRate = 0.1
-	if view.IsPlayer() {
-		view.SetPoliticalPoints(view.PoliticalPoints() + prestige*pointGainRate*deltaYears)
-	}
-
-	// 行动点数恢复：基础恢复 10 点/年，受威望加成
+	// 5. 给予行动点数 (AP)：基础恢复 10 点/年，受威望加成
 	apGainRate := 10 + (prestige * 0.05)
 	view.SetActionPoints(view.ActionPoints() + apGainRate*deltaYears)
 	// 设置 AP 上限
