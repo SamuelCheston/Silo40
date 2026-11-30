@@ -953,11 +953,19 @@ func (e *GameEngine) ApplyMutation(silo *model.Silo, agent *model.Agent, actorRe
 				// 20 §3.2：leak 观察按年-月去重，同月重复流通不刷反制确信。
 				AbsorbLeakObservation(DefaultInformationConfig(), &prof.Beliefs, mutation.Fragment, mutation.Source, silo.CurrentYear, silo.CurrentMonth, mutation.Value)
 			} else {
-				AbsorbSharedFact(DefaultInformationConfig(), &prof.Beliefs, mutation.Fragment, mutation.Source, mutation.Value)
+				cfg := DefaultInformationConfig()
+				absorbed := AbsorbSharedFact(cfg, &prof.Beliefs, mutation.Fragment, mutation.Source, mutation.Value)
 				// 28 篇 §3：玩家分享让部门"知道"了一件事，记入影子印记；
 				// 泄漏事实是暴露不是塑造，不计入。
 				if actorRef.Kind == ActorPlayer {
 					addPlayerImprint(prof, mutation.Value*playerImprintPerShare)
+					// 28 篇 P1：部门吸收后自身信念达到传播地板，才把这条事实接进
+					// 可再传播层，使其能被该部门的 NPC 继续分享出去。弱分享不接。
+					if absorbed {
+						if belief := BeliefIn(&prof.Beliefs, mutation.Fragment); belief != nil && belief.B >= cfg.QualRumor {
+							addProfessionKnownFragment(prof, mutation.Fragment)
+						}
+					}
 				}
 			}
 		}
