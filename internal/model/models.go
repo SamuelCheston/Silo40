@@ -593,8 +593,9 @@ type World struct {
 	// OutboundSignals 跨堡出站投递日志 (G7)：派发阶段按 (到期月, Seq) 顺序
 	// 追加，因此整个日志本身即确定性有序。外溢结算只读它，不改写投递。
 	OutboundSignals []OutboundSignal `gorm:"type:text;serializer:json" json:"outbound_signals,omitempty"`
-	// LastEndingAudit 最近一次终局仲裁记录 (含"继续模拟"的空池裁决)，
-	// 供结局体系 12 §9 的解释性审计；不影响任何模拟状态。
+	// LastEndingAudit 最近一次真正结算的终局仲裁记录；"继续模拟"的空池裁决
+	// 不写，避免用空壳覆盖已有审计。供结局体系 12 §9 的解释性审计；不影响
+	// 任何模拟状态。
 	LastEndingAudit *EndingDecision `gorm:"type:text;serializer:json" json:"last_ending_audit,omitempty"`
 	// MainLine 当下主线 (线信息架构)：玩家实际在走的那条结局线。由里程碑
 	// 事实确定性推出 (最深者胜，平层取最近推进)，不参与任何结算；空 = 未定。

@@ -63,6 +63,15 @@ const endingTitle: Record<string, string> = {
     AGENT_COMPROMISED: '《除名》',
 };
 
+// 加权候选结局。P0 硬失败不进入加权，Scores 全为 0；此时隐藏权重面板，
+// 避免结局面板出现一排无意义的 0.00（审计数据仍在 decision.excluded 里）。
+const weightedEndingIds = ['INFORMATION', 'REBELLION', 'RULE_OF_LAW', 'TIME', 'PERSONAL_RULE', 'EXCLUSIONIST'];
+
+function hasWeightedScores(decision: any): boolean {
+    if (!decision || !decision.scores) return false;
+    return weightedEndingIds.some((id) => (decision.scores[id] || 0) > 0);
+}
+
 // 结局回读的线名：与 endingTitle 同一套正典书名，键是服务端下发的线 ID。
 // Line 为空的条目（失败征兆、跨线反制）不显示线徽章。
 const recapLineTitle: Record<string, string> = {
@@ -605,7 +614,7 @@ function App() {
                                         </Text>
                                     </Box>
                                 )}
-                                {silo.victory_status.decision && (
+                                {silo.victory_status.decision && hasWeightedScores(silo.victory_status.decision) && (
                                     <Box mt={3} p={3} bg="white" borderRadius="md">
                                         <Text fontSize="sm" fontWeight="bold">多主体权重分流 · 配置 v{silo.victory_status.decision.config_version}</Text>
                                         <Text fontSize="xs" color="gray.600" mt={1}>

@@ -336,7 +336,10 @@ func testDeathPhysicalStrikePlayableFromNewGame(t *testing.T, archetype string) 
 			observed[key] = true
 			observedAt[key] = gameTimestamp(svc.silo.CurrentYear, svc.silo.CurrentMonth)
 			if key == "crisis:bombing_terminal" && svc.gameOver() {
-				t.Fatalf("bombing was first observed after game over: status=%+v", svc.silo.VictoryStatus)
+				// 物理投送的完成键本身就是 P0 DEATH 事实：结算与事件在同一
+				// 月度结算里发生，观察点在 PassTime 之后，因此这里允许同刻
+				// “已结算”。仍要求它是本局的 DEATH 原因（见下方 Selected）。
+				t.Logf("bombing settled DEATH in the same monthly tick: status=%+v", svc.silo.VictoryStatus)
 			}
 			t.Logf("%s fired at %d-%02d: rebellion=%.3f energy=%.0f supplies=%.0f population=%d suspicion=%.3f game_over=%t",
 				key, svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.silo.Rebellion,
