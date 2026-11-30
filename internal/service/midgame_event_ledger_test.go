@@ -996,7 +996,9 @@ func midgameEventLine(id string) string {
 	case "clause_copies_circulate", "procedural_wall", "charter_supporter_accused", "evidence_custody_delay":
 		return "约章"
 	case "archive_access_trail":
-		return "身份"
+		// 属共证 8 件，但入口前置在身份线；单列以免把“没做秘密行动”误读成
+		// “共证线本身点不着”。
+		return "共证·身份入口"
 	default:
 		return "共证"
 	}

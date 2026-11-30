@@ -68,6 +68,8 @@ go test ./internal/service -run '^TestMidgameEventLedger$' -v -timeout 45m
 ## 4. 逐事件点火率（25–85）
 
 > “线内”分母：约章事件取 pact-open+pact-lock（4 局），共证取 info+pact（6 局），身份取 covert（2 局）。跨线对比局不计入线内率。
+>
+> 说明：`archive_access_trail` 在事件分册里属于共证 8 件之一，但它的入口前置在身份线（`identity_trace_accumulates` → `archive_review_opened`），所以本表把它单列为“身份入口”，线内分母取 covert 2 局；其余 7 件共证事件的分母仍是 6 局信息/约章局。
 
 | 事件 | 线 | 点火（全部/线内） | 触发月（局：月） | 未点火局的首道/主要挡住条件 |
 | --- | --- | --- | --- | --- |
