@@ -211,6 +211,46 @@
       "available": {}
     },
     {
+      "id": "CITATION_TRACE_SOURCE",
+      "unlock": { "event_completed": "special:citation_goes_unattributed" },
+      "available": {}
+    },
+    {
+      "id": "DISTORTION_RESTORE_ORIGINAL",
+      "unlock": { "event_completed": "special:distortion_goes_unchecked" },
+      "available": {}
+    },
+    {
+      "id": "CROSSCHECK_REQUEST_COPY",
+      "unlock": { "event_completed": "special:crosscheck_under_inquiry" },
+      "available": {}
+    },
+    {
+      "id": "CHECKSUM_REOPEN_LINE",
+      "unlock": { "event_completed": "special:checksum_goes_silent" },
+      "available": {}
+    },
+    {
+      "id": "ACCUSATION_STAND_WITH_DRAFTERS",
+      "unlock": { "event_completed": "special:accusation_reaches_the_table" },
+      "available": {}
+    },
+    {
+      "id": "WALL_RESUBMIT_WITH_NOTE",
+      "unlock": { "event_completed": "special:wall_gets_a_second_review" },
+      "available": {}
+    },
+    {
+      "id": "CUSTODY_REQUEST_RECEIPT",
+      "unlock": { "event_completed": "special:custody_window_closes" },
+      "available": {}
+    },
+    {
+      "id": "REVIEW_ACCEPT_EXTRA_STEP",
+      "unlock": { "event_completed": "special:review_lingers" },
+      "available": {}
+    },
+    {
       "id": "LEGITIMACY_SURVEY",
       "unlock": {
         "all": [

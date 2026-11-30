@@ -137,6 +137,11 @@ type midgameLedgerRun struct {
 
 	CouplingFires map[string][]int // 反制耦合事件 id → 每次点火的月序号
 
+	// 后续链的玩家可见反馈：链 id → 该局首次看到对应动作卡的月序号。
+	// 只有 8 条第二批后续链有玩家回应动作；第一批耦合节点没有动作卡。
+	ChainVisible map[string][]int
+	ChainEnabled map[string][]int
+
 	Samples map[int]*midgameSample
 
 	// 反制四档
@@ -194,6 +199,8 @@ func newMidgameRecorder(t *testing.T, strategy string, seed int64, profession st
 		StartAbs:            svc.silo.CurrentYear*12 + svc.silo.CurrentMonth,
 		Fires:               map[string][]int{},
 		CouplingFires:       map[string][]int{},
+		ChainVisible:        map[string][]int{},
+		ChainEnabled:        map[string][]int{},
 		Samples:             map[int]*midgameSample{},
 		WatchActiveMonths:   map[int]bool{},
 		CoolingActiveMonths: map[int]bool{},
@@ -301,13 +308,30 @@ func (r *midgameRecorder) observe() {
 		r.lastEventCount[id] = c
 	}
 
+	firedThisObserve := map[string]bool{}
 	for _, id := range countermeasureCouplingEventIDs {
 		c := r.triggerCount("special", id)
 		prev := r.lastCouplingCount[id]
 		for k := 0; k < c-prev; k++ {
 			r.CouplingFires[id] = append(r.CouplingFires[id], month)
+			firedThisObserve[id] = true
 		}
 		r.lastCouplingCount[id] = c
+	}
+	// 后续链点火当刻记录玩家侧是否出现可选动作卡：这是“玩家看得见”的直接
+	// 证据，区别于只有内容账本计数增加。每条链每局只记首次可见月。
+	for _, pair := range countermeasureChainActionPairs {
+		if !firedThisObserve[pair.Chain] || len(r.ChainVisible[pair.Chain]) > 0 {
+			continue
+		}
+		meta := r.meta(pair.Action)
+		if meta == nil {
+			continue
+		}
+		r.ChainVisible[pair.Chain] = append(r.ChainVisible[pair.Chain], month)
+		if meta.Enabled {
+			r.ChainEnabled[pair.Chain] = append(r.ChainEnabled[pair.Chain], month)
+		}
 	}
 
 	cm := r.svc.silo.Countermeasure
@@ -1240,6 +1264,25 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 			midgameOrDash(strings.Join(strats, "、")))
 	}
 
+	fmt.Fprintf(&b, "\n## 二之三、后续链的玩家可见形式（12 局）\n\n")
+	fmt.Fprintf(&b, "> 只记链点火当刻动作面板里是否出现对应的回应动作卡（观测不代打）。可见＝卡片出现；可执行＝AP 足够且未被门禁挡住。\n\n")
+	fmt.Fprintf(&b, "| 后续链 | 玩家动作 | 首次可见（局：月） | 可见局数 | 可执行局数 |\n")
+	fmt.Fprintf(&b, "| --- | --- | --- | --- | --- |\n")
+	for _, pair := range countermeasureChainActionPairs {
+		seens := []string{}
+		enabledRuns := 0
+		for _, r := range runs {
+			if months := r.ChainVisible[pair.Chain]; len(months) > 0 {
+				seens = append(seens, fmt.Sprintf("%s/%d:%d", r.Strategy, r.Seed, months[0]))
+			}
+			if len(r.ChainEnabled[pair.Chain]) > 0 {
+				enabledRuns++
+			}
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %d/%d | %d/%d |\n", pair.Chain, pair.Label,
+			midgameOrDash(strings.Join(seens, "；")), len(seens), len(runs), enabledRuns, len(runs))
+	}
+
 	fmt.Fprintf(&b, "\n## 三、反制四档触发账\n\n")
 	fmt.Fprintf(&b, "| 策略 | 种子 | T1-3 关系冷却 | T2-4 保障侵蚀 | T3-1b 身份灰置 | T3-2 联系人监视 |\n")
 	fmt.Fprintf(&b, "| --- | --- | --- | --- | --- | --- |\n")
@@ -1304,6 +1347,27 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 		couplingAvg /= float64(len(runs))
 	}
 	fmt.Fprintf(&b, "- 一局平均可见反制耦合事件（25–85 去重）：**%.2f / %d**。\n", couplingAvg, len(countermeasureCouplingEventIDs))
+	// 8 条后续链的玩家可见形式：逐局检查动作卡是否在链点火当刻出现。
+	visibleChains := 0
+	missingVisible := []string{}
+	for _, pair := range countermeasureChainActionPairs {
+		seen := false
+		for _, r := range runs {
+			if len(r.ChainVisible[pair.Chain]) > 0 {
+				seen = true
+				break
+			}
+		}
+		if seen {
+			visibleChains++
+		} else {
+			missingVisible = append(missingVisible, pair.Chain)
+		}
+	}
+	fmt.Fprintf(&b, "- 8 条后续链中，**%d 条**在 12 局里出现了玩家可选动作卡。\n", visibleChains)
+	if len(missingVisible) > 0 {
+		fmt.Fprintf(&b, "- 未出现可见动作卡的链：%s（该批策略可能未覆盖其点火条件）。\n", strings.Join(missingVisible, "、"))
+	}
 	// 按事件给一句“几个策略能看到”。
 	for _, id := range midgameEventIDs {
 		seen := []string{}
