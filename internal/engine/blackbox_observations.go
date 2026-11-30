@@ -2,10 +2,11 @@ package engine
 
 // 黑箱观测产生 (22 黑箱学习系列 01 卷 §2.2/§5.2/§7.1)。属观测核心格实现。
 //
-// RNG 纪律 (22-01 §7.3、00 卷裁决 3)：唯一消耗点。每产生信号恰好 3 次
-// DrawFloat64——1 次伪装判定 + 2 次噪声取样 (Box-Muller)；堡按 SiloID 升序
-// (调用方保证)、信号按类型升序固定取样；功能关闭或信号当月不产生 → 零消耗，
-// 与既有 parity 基线逐位一致。
+// RNG 纪律 (22-01 §7.3、00 卷裁决 3；22-05 §6)：每堡每月先消耗 1 次
+// DrawFloat64 推进伪装力度漂移 P (首次为均匀初始化，之后为随机游走步长)，
+// 然后每产生信号恰好 3 次——1 次伪装判定 + 2 次噪声取样 (Box-Muller)；堡按
+// SiloID 升序 (调用方保证)、信号按类型升序固定取样；功能关闭或信号当月不产生
+// → 零消耗，与既有 parity 基线逐位一致。
 //
 // 结构不变性 (23-05 §3.3)：盲区经营注入只改三个标量参数
 // (p_disg_eff/d_k_eff/σ_k_eff)，DrawFloat64 调用次数/顺序与队列结构逐位不变。
@@ -66,17 +67,25 @@ func GenerateBlackBoxObservations(silo *model.Silo) {
 	if silo == nil || !silo.BlackBox.Initialized {
 		return
 	}
-	theta := silo.BlackBox.Theta // Θ' = 4.55 结算后的真值 (4.65 合法输入，22-01 §5.2)
+	theta := silo.BlackBox.Theta                          // Θ' = 4.55 结算后的真值 (4.65 合法输入，22-01 §5.2)
+	tempo := advanceBlackBoxDisguiseTempo(&silo.BlackBox) // 世界侧伪装力度漂移 (22-05 §4.1)，RNG 消耗 1
 	now := GameTime{Year: silo.CurrentYear, Month: silo.CurrentMonth}
 	for _, spec := range bbSignalSpecs {
 		if !blackBoxSignalProduced(silo, spec.signalType) {
 			continue // 当月不产生 → 零 RNG (22-01 §7.3 双重门控)
 		}
 		pDisgEff, dEff, sigmaEff := blackboxInjectionParams(silo, spec, theta)
+		// 22-05 §4.2：真实伪装频率 = 基线 × P（1 号内部只握有基线，视为下限），
+		// 另加一条所有信号共有的粉饰平移。1 号不估计 P、模型里也没有平移项，
+		// 于是 (Θ, P) 不可辨识，后验不收敛到 Θ。
+		pDisgEff = clamp01(pDisgEff * tempo)
+		// 共享粉饰偏置：所有信号共有的「一切正常」平移，随 P 超出基线的部分增长；
+		// 1 号内部没有这一项，会把整条平移误记成 Θ 偏低 (02 §5.3 合规剪影)。
+		facadeBias := BlackBoxDisguiseFacadeBias * blackBoxDisguiseProb(theta) * (tempo - 1)
 		disguised := DrawFloat64() < pDisgEff // RNG 消耗 1：伪装判定
-		bias := 0.0
+		bias := -facadeBias
 		if disguised {
-			bias = -dEff // 把报告粉饰得更平静 (22-01 §5.2)
+			bias -= dEff // 把报告粉饰得更平静 (22-01 §5.2)
 		}
 		eta := boxMuller(DrawFloat64(), DrawFloat64()) // RNG 消耗 2+3：噪声取样
 		// 22-01 §7.1 权威形式：观测是对结算后 Θ' 的带噪读数；「测到的是服从不是
@@ -105,6 +114,24 @@ func blackBoxSignalProduced(silo *model.Silo, signalType string) bool {
 		return true
 	}
 	return false
+}
+
+// advanceBlackBoxDisguiseTempo 推进世界侧伪装力度 P_s(t) (22-05 §4.1)：
+// 首次 (零值) 均匀初始化到 [Lo, Hi]；此后做带弱均值回归的有界随机游走
+// P ← P + κ(P_c − P) + s(2u−1)。恰好消耗 1 次 DrawFloat64，调用点在信号
+// 循环之前，保持堡内抽样顺序确定。P 跨越 1，故偏差方向不恒定。
+func advanceBlackBoxDisguiseTempo(bb *model.Silo1BlackBoxState) float64 {
+	if bb.DisguiseTempo <= 0 {
+		bb.DisguiseTempo = BlackBoxDisguiseTempoLo +
+			(BlackBoxDisguiseTempoHi-BlackBoxDisguiseTempoLo)*DrawFloat64()
+		return bb.DisguiseTempo
+	}
+	u := DrawFloat64()
+	bb.DisguiseTempo = clamp(bb.DisguiseTempo+
+		BlackBoxDisguiseTempoKappa*(BlackBoxDisguiseTempoCenter-bb.DisguiseTempo)+
+		BlackBoxDisguiseTempoStep*(2*u-1),
+		BlackBoxDisguiseTempoLo, BlackBoxDisguiseTempoHi)
+	return bb.DisguiseTempo
 }
 
 // blackboxInjectionParams 23-05 §3.1 注入映射 (零 RNG，确定性)：由堡盲区经营

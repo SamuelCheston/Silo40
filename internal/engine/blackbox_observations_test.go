@@ -24,9 +24,10 @@ func bbTestSilo(theta float64) *model.Silo {
 	return silo
 }
 
-// TestGenerateBlackBoxObservationsSequence 锁定 4.65 的逐位结构：信号类型升序
-// [receipt_delay, execution_gap, line_tone]，每信号恰好 3 次 DrawFloat64
-// (1 伪装判定 + 2 Box-Muller 噪声)，判定先于噪声；观测值与参考流逐位一致。
+// TestGenerateBlackBoxObservationsSequence 锁定 4.65 的逐位结构：先 1 次伪装
+// 力度漂移抽样 (22-05)，再按信号类型升序 [receipt_delay, execution_gap,
+// line_tone] 每信号恰好 3 次 DrawFloat64 (1 伪装判定 + 2 Box-Muller 噪声)，
+// 判定先于噪声；观测值与参考流逐位一致。
 func TestGenerateBlackBoxObservationsSequence(t *testing.T) {
 	const seed = int64(2026)
 	silo := bbTestSilo(0.55)
@@ -34,17 +35,19 @@ func TestGenerateBlackBoxObservationsSequence(t *testing.T) {
 	SetRNG(rand.New(rand.NewSource(seed)))
 	GenerateBlackBoxObservations(silo)
 
-	// 消耗总数锁定为 9 (3 信号 × 3 次)：下一次取样必须等于参考流第 10 抽。
+	// 消耗总数锁定为 1 + 3 信号 × 3 次 = 10：下一次取样必须等于参考流第 11 抽。
 	ref := rand.New(rand.NewSource(seed))
-	for i := 0; i < len(bbSignalSpecs)*3; i++ {
+	for i := 0; i < 1+len(bbSignalSpecs)*3; i++ {
 		ref.Float64()
 	}
 	if got, want := DrawFloat64(), ref.Float64(); got != want {
-		t.Fatalf("RNG 消耗次数不是每信号 3 次：下一抽 %v != 参考第 10 抽 %v", got, want)
+		t.Fatalf("RNG 消耗次数不是 1+每信号 3 次：下一抽 %v != 参考第 11 抽 %v", got, want)
 	}
 
 	// 逐信号重放参考流，校验值/顺序/延迟入队字段。
 	ref = rand.New(rand.NewSource(seed))
+	tempo := BlackBoxDisguiseTempoLo +
+		(BlackBoxDisguiseTempoHi-BlackBoxDisguiseTempoLo)*ref.Float64()
 	wantOrder := []string{
 		model.BlackBoxSignalReceiptDelay,
 		model.BlackBoxSignalExecutionGap,
@@ -62,10 +65,12 @@ func TestGenerateBlackBoxObservationsSequence(t *testing.T) {
 			t.Fatalf("信号 %s 当月应产生", spec.signalType)
 		}
 		pDisg, dEff, sigmaEff := blackboxInjectionParams(silo, spec, silo.BlackBox.Theta)
+		pDisg = clamp01(pDisg * tempo)
+		facadeBias := BlackBoxDisguiseFacadeBias * blackBoxDisguiseProb(silo.BlackBox.Theta) * (tempo - 1)
 		disguised := ref.Float64() < pDisg
-		bias := 0.0
+		bias := -facadeBias
 		if disguised {
-			bias = -dEff
+			bias -= dEff
 		}
 		eta := boxMuller(ref.Float64(), ref.Float64())
 		want := clamp01(silo.BlackBox.Theta + bias + sigmaEff*eta)
@@ -108,6 +113,42 @@ func TestGenerateBlackBoxObservationsGatingZeroRNG(t *testing.T) {
 	}
 	if silo.BlackBox.ObsSeq != 0 {
 		t.Fatalf("门控关闭时 ObsSeq 不得变化：%d", silo.BlackBox.ObsSeq)
+	}
+}
+
+// TestDisguiseTempoBoundedAndSeeded 22-05 §4.1：伪装力度漂移有界、随种子
+// 逐位复现，且同种子两次推进完全一致。
+func TestDisguiseTempoBoundedAndSeeded(t *testing.T) {
+	const seed = int64(2205)
+	run := func() []float64 {
+		SetRNG(rand.New(rand.NewSource(seed)))
+		silo := bbTestSilo(0.6)
+		out := make([]float64, 0, 200)
+		for i := 0; i < 200; i++ {
+			GenerateBlackBoxObservations(silo)
+			out = append(out, silo.BlackBox.DisguiseTempo)
+		}
+		return out
+	}
+	a, b := run(), run()
+	for i := range a {
+		if a[i] != b[i] {
+			t.Fatalf("同种子伪装力度在第 %d 月不一致：%v != %v", i+1, a[i], b[i])
+		}
+		if a[i] < BlackBoxDisguiseTempoLo || a[i] > BlackBoxDisguiseTempoHi {
+			t.Fatalf("伪装力度越界：第 %d 月 %v 不在 [%v, %v]",
+				i+1, a[i], BlackBoxDisguiseTempoLo, BlackBoxDisguiseTempoHi)
+		}
+	}
+	moved := false
+	for i := 1; i < len(a); i++ {
+		if a[i] != a[i-1] {
+			moved = true
+			break
+		}
+	}
+	if !moved {
+		t.Fatal("伪装力度必须随时间漂移，不能恒定")
 	}
 }
 
