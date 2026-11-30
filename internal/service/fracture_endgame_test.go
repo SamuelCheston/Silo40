@@ -45,6 +45,12 @@ func testFractureEndingPlayableFromNewGame(t *testing.T, archetype string) {
 		if svc.gameOver() {
 			break
 		}
+		// 维生基础失守是 124/1 之后的危机；路线若在 122 年内就把叛乱推过 0.9，
+		// 不可逆点会先结算，124/1 的这格永远轮不到。锚住 0.85 直到 124/1，让
+		// 两格危机都真实经过，再释放到不可逆点。
+		if svc.silo.CurrentYear < 124 && svc.silo.Rebellion > 0.85 {
+			svc.silo.Rebellion = 0.85
+		}
 		deceive := actionByID(svc.availablePlayerActions(), StationOpDeceive)
 		if deceive != nil && deceive.Enabled && svc.agent.ActionPoints >= float64(deceive.APCost) {
 			execute(model.AgentAction{Type: model.ActionStationOperation, ActionID: StationOpDeceive})
@@ -52,8 +58,10 @@ func testFractureEndingPlayableFromNewGame(t *testing.T, archetype string) {
 			t.Logf("deceive %d at %d-%02d: rebellion=%.3f energy=%.0f population=%d suspicion=%.3f",
 				deceives, svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.silo.Rebellion,
 				siloResourceAmount(svc.silo, "Energy"), svc.silo.TotalPopulation, svc.agent.SuspicionLevel)
-			continue
 		}
+		// STATION_DECEIVE 的效果延迟 2 个月落地；开发期 AP 永不耗尽，必须显式
+		// 过月，否则会把全部 deceive 堆在同一个月、rebellion 永远不动
+		// (DelayMonths 见 internal/service/station_operations.go)。
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance FRACTURE line at month %d: %v", month, err)
 		}

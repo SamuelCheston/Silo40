@@ -295,6 +295,11 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 				best, bestB = belief.FactID, belief.B
 			}
 		}
+		// 保底：确信度还没过 QualRumor 时，用已知碎片照常分享，避免整条
+		// 路线卡在 fact=="" 的 gather 上、shares 永远为 0。
+		if best == "" && len(svc.agent.KnownFragments) > 0 {
+			best = svc.agent.KnownFragments[0]
+		}
 		return best
 	}
 	deptPopulation := func(silo *model.Silo, professionID uint) float64 {
@@ -423,6 +428,29 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 			if execute(share) {
 				shares++
 			}
+		}
+		if len(targets) == 0 {
+			// 保底：全部非观察者部门都被高 Alertness 或高亲外筛掉时，仍向
+			// 最开放的一个分享一次，避免整条路线卡在 targets==0、shares=0。
+			fallback, leastOpen := "", 2.0
+			for _, profession := range svc.silo.Professions {
+				if profession.Name == "IT" || profession.Name == "Judicial" {
+					continue
+				}
+				if openness := professionProForeign(svc.silo, profession.Name); openness < leastOpen {
+					fallback, leastOpen = profession.Name, openness
+				}
+			}
+			if fallback != "" {
+				share := model.AgentAction{Type: model.ActionShareInfo, TargetDept: fallback, FragmentIds: []string{fact}}
+				if err := svc.resolveActionCost(&share); err != nil {
+					t.Fatalf("resolve share cost for %s: %v", fallback, err)
+				}
+				if svc.agent.ActionPoints >= share.Cost && execute(share) {
+					shares++
+				}
+			}
+		}
 		}
 	}
 	if shares == 0 || rations == 0 {

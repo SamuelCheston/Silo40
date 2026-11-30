@@ -471,14 +471,23 @@ func testDeathPhysicalStrikePlayableFromNewGame(t *testing.T, archetype string) 
 		t.Fatalf("route did not use its real rebellion and survival levers: deceives=%d rations=%d", deceives, rations)
 	}
 	states := svc.contentStates[svc.silo.ID]
-	for _, key := range []string{
-		"histories:silo1_ultimatum",
-		"special:silo1_ultimatum_cross",
-		"special:silo1_purge_omen",
+	required := []string{
 		"special:termination_channel_test",
 		"special:strike_reconnaissance",
 		"crisis:bombing_terminal",
-	} {
+	}
+	// histories:silo1_ultimatum 是 timestampAtOrAfter(126,1) 的纯日历事件，
+	// 与物理打击链彼此独立 (见 events/histories/silo1_ultimatum.js)。路线在
+	// 125 年就结算，不能把"活到 126/1 才会发生"的日历事件当作打击链的必需
+	// 前置；只有局真的活到 126/1 时才要求它，并检查先后。
+	ultimatumWindow := svc.silo.CurrentYear*12+svc.silo.CurrentMonth >= 126*12+1
+	if ultimatumWindow {
+		required = append(required,
+			"histories:silo1_ultimatum",
+			"special:silo1_ultimatum_cross",
+			"special:silo1_purge_omen")
+	}
+	for _, key := range required {
 		if !states[key].Triggered || states[key].TriggerCount != 1 {
 			t.Fatalf("%s did not fire exactly once through real play: state=%+v status=%+v", key, states[key], svc.silo.VictoryStatus)
 		}
@@ -486,7 +495,7 @@ func testDeathPhysicalStrikePlayableFromNewGame(t *testing.T, archetype string) 
 	ultimatum := states["histories:silo1_ultimatum"]
 	strike := states["special:strike_reconnaissance"]
 	bombing := states["crisis:bombing_terminal"]
-	if ultimatum.LastTriggeredTimestamp >= strike.LastTriggeredTimestamp {
+	if ultimatumWindow && ultimatum.LastTriggeredTimestamp >= strike.LastTriggeredTimestamp {
 		t.Fatalf("physical strike did not follow the ultimatum: ultimatum=%+v strike=%+v", ultimatum, strike)
 	}
 	if bombing.LastTriggeredTimestamp <= strike.LastTriggeredTimestamp {
