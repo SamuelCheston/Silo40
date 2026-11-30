@@ -172,16 +172,16 @@
 
 第一批让 4 条中期事件读上了反制账本（`first_receiver_verifies`／`clause_copies_circulate`／`verification_receipt`／`archive_access_trail`），其余 8 条仍只在无反制干扰时按原样点火。第二批不新写机制，只给这 8 条各补一条**后续链**：正常节点照旧先发生，反制状态留下痕迹后，再由一条余波节点把"世界在回手"写进同一件事的后果里。全部为 `ONCE`，共 8 条，符合 §6.4 后续批次 ≤8／批的密度约束。
 
-| 前序中期事件 | 反制状态（只读） | 后续链事件 | 后果形态 |
-| --- | --- | --- | --- |
-| `fact_cited_absent` | T1-3 关系冷却生效中 | `citation_goes_unattributed` | 引用扩散但出处变薄：历史包袱、恐慌 |
-| `retelling_distortion` | T1-3 关系冷却生效中 | `distortion_goes_unchecked` | 纠偏停摆：部门张力、恐慌 |
-| `procedural_wall` | T1-3 关系冷却生效中 | `wall_gets_a_second_review` | 第二次退件：部门张力、恐慌、组织怀疑度 |
-| `judicial_crosscheck` | T3-2 监视痕迹（键保留即可） | `crosscheck_under_inquiry` | 案卷被调走：历史包袱、张力、恐慌 |
-| `line_routine_checksum` | T3-2 监视痕迹（IT） | `checksum_goes_silent` | 例行校验缺席：恐慌、张力 |
-| `charter_supporter_accused` | T3-2 监视痕迹（任一部门） | `accusation_reaches_the_table` | 起草桌被收：凝聚、恐慌、组织怀疑度 |
-| `evidence_custody_delay` | T2-4 保障侵蚀（一次性） | `custody_window_closes` | 队列被转走：历史包袱、恐慌、组织怀疑度 |
-| `desk_temporarily_handed_over`／`home_checked_while_out` | T3-1b 灰置月数归零后 | `review_lingers` | 多一道手续：张力、恐慌、历史包袱 |
+| 前序中期事件 | 反制状态（只读） | 后续链事件 | 后果形态 | 玩家可见动作（ONCE，1–2 AP） |
+| --- | --- | --- | --- | --- |
+| `fact_cited_absent` | T1-3 关系冷却生效中 | `citation_goes_unattributed` | 引用扩散但出处变薄：历史包袱、恐慌 | 追查引用出处 |
+| `retelling_distortion` | T1-3 关系冷却生效中 | `distortion_goes_unchecked` | 纠偏停摆：部门张力、恐慌 | 重贴原件 |
+| `procedural_wall` | T1-3 关系冷却生效中 | `wall_gets_a_second_review` | 第二次退件：部门张力、恐慌、组织怀疑度 | 附说明重递 |
+| `judicial_crosscheck` | T3-2 监视痕迹（键保留即可） | `crosscheck_under_inquiry` | 案卷被调走：历史包袱、张力、恐慌 | 申请调阅副本 |
+| `line_routine_checksum` | T3-2 监视痕迹（IT） | `checksum_goes_silent` | 例行校验缺席：恐慌、张力 | 重开例行校验 |
+| `charter_supporter_accused` | T3-2 监视痕迹（任一部门） | `accusation_reaches_the_table` | 起草桌被收：凝聚、恐慌、组织怀疑度 | 为起草人作证 |
+| `evidence_custody_delay` | T2-4 保障侵蚀（一次性） | `custody_window_closes` | 队列被转走：历史包袱、恐慌、组织怀疑度 | 索要转出回执 |
+| `desk_temporarily_handed_over`／`home_checked_while_out` | T3-1b 灰置月数归零后 | `review_lingers` | 多一道手续：张力、恐慌、历史包袱 | 补办复核手续 |
 
 三条口径：
 
@@ -189,6 +189,7 @@
 2. **确定性**：后续链读既有 `CountermeasureState` 与内容完成键，不新增字段、不抽 RNG；同种子同操作逐字节一致。
 3. **不耦合 `info_fact_fading`**：淡忘由 `0.005/月` 与成熟计数决定，T3-2 只封 3 个月（0.015 的 B 变化），把它写成淡忘的前置属于伪耦合（[27 §10.2](./27-midgame-event-observation.md)）。该事件保持原样，不新增余波。
 4. **错峰**：后续链相对前序事件分别延迟 1–3 个月（`monthsSinceEventGte`），把同一批前序事件在 37–39 月集中点火的情况摊开，避免同月叠出三条同类故事。
+5. **玩家可见形式**：8 条后续链各配一张 `ONCE` 回应动作卡（`events/player_actions/`），按 `events/action_gates.json` 里的 `special:<链>` 完成键解锁；链点火后出现在动作面板，执行回执复述事件标题与叙事，用过即隐藏。动作只做小幅抵消并附带代价（历史包袱／部门张力／凝聚／组织怀疑度），不写资格、不写公共证据、不抽 RNG；观测账（[27 §11](./27-midgame-event-observation.md)）逐局记录“链点火当刻动作卡是否可见”。
 
 ## 5. 藏在日常小动作里：呈现通道纪律
 

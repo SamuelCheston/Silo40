@@ -316,4 +316,10 @@ B 持续下滑，账本按局去重计“一局几个事件”。一局平均中
   只在 `>0` 时生效。零值键保留给第二批后续链作为“曾被问话”的历史痕迹。
 - 同种子连跑两次，账本报告 `diff -q` 无差异；`TestContentGuard*` 与
   `TestCountermeasureCoupling*` 全绿。
+- 玩家可见形式：8 条后续链在各自点火的局里都出现了对应回应动作卡且可执行，链点火当刻即
+  解锁；观测账新增“二之三”表逐局记录首次可见月。可见局数：`distortion_goes_unchecked`
+  12/12、`crosscheck_under_inquiry` 12/12、`checksum_goes_silent` 12/12、
+  `citation_goes_unattributed` 6/12、`accusation_reaches_the_table` 4/12、
+  `wall_gets_a_second_review` 4/12、`custody_window_closes` 2/12、`review_lingers` 2/12，
+  与各链点火局数一致，没有“只记账、玩家看不到”的链。
 

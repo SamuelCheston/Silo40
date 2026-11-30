@@ -1,10 +1,87 @@
 package service
 
 import (
+	"strings"
 	"testing"
 
 	"silo40/internal/engine"
+	"silo40/internal/model"
 )
+
+// countermeasureChainActionPairs 是 20 分册 §4.5 第二批 8 条后续链与玩家
+// 可见回应动作的对照表。后续链本身只写故事与指标，玩家侧的可见形式由这里
+// 的动作卡承担：链点火后出现、用一次即隐藏。顺序固定，供观测账稳定渲染。
+var countermeasureChainActionPairs = []struct {
+	Chain  string
+	Action string
+	Label  string
+	Title  string
+}{
+	{"citation_goes_unattributed", "CITATION_TRACE_SOURCE", "追查引用出处", "翻到那一页"},
+	{"distortion_goes_unchecked", "DISTORTION_RESTORE_ORIGINAL", "重贴原件", "重贴原件"},
+	{"crosscheck_under_inquiry", "CROSSCHECK_REQUEST_COPY", "申请调阅副本", "调阅副本"},
+	{"checksum_goes_silent", "CHECKSUM_REOPEN_LINE", "重开例行校验", "重开例行校验"},
+	{"accusation_reaches_the_table", "ACCUSATION_STAND_WITH_DRAFTERS", "为起草人作证", "留在起草桌旁"},
+	{"wall_gets_a_second_review", "WALL_RESUBMIT_WITH_NOTE", "附说明重递", "附说明重递"},
+	{"custody_window_closes", "CUSTODY_REQUEST_RECEIPT", "索要转出回执", "索要转出回执"},
+	{"review_lingers", "REVIEW_ACCEPT_EXTRA_STEP", "补办复核手续", "把复核手续走完"},
+}
+
+// TestCountermeasureChainPlayerFeedback 验证每条后续链在玩家侧都有可见、
+// 可执行的处境反馈，而不只是账本计数 + 一条平淡日志：
+//   - 链未点火时动作卡不出现（hide）；
+//   - 链点火后动作卡出现且可执行；
+//   - 执行回执复述本次回应的事件标题与叙事；
+//   - 用过即隐藏（ONCE）。
+func TestCountermeasureChainPlayerFeedback(t *testing.T) {
+	svc := counterTestService(t)
+	svc.agent.ActionPoints = 100
+	states := svc.contentStates[svc.silo.ID]
+	if states == nil {
+		states = map[string]model.ContentEventState{}
+		svc.contentStates[svc.silo.ID] = states
+	}
+
+	for _, pair := range countermeasureChainActionPairs {
+		t.Run(pair.Chain, func(t *testing.T) {
+			key := "special:" + pair.Chain
+			delete(states, key)
+			if meta := actionByID(svc.availablePlayerActions(), pair.Action); meta != nil {
+				t.Fatalf("action %s visible before chain %s fired", pair.Action, pair.Chain)
+			}
+
+			states[key] = model.ContentEventState{Triggered: true, TriggerCount: 1}
+			meta := actionByID(svc.availablePlayerActions(), pair.Action)
+			if meta == nil {
+				t.Fatalf("chain %s fired but action %s is not visible", pair.Chain, pair.Action)
+			}
+			if !meta.Enabled {
+				t.Fatalf("action %s is visible but not enabled: %s", pair.Action, meta.DisabledReason)
+			}
+			if meta.Label != pair.Label {
+				t.Fatalf("action %s label = %q, want %q", pair.Action, meta.Label, pair.Label)
+			}
+			if strings.TrimSpace(meta.Description) == "" {
+				t.Fatalf("action %s has no player-facing description", pair.Action)
+			}
+
+			handled, result, _, _ := svc.executePlayerActionEvents(model.AgentAction{
+				Type: model.ActionPlayerEvent, ActionID: pair.Action, Cost: float64(meta.APCost),
+			})
+			if !handled || !result.Executed {
+				t.Fatalf("action %s did not execute: handled=%v message=%q", pair.Action, handled, result.Message)
+			}
+			if !strings.Contains(result.Message, pair.Title) {
+				t.Fatalf("action %s receipt lost the event title %q: %q", pair.Action, pair.Title, result.Message)
+			}
+
+			if again := actionByID(svc.availablePlayerActions(), pair.Action); again != nil {
+				t.Fatalf("action %s still visible after use", pair.Action)
+			}
+			delete(states, key)
+		})
+	}
+}
 
 // 20 分册 §4.5：反制 × 内容事件耦合的定点验证。
 // 只读既有 CountermeasureState，不写新字段；这里用固定上下文直接评估
