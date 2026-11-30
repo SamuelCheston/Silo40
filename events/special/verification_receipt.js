@@ -14,7 +14,19 @@ defineEvent({
     canTrigger: function(ctx) {
       var a = ctx.authority || {};
       var verified = ctx.verified_evidence || [];
-      return verified.length >= 1 && !a.pact_locked;
+      if (!(verified.length >= 1 && !a.pact_locked)) {
+        return false;
+      }
+      // 20 分册 §4.5：部门处在 T1-3 关系冷却时，回执只盖章不署名，
+      // 由 receipt_comes_unsigned 变体接管（两节点互斥）。
+      var cm = ctx.countermeasure || {};
+      var rel = cm.relation_cooldown || {};
+      for (var dept in rel) {
+        if (rel[dept] > 0) {
+          return false;
+        }
+      }
+      return true;
     },
     apply: function(ctx) {
       return {

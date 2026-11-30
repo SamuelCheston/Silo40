@@ -14,7 +14,19 @@ defineEvent({
   script: {
     canTrigger: function(ctx) {
       var st = ctx.states["special:charter_draft_step"];
-      return !!(st && st.trigger_count >= 3); // initial calibration, TODO(balance)
+      if (!(st && st.trigger_count >= 3)) { // initial calibration, TODO(balance)
+        return false;
+      }
+      // 20 分册 §4.5：只要有部门处在 T1-3 关系冷却，抄本就传不动，
+      // 由 copies_stall_at_one_floor 变体接管（两节点互斥）。
+      var cm = ctx.countermeasure || {};
+      var rel = cm.relation_cooldown || {};
+      for (var dept in rel) {
+        if (rel[dept] > 0) {
+          return false;
+        }
+      }
+      return true;
     },
     apply: function(ctx) {
       return {

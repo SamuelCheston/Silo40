@@ -10,6 +10,21 @@ defineEvent({
   // months (continuous evaluation), which L-2 reads as the replication
   // milestone. Deterministic: no random source in this definition.
   trigger: eventTriggered("player_action", "action_share_info"),
+  script: {
+    canTrigger: function(ctx) {
+      // 20 分册 §4.5：联系人被监视 (T3-2) 的月份，复制心跳断档——
+      // 分享仍可完成，但"下一个接手的人"不见了，复制计数不再增长。
+      // 窗口结束自动恢复，不永久锁死。
+      var cm = ctx.countermeasure || {};
+      var watch = cm.contact_watch || {};
+      for (var dept in watch) {
+        if (watch[dept] > 0) {
+          return false;
+        }
+      }
+      return true;
+    },
+  },
   effects: [
     // profession/fragment empty: engine picks the least-fragment profession
     // (deterministic ID tie-break) and draws from the seeded engine RNG

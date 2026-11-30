@@ -22,7 +22,21 @@ defineEvent({
     canTrigger: function(ctx) {
       // 核验阈值取深填目标 0.45（26-information-route-redesign §2），
       // initial calibration, TODO(balance)。泄漏事实已在快照层过滤。
+      // 20 分册 §4.5：本地的每一次联系人调离 (T3-2) 或关系冷却 (T1-3) 都会
+      // 让接收者变得谨慎——不再留下旁证，由 receiver_backs_off 变体接管。
+      // 只有完全没有反制生效的局，正常核验才会发生。确定性互斥分支。
       var profs = ctx.professions || [];
+      var cm = ctx.countermeasure || {};
+      var rel = cm.relation_cooldown || {};
+      var watch = cm.contact_watch || {};
+      for (var dept in rel) {
+        if (rel[dept] > 0) {
+          return false;
+        }
+      }
+      for (var dept in watch) {
+        return false;
+      }
       for (var i = 0; i < profs.length; i++) {
         var bs = profs[i].beliefs || [];
         for (var j = 0; j < bs.length; j++) {
