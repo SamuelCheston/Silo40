@@ -287,6 +287,36 @@ func TestEndingDecisionSurvivesSaveResume(t *testing.T) {
 	}
 }
 
+// TestSyncSilo1PeerCapturesPreFallSnapshot locks the G4 fix: when Silo 1 dies
+// through its own local ending (peer-sync path), the player station still gets
+// a pre-panic ideology snapshot at the destruction tick, so TIME keeps the
+// qualification it built before the fall instead of being permanently excluded.
+func TestSyncSilo1PeerCapturesPreFallSnapshot(t *testing.T) {
+	svc, station, _ := weightedEndingFixture("")
+	station.CurrentYear, station.CurrentMonth = 80, 6
+	station.Cohorts = []model.PopulationCohort{{
+		ID: 1, Count: 120,
+		Ideologies: map[string]float64{model.IdeologyProForeign: 0.7, model.IdeologyLoyalty: 0.2},
+	}}
+	svc.world.Silo1.Alive = false
+	svc.world.Flags = map[string]bool{}
+	svc.syncSilo1Peer()
+
+	if !station.Silo1Destroyed {
+		t.Fatal("peer destruction did not mirror silo1_destroyed onto the player station")
+	}
+	snap := station.PreFallSnapshot
+	if !snap.Taken || !snap.OpenQualified || snap.Year != 80 || snap.Month != 6 {
+		t.Fatalf("pre-fall snapshot not captured at destruction tick: %+v", snap)
+	}
+
+	station.VictoryStatus = &model.VictoryStatus{IsWon: true, Type: endingTime}
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision == nil || decision.Selected != endingTime {
+		t.Fatalf("TIME must settle from the destruction-tick snapshot, got %+v", decision)
+	}
+}
+
 // TestP0SettlementCarriesAuditTrail locks the hard-failure audit contract:
 // the guardrail is the sole pool entry, its contribution and explanation are
 // recorded, every weighted candidate is explicitly excluded, and the weighted

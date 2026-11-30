@@ -17,6 +17,33 @@ func TestVictoryCheckMechanicRequestsLockedPact(t *testing.T) {
 	}
 }
 
+// TestVictoryCheckMechanicRequestsPersonalRule 锁住 PERSONAL_RULE 的自足入口：
+// 具名 Mayor 实际接管秩序后，victory_check 自己就能发出终局请求，不依赖约章
+// 锁定、叛乱或一号堡覆灭。口径须与 service.personalRuleEligible 同步。
+func TestVictoryCheckMechanicRequestsPersonalRule(t *testing.T) {
+	e := NewGameEngine()
+	silo := &model.Silo{TotalPopulation: 1000, Legitimacy: 0.8}
+	silo.Mayor.HolderResidentID = 7
+	silo.Authority.W = 20
+	silo.Authority.PoliceObedience = 0.7
+	silo.Authority.Judicial.Regime = "SWING"
+	e.runEventMechanic(EVENT_VICTORY_CHECK, e.CreateVictoryCheckEvent(silo, &model.Agent{}), NewEventContext())
+	if silo.VictoryStatus == nil || !silo.VictoryStatus.IsWon || silo.VictoryStatus.Type != "PERSONAL_RULE" {
+		t.Fatalf("JS victory check must request PERSONAL_RULE from a self-sufficient mayor order, got %+v", silo.VictoryStatus)
+	}
+
+	// W 未退时不得发出人治请求。
+	blocked := &model.Silo{TotalPopulation: 1000, Legitimacy: 0.8}
+	blocked.Mayor.HolderResidentID = 7
+	blocked.Authority.W = 40
+	blocked.Authority.PoliceObedience = 0.7
+	blocked.Authority.Judicial.Regime = "SWING"
+	e.runEventMechanic(EVENT_VICTORY_CHECK, e.CreateVictoryCheckEvent(blocked, &model.Agent{}), NewEventContext())
+	if blocked.VictoryStatus != nil {
+		t.Fatalf("高 W 的 Mayor 秩序不得请求 PERSONAL_RULE, got %+v", blocked.VictoryStatus)
+	}
+}
+
 // TestCheckVictoryConditionsFallbackSemantics 锁住 Go 兜底结局镜像的语义。
 // 该镜像是 events/mechanics/core_systems.js VICTORY_CHECK mechanic 的降级
 // 副本（JS 缺失/报错时生效）；修改任一侧结局规则必须同步另一侧并更新本测试。

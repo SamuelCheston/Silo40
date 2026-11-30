@@ -600,21 +600,27 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 			"safeguard_risk":   ctx.Silo.SafeguardRisk,
 			"silo1_destroyed":  ctx.Silo.Silo1Destroyed,
 			"pact_locked":      ctx.Silo.Authority.Judicial.PactLocked,
-			"traits":           append([]string(nil), ctx.Silo.Traits...),
+			// PERSONAL_RULE 自足入口 (结局体系 12 §6.2)：与 Go
+			// personalRuleEligible 同口径，供 JS victory_check 请求。
+			"authority_w":              ctx.Silo.Authority.W,
+			"police_obedience":         ctx.Silo.Authority.PoliceObedience,
+			"judicial_regime":          ctx.Silo.Authority.Judicial.Regime,
+			"mayor_holder_resident_id": ctx.Silo.Mayor.HolderResidentID,
+			"traits":                   append([]string(nil), ctx.Silo.Traits...),
 			// 原型 (19 §3)：JS 侧只读档间检测系数；空原型恒为 1，行为逐位不变。
-			"archetype":                    ctx.Silo.Archetype,
-			"archetype_detection_factor":   ArchetypeDetectionFactor(ctx.Silo),
+			"archetype":                  ctx.Silo.Archetype,
+			"archetype_detection_factor": ArchetypeDetectionFactor(ctx.Silo),
 			// G5: victory_check reads the escape group to apply the DEATH exception.
 			"escaped_population": ctx.Silo.EscapedGroup.Population,
 			"escaped_surviving":  ctx.Silo.EscapedGroup.Initialized && ctx.Silo.EscapedGroup.Surviving,
 			"metrics": map[string]float64{
-				"legitimacy":          ctx.Silo.MayorLegitimacy(),
-				"cohesion":            ctx.Silo.Cohesion,
-				"rebellion":           ctx.Silo.Rebellion,
-				"dept_tension":        ctx.Silo.DeptTension,
-				"history_burden":      ctx.Silo.HistoryBurden,
-				"event_trigger":       ctx.Silo.EventTrigger,
-				"safeguard_risk":      ctx.Silo.SafeguardRisk,
+				"legitimacy":     ctx.Silo.MayorLegitimacy(),
+				"cohesion":       ctx.Silo.Cohesion,
+				"rebellion":      ctx.Silo.Rebellion,
+				"dept_tension":   ctx.Silo.DeptTension,
+				"history_burden": ctx.Silo.HistoryBurden,
+				"event_trigger":  ctx.Silo.EventTrigger,
+				"safeguard_risk": ctx.Silo.SafeguardRisk,
 			},
 		}
 		if ctx.Silo.VictoryStatus != nil {

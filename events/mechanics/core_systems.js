@@ -406,6 +406,26 @@ defineMechanics([
         };
       }
 
+      // PERSONAL_RULE 自足入口 (结局体系 12 §6.2)：不再只搭别的终局请求
+      // 的便车。条件须与 weighted_endings.go personalRuleEligible 及
+      // engine.DefaultAuthorityConfig() 同口径：MayorOpenW=30 /
+      // MayorMinLegitimacy=0.35 / PersonalRuleMinObedience=0.60，
+      // Judicial 未回到 IT。
+      if ((silo.mayor_holder_resident_id || 0) !== 0 &&
+          (silo.authority_w || 0) <= 30 &&
+          (metrics.legitimacy || 0) >= 0.35 &&
+          (silo.police_obedience || 0) >= 0.60 &&
+          String(silo.judicial_regime || "") !== "IT") {
+        return {
+          mutations: [{
+            type: "victory_status_set",
+            field: "PERSONAL_RULE",
+            bool_value: true,
+            text: "终局评估请求：具名 Mayor 已实际接管秩序。是否成立《人治》须经统一资格与加权仲裁。",
+          }],
+        };
+      }
+
       if ((metrics.rebellion || 0) >= 1.0) {
         return {
           mutations: [{
