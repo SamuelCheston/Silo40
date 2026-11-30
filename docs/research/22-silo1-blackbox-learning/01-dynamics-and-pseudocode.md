@@ -201,16 +201,16 @@ b_0(i) ∝ (1 − ε)·exp(−λ·θ_i) + ε        // λ = 4.0 (先验均值 �
 
 ```text
 伪装概率  p_disg(Θ') = clamp01((Θ' − 0.30)/0.40)          // TODO(balance)
-伪装力度  P_s(t) ∈ [0.80, 1.45]，跨 1：带惯性的有界随机游走（05 卷）
-p_true    = clamp01(p_disg(Θ') · P_s(t))
-b_facade  = B · p_disg(Θ') · (P_s(t) − 1)                 // 所有信号共有的粉饰平移
-伪装时    bias = −d_k (把报告粉饰得更平静), 否则 bias = 0
-再统一    bias ← bias − b_facade
+共享力度  P_s(t)：关于 1 对称的有界随机游走（05 卷 §4.1）
+每信号姿态 ρ_k(t)、口径偏置 c_k(t)：各自独立的有界随机游走（05 卷 §4.2）
+p_true    = clamp01(p_disg(Θ') · P_s(t) · ρ_k)
+d_eff_k   = min(d_k · ρ_k, d_k^cap)
+伪装时    bias = c_k − d_eff_k (把报告粉饰得更平静), 否则 bias = c_k
 y = clamp01(Θ' + bias + σ_k·η),  η ~ N(0,1)
 入队 {到达月 = 当月 + δ_k, 反映月 = 当月, k, y, seq}
 ```
 
-伪装是主任对「Order」的行为（高 `Θ` → 更倾向于粉饰太平），措辞不涉及 1 号。真实伪装频率另乘漂移量 `P_s(t)`，并叠加共享粉饰平移 `b_facade`，见 [05 卷](05-disguise-drift-irreducible-bias.md)：这是「1 号内部假设 ≠ 世界真值」的结构性缺口，也是估计地板存在的原因。
+伪装是主任对「Order」的行为（高 `Θ` → 更倾向于粉饰太平），措辞不涉及 1 号。真实伪装频率与单次偏移另乘逐信号独立的姿态 `ρ_k`，读数另加逐信号口径 `c_k`；**没有任何全信号共有的平移项**（共享项可被跨信号差分约掉，是反解接口）。见 [05 卷](05-disguise-drift-irreducible-bias.md)：这是「1 号内部假设 ≠ 世界真值」的结构性缺口，也是估计地板存在的原因。
 
 ### 5.3 延迟观测的归因
 
@@ -327,10 +327,13 @@ s.BlackBox.Theta := Θ';  s.BlackBox.CurrentExecution := E // 供 4.6 消费
 
 ════════ 阶段 1 · RunLocalPhase 步骤 4.65（4.6 之后、4.7 之前）════════
 功能关闭 → 跳过                                            // 唯一 RNG 消耗点
+P := advanceTempo()                                        // 共享力度步进/初值，RNG 1 次
+首次启用月：for k 升序: ρ_k, c_k 落数                       // 每信号 2 次
 for k in [receipt_delay, execution_gap, line_tone] 升序:
     if k 当月不产生: continue
-    disguised := DrawFloat64() < p_disg(Θ')               // RNG 消耗 1 次
-    bias := disguised ? −d_k : 0
+    ρ_k, c_k := 已就绪 ? 步进 : 当月初值                    // RNG 每信号 2 次
+    disguised := DrawFloat64() < clamp01(p_disg(Θ')·P·ρ_k) // RNG 消耗 1 次
+    bias := c_k − (disguised ? min(d_k·ρ_k, d_k^cap) : 0)
     η    := BoxMuller(DrawFloat64(), DrawFloat64())       // RNG 消耗 2 次
     y    := clamp01(Θ' + bias + σ_k·η)
     入队 PendingObservation{到达月 = 当月 + δ_k, 反映月 = 当月, k, y, seq++}
@@ -345,12 +348,16 @@ for k in [receipt_delay, execution_gap, line_tone] 升序:
 | 步骤 | RNG 消耗 | 次数（每堡每月） | 顺序 |
 | --- | ---: | ---: | --- |
 | 观测到达/信念更新/摘要/决策 | **0** | 0 | —（纯确定性） |
+| 共享力度 `P_s` | `DrawFloat64` | 1 | 信号循环之前 |
+| 逐信号姿态 `ρ_k` / 口径 `c_k` | `DrawFloat64` ×2 | ≤ 2（每产生信号；首次为落数） | 信号类型升序，在该信号判定之前 |
 | 观测伪装判定 | `DrawFloat64` | ≤ 1（每产生信号） | 信号类型升序 |
 | 观测噪声 | `DrawFloat64` ×2（Box-Muller） | ≤ 2（每产生信号） | 紧随同信号伪装判定之后 |
 
+单月总计 `1 + 5×信号数`（三信号 16 次）；首次月的 2×信号数 次落数与后续同位置的步进一一对应。
+
 - 信念更新与决策**全程零 RNG**（强烈建议项，已按此设计）；若轨道 C 的探索需要随机，必须经引擎唯一 RNG 流（[rng.go](../../internal/engine/rng.go) `DrawFloat64/DrawIntn`）、按 SiloID 序消耗，禁止私有随机源。
 - 观测产生的消耗受**功能开关 + 信号当月是否产生**双重门控：功能关闭 → 零新消耗 → 与 v8 parity 基线逐位一致（谈判层先例，knowledge/08 §2）。
-- 取样顺序固定写死：堡按 SiloID 升序，堡内信号按类型升序，伪装判定先于噪声取样。
+- 取样顺序固定写死：堡按 SiloID 升序，堡内信号按类型升序；每信号内部依次为姿态/口径、伪装判定、噪声取样。
 
 ## 8. 存档状态字段提案（只写规格，不写代码）
 

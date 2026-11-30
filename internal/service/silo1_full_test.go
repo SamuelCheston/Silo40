@@ -147,6 +147,74 @@ func TestFullSilo1SaveResume(t *testing.T) {
 	}
 }
 
+// TestSilo1BlackBoxLatentsSaveResume 存档往返必须带走世界侧潜变量
+// (disguise_tempo / disguise_posture / report_style)：它们决定后续每月观测，
+// 丢失或重置会让读档后的 RNG 路径与决策审计偏离，破坏同种子复现。
+func TestSilo1BlackBoxLatentsSaveResume(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "blackbox-latents.db")
+	svc := newTwoSiloService(t, dbPath)
+	req := threeSiloRequest(54)
+	req.Silo1BlackBox = true
+	if _, err := svc.CreateGame(req); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	if _, err := svc.PassTime(3); err != nil {
+		t.Fatalf("pass time: %v", err)
+	}
+	target := svc.silo
+	if target == nil || !target.BlackBox.Initialized {
+		t.Fatal("Silo 1 black box was not initialized")
+	}
+	if len(target.BlackBox.DisguisePosture) != 3 || len(target.BlackBox.ReportStyle) != 3 {
+		t.Fatalf("latents not initialized: posture=%v style=%v",
+			target.BlackBox.DisguisePosture, target.BlackBox.ReportStyle)
+	}
+	wantTempo := target.BlackBox.DisguiseTempo
+	wantPosture := append([]float64(nil), target.BlackBox.DisguisePosture...)
+	wantStyle := append([]float64(nil), target.BlackBox.ReportStyle...)
+
+	if err := svc.SaveGame(); err != nil {
+		t.Fatalf("save game: %v", err)
+	}
+	fresh := newTwoSiloService(t, dbPath)
+	if err := fresh.Resume(); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	var restored *model.Silo
+	for _, silo := range fresh.silos {
+		if silo.ID == target.ID {
+			restored = silo
+			break
+		}
+	}
+	if restored == nil {
+		t.Fatalf("silo %d missing after resume", target.ID)
+	}
+	if restored.BlackBox.DisguiseTempo != wantTempo {
+		t.Fatalf("disguise_tempo 未往返：got %v want %v", restored.BlackBox.DisguiseTempo, wantTempo)
+	}
+	if len(restored.BlackBox.DisguisePosture) != len(wantPosture) {
+		t.Fatalf("disguise_posture 长度未往返：got %d want %d",
+			len(restored.BlackBox.DisguisePosture), len(wantPosture))
+	}
+	for i := range wantPosture {
+		if restored.BlackBox.DisguisePosture[i] != wantPosture[i] {
+			t.Fatalf("disguise_posture[%d] 未往返：got %v want %v",
+				i, restored.BlackBox.DisguisePosture[i], wantPosture[i])
+		}
+	}
+	if len(restored.BlackBox.ReportStyle) != len(wantStyle) {
+		t.Fatalf("report_style 长度未往返：got %d want %d",
+			len(restored.BlackBox.ReportStyle), len(wantStyle))
+	}
+	for i := range wantStyle {
+		if restored.BlackBox.ReportStyle[i] != wantStyle[i] {
+			t.Fatalf("report_style[%d] 未往返：got %v want %v",
+				i, restored.BlackBox.ReportStyle[i], wantStyle[i])
+		}
+	}
+}
+
 func TestThreeSiloDoubleRunByteIdentical(t *testing.T) {
 	run := func() string {
 		svc := newTwoSiloService(t, filepath.Join(t.TempDir(), "determinism.db"))

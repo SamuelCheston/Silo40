@@ -455,20 +455,26 @@ func TestStewardshipAcceptanceA7ExecutionPeaksMidBand(t *testing.T) {
 
 // TestStewardshipAcceptanceA8BlackBoxDiscipline A8：黑箱纪律。
 //
-// 判据重定（2026-11-30，22-05）：原 (2)「估计一致」以内部伪装假设与世界侧
-// 同值为前提，后验必然收敛到真值。22-05 把世界侧伪装力度改成带惯性的漂移
-// 过程 P_s(t)（P 跨越 1），1 号内部不估计 P、模型里也没有共享平移：
-//
-//	θ* = Θ + d·p0(Θ)·(1−P) − B·p0(Θ)·(P−1)
-//
-// P>1 时低估、P<1 时高估，方向本身不可学习。A8 锁定：
+// 判据重定（2026-11-30，22-05 v2）：原 (2)「估计一致」以内部伪装假设与世界侧
+// 同值为前提，后验必然收敛到真值。22-05 把世界侧改成 1 号模型里没有的潜变量：
+// 共享力度 P_s(t) 与逐信号独立的姿态 ρ_k、口径偏置 c_k（均为慢混合有界游走，
+// 中心与初值对称）。同期未知量多于方程，Θ 不能被闭式反解；单局偏差持续，
+// 跨局方向对称、不可预先学习。A8 锁定：
 //  1. 1 号不直读 Θ：首月无观测到达，后验停在先验、远离真值；
 //  2. 存在不可消除的稳态偏差且不随观测时长衰减（跨固定种子聚合）；
 //  3. 偏差方向不恒定：固定种子样本中同时出现高估与低估；
-//  4. 伪装生效：观测产生层对 Θ 的读数仍然存在系统性偏置。
+//  4. 伪装生效：观测产生层对 Θ 的读数仍然存在系统性偏置；
+//  5. 不可辨识：后验 90% 可信区间不得钉死在 2 个箱 (0.10) 以内，且末段不得
+//     丢掉中段一半以上的宽度——它可以把估计收在一个**错的**点上 (慢混合潜变量
+//     给的每局偏移)，但不能收成一个 0.05 宽的尖峰 (22-05 §5.5)。
 //
-// 地板由 22-05 常量与平稳分布推导：E|P−1|≈0.10、p0(0.60)=0.75、
-// (d̄+B)=0.35 ⇒ E|偏差|≈0.026；断言取 0.020 作保守地板。
+// 注意「地板」的性质：κ=0 的有界随机游走混合时间约 (区间/步长)² ≈ 144 月，
+// 远大于单局 36 月；因此每局收敛到的是**该局潜变量路径决定的伪真值**，偏差
+// 在局内持续不衰减，但跨局对称、方向不可预先学习。它不是无限样本下的结构
+// 不可辨识 (那需要观测分布对 Θ 完全不敏感，与「报告仍含信息」矛盾)。
+//
+// 地板由 22-05 常量与潜变量分布推导：E|Pρ−1|≈0.2、p0(0.60)=0.75、d̄=0.15、
+// E|c|≈0.04 ⇒ E|偏差|≈0.06；断言取 0.020 作保守地板。
 //
 // 并复用 W3 的 AST 黑箱壁守卫。白盒置 Θ 仅作场景旋钮（同 A7 直设
 // LastAssignedRisk 的 harness 风格）。
@@ -495,13 +501,18 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 		return s / float64(len(xs))
 	}
 
-	const floor = 0.020  // 保守地板，见函数注释
-	const dirEps = 0.010 // 方向证据的最小幅度
+	const floor = 0.020   // 保守地板，见函数注释
+	const dirEps = 0.010  // 方向证据的最小幅度
+	const ciFloor = 0.100 // 后验 90% 区间宽度地板：不得钉死在 2 个箱 (箱宽 0.05) 以内
 	lateAbsAll := make([]float64, 0, len(seeds))
 	midAbsAll := make([]float64, 0, len(seeds))
 	lateSignedAll := make([]float64, 0, len(seeds))
+	lateWidthAll := make([]float64, 0, len(seeds))
+	midWidthAll := make([]float64, 0, len(seeds))
+	priorLo, priorHi := blackBoxCredibleInterval(blackBoxPrior())
+	t.Logf("A8: prior 90%% credible interval [%.2f, %.2f] width=%.2f", priorLo, priorHi, priorHi-priorLo)
 	for _, seed := range seeds {
-		hats, settled, tempos := a8RunSeed(t, seed, thetaHeld, months)
+		hats, settled, tempos, widths := a8RunSeed(t, seed, thetaHeld, months)
 		n := len(hats)
 		if n < 24 {
 			t.Fatalf("A8 seed=%d: need at least 24 decision months, got %d", seed, n)
@@ -535,6 +546,9 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 		mid := mean(devs[tail : len(devs)-tail])
 		late := mean(devs[len(devs)-tail:])
 		lateSigned := mean(signed[len(signed)-tail:])
+		earlyWidth := mean(widths[:tail])
+		midWidth := mean(widths[tail : len(widths)-tail])
+		lateWidth := mean(widths[len(widths)-tail:])
 		tempoLo, tempoHi := tempos[0], tempos[0]
 		for _, p := range tempos {
 			if p < tempoLo {
@@ -545,15 +559,32 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 			}
 		}
 		t.Logf("A8 seed=%d: |Θ̂−Θ| early=%.3f mid=%.3f late=%.3f (late signed=%+.3f); "+
-			"tempo first=%.3f last=%.3f [%.3f, %.3f]",
-			seed, early, mid, late, lateSigned, tempos[0], tempos[len(tempos)-1], tempoLo, tempoHi)
+			"CI width early/mid/late=%.3f/%.3f/%.3f; tempo first=%.3f last=%.3f [%.3f, %.3f]",
+			seed, early, mid, late, lateSigned, earlyWidth, midWidth, lateWidth,
+			tempos[0], tempos[len(tempos)-1], tempoLo, tempoHi)
 		lateAbsAll = append(lateAbsAll, late)
 		midAbsAll = append(midAbsAll, mid)
 		lateSignedAll = append(lateSignedAll, lateSigned)
+		lateWidthAll = append(lateWidthAll, lateWidth)
+		midWidthAll = append(midWidthAll, midWidth)
 	}
 	meanLate, meanMid := mean(lateAbsAll), mean(midAbsAll)
-	t.Logf("A8: aggregate late |Θ̂−Θ|=%.3f, mid=%.3f, signed=%v, floor=%.3f",
-		meanLate, meanMid, lateSignedAll, floor)
+	meanWidth, meanMidWidth := mean(lateWidthAll), mean(midWidthAll)
+	t.Logf("A8: aggregate late |Θ̂−Θ|=%.3f, mid=%.3f, late CI width=%.3f (mid %.3f), signed=%v, floor=%.3f",
+		meanLate, meanMid, meanWidth, meanMidWidth, lateSignedAll, floor)
+	if meanWidth < ciFloor {
+		t.Fatalf("A8: posterior must stay ambiguous: late CI width %.3f < %.3f", meanWidth, ciFloor)
+	}
+	if meanWidth < 0.50*meanMidWidth {
+		t.Fatalf("A8: posterior uncertainty must not collapse: late width %.3f < 0.50 × mid %.3f",
+			meanWidth, meanMidWidth)
+	}
+	for i, v := range lateWidthAll {
+		if v < 0.5*ciFloor {
+			t.Fatalf("A8 seed=%d: late CI width %.3f collapsed below half floor %.3f",
+				seeds[i], v, 0.5*ciFloor)
+		}
+	}
 	if meanLate < floor {
 		t.Fatalf("A8: steady-state error must keep an irreducible floor: late mean %.3f < %.3f",
 			meanLate, floor)
@@ -623,13 +654,14 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 
 // a8RunSeed 跑一个固定种子：每月把目标堡 Θ 拉回 0.60，收集逐月
 // (Θ̂, 结算后 Θ, P)。白盒置 Θ 仅作场景旋钮。
-func a8RunSeed(t *testing.T, seed int64, thetaHeld float64, months int) (hats, settled, tempos []float64) {
+func a8RunSeed(t *testing.T, seed int64, thetaHeld float64, months int) (hats, settled, tempos, widths []float64) {
 	t.Helper()
 	svc := newAcceptanceGame(t, seed)
 	target := svc.silo
 	hats = make([]float64, 0, months)
 	settled = make([]float64, 0, months)
 	tempos = make([]float64, 0, months)
+	widths = make([]float64, 0, months)
 	for m := 1; m <= months; m++ {
 		target.BlackBox.Theta = thetaHeld
 		acceptancePassMonth(t, svc)
@@ -639,12 +671,14 @@ func a8RunSeed(t *testing.T, seed int64, thetaHeld float64, months int) (hats, s
 		if len(log) == 0 {
 			t.Fatalf("A8 seed=%d: month %d produced no decision log", seed, m)
 		}
-		hats = append(hats, log[len(log)-1].ThetaHat)
+		last := log[len(log)-1]
+		hats = append(hats, last.ThetaHat)
+		widths = append(widths, last.Hi-last.Lo)
 		if svc.gameOver() {
 			break
 		}
 	}
-	return hats, settled, tempos
+	return hats, settled, tempos, widths
 }
 
 // ===== A9 双跑复现 =====

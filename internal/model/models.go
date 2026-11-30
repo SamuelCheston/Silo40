@@ -455,9 +455,16 @@ type Silo1BlackBoxState struct {
 	// Theta 世界侧真实隐藏量 Θ (self_preservation)；0 = 完全按 Order 办事。
 	Theta float64 `json:"theta"`
 	// DisguiseTempo 世界侧真实的伪装力度漂移 (22-05)：带惯性的有界随机游走，
-	// 产生侧用它抬高伪装频率并叠加一条共享粉饰平移。1 号内部只握有基线（视为
-	// 下限），不读本字段——这是估计地板的结构性来源。零值 = 未初始化，首次启用月落数。
+	// 产生侧用它抬高/压低伪装频率。1 号内部只握有基线（视为下限），不读本字段
+	// ——这是估计地板的结构性来源。零值 = 未初始化，首次启用月落数。
 	DisguiseTempo float64 `json:"disguise_tempo,omitempty"`
+	// DisguisePosture 每信号独立的伪装姿态 ρ_k (22-05 §4.4)，定长 = 信号数、
+	// 顺序与 bbSignalSpecs 一致。它让三信号不再共享唯一未知量，堵死跨信号差分
+	// 反解；1 号读不到。nil = 未初始化，首次启用月按固定信号序落数。
+	DisguisePosture []float64 `json:"disguise_posture,omitempty"`
+	// ReportStyle 每信号独立的口径偏置 c_k (22-05 §4.4)，围绕 0 的有界游走
+	// （读数层面 ±Half）。与 DisguisePosture 同为世界侧真值，1 号读不到。
+	ReportStyle []float64 `json:"report_style,omitempty"`
 	// Belief N=20 箱后验 (长度 N)；nil → 首次启用时按先验初始化 (运行时，
 	// 不经升级器)。
 	Belief []float64 `json:"belief,omitempty"`
