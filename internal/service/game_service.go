@@ -1257,6 +1257,9 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 	// 特工初始化之前按清单声明顺序消费单一 RNG 流，保证同种子可复现。
 	s.seedStationRelics(silo, startYear)
 	agent := engine.CreateInitialAgent(req.AgentName, req.Profession, req.TraitIds, silo)
+	// ADR-0023 开发期放开：玩家初始 AP 直接给到开发上限，首月即可点完所有想点的卡。
+	// TODO(balance): 开发期放开值，非最终平衡；内容封版后统一回收。
+	agent.ActionPoints = engine.DevPlayerInitialAP
 	limitPlayerKnowledge(agent)
 	agent.ID = ActiveAgentID
 	agent.SiloID = ActiveSiloID

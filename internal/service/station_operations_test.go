@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 )
 
@@ -58,7 +59,7 @@ func TestStationOperationUsesDelayedLiveTargetPath(t *testing.T) {
 		t.Fatalf("begin station action: %v", err)
 	}
 	step := drainOperationForTest(t, svc)
-	if step.ActionResult == nil || !step.ActionResult.Executed || svc.agent.ActionPoints != 30 {
+	if step.ActionResult == nil || !step.ActionResult.Executed || svc.agent.ActionPoints != engine.DevPlayerInitialAP-20 {
 		t.Fatalf("station action failed: result=%+v AP=%v", step.ActionResult, svc.agent.ActionPoints)
 	}
 	advanceMonthForTest(t, svc)
