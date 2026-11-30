@@ -382,6 +382,8 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 	result := map[string]interface{}{
 		"year":                0,
 		"month":               0,
+		"timestamp":           0,
+		"days_per_month":      contentDaysPerMonth,
 		"ignore_action_match": ignoreActionMatch,
 		"silo_metrics":        map[string]float64{},
 		"silo_flags":          map[string]bool{},
@@ -406,6 +408,7 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 	if ctx.Silo != nil {
 		result["year"] = ctx.Silo.CurrentYear
 		result["month"] = ctx.Silo.CurrentMonth
+		result["timestamp"] = contentGameTimestamp(ctx.Silo.CurrentYear, ctx.Silo.CurrentMonth)
 		result["total_population"] = ctx.Silo.TotalPopulation
 		// E 次消费点读数 (22-00 裁决 1)：反应链触发后的执行烈度调制。
 		// 未启用时按 1.0 (全力落实) 暴露，旧行为逐位不变；触发判定不读此值。
@@ -415,13 +418,13 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 		}
 		result["execution_intensity"] = executionIntensity
 		result["silo_metrics"] = map[string]float64{
-			"legitimacy":          ctx.Silo.MayorLegitimacy(),
-			"cohesion":            ctx.Silo.Cohesion,
-			"rebellion":           ctx.Silo.Rebellion,
-			"dept_tension":        ctx.Silo.DeptTension,
-			"history_burden":      ctx.Silo.HistoryBurden,
-			"event_trigger":       ctx.Silo.EventTrigger,
-			"safeguard_risk":      ctx.Silo.SafeguardRisk,
+			"legitimacy":     ctx.Silo.MayorLegitimacy(),
+			"cohesion":       ctx.Silo.Cohesion,
+			"rebellion":      ctx.Silo.Rebellion,
+			"dept_tension":   ctx.Silo.DeptTension,
+			"history_burden": ctx.Silo.HistoryBurden,
+			"event_trigger":  ctx.Silo.EventTrigger,
+			"safeguard_risk": ctx.Silo.SafeguardRisk,
 		}
 		result["silo_flags"] = map[string]bool{
 			"silo1_destroyed": ctx.Silo.Silo1Destroyed,
@@ -447,6 +450,26 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			"initialized": ctx.Silo.EscapedGroup.Initialized,
 			"population":  ctx.Silo.EscapedGroup.Population,
 			"surviving":   ctx.Silo.EscapedGroup.Surviving,
+		}
+		// 20 分册 §4.5：反制账本只读视图。内容事件据此决定"哪件事不出现、
+		// 哪件事改走变体"；写入仍只在月度反制回合 (engine/countermeasures.go)。
+		// 不新增字段：这里暴露的是既有 CountermeasureState 的只读副本。
+		relationCooldown := make(map[string]int, len(ctx.Silo.Countermeasure.RelationCooldown))
+		for dept, months := range ctx.Silo.Countermeasure.RelationCooldown {
+			relationCooldown[dept] = months
+		}
+		contactWatch := make(map[string]int, len(ctx.Silo.Countermeasure.ContactWatch))
+		for dept, months := range ctx.Silo.Countermeasure.ContactWatch {
+			contactWatch[dept] = months
+		}
+		result["countermeasure"] = map[string]interface{}{
+			"relation_cooldown":      relationCooldown,
+			"contact_watch":          contactWatch,
+			"location_lock_months":   ctx.Silo.Countermeasure.LocationLockMonths,
+			"profession_lock_months": ctx.Silo.Countermeasure.ProfessionLockMonths,
+			"guarantee_eroded":       ctx.Silo.Countermeasure.GuaranteeEroded,
+			"identity_query_bound":   ctx.Silo.Countermeasure.IdentityQueryBound,
+			"archive_review_bound":   ctx.Silo.Countermeasure.ArchiveReviewBound,
 		}
 		// 16 §3.2 (ADR-0008)：顶层立场只读视图。立场是内部状态：内容可读它
 		// 塑形准备动作的可得性 (阻挠下修服被审计、配合下库开启)，但永不作为
@@ -501,7 +524,7 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			})
 		}
 		result["spillover_prep"] = map[string]interface{}{
-			"channels":       spilloverChannels,
+			"channels":        spilloverChannels,
 			"package_quality": ctx.Silo.SpilloverPrep.PackageQuality,
 		}
 

@@ -15,14 +15,30 @@ defineEvent({
   // 消耗 RNG、§7 不随意改变 RNG 调用次数）。空参随机抽碎片会移动全局 RNG
   // 序列、打乱同种子基线，故不用。
   trigger: all(
-    eventTriggered("player_action", "action_share_info"),
-    timestampAtOrAfter(124, 1) // 相对 Y2 起，中期窗口下沿，initial calibration, TODO(balance)
+    eventTriggered("player_action", "action_share_info")
   ),
   script: {
     canTrigger: function(ctx) {
       // 核验阈值取深填目标 0.45（26-information-route-redesign §2），
       // initial calibration, TODO(balance)。泄漏事实已在快照层过滤。
+      // 20 分册 §4.5：点火由复制心跳累计次数决定，不按日历；本地只要有
+      // 联系人被调离或关系在冷却，接收者就不再留下旁证，由变体接管。
+      var rep = ctx.states["special:replication_progress"];
+      if (!(rep && rep.trigger_count >= 10)) { // initial calibration, TODO(balance)
+        return false;
+      }
       var profs = ctx.professions || [];
+      var cm = ctx.countermeasure || {};
+      var rel = cm.relation_cooldown || {};
+      var watch = cm.contact_watch || {};
+      for (var dept in rel) {
+        if (rel[dept] > 0) {
+          return false;
+        }
+      }
+      for (var dept in watch) {
+        return false;
+      }
       for (var i = 0; i < profs.length; i++) {
         var bs = profs[i].beliefs || [];
         for (var j = 0; j < bs.length; j++) {
