@@ -53,6 +53,7 @@ type GameService struct {
 	silos               []*model.Silo
 	agents              map[uint]*model.Agent // siloID -> 该堡的操作者特工 (玩家堡 + AI 代理堡)
 	eventLogs           []model.StoryEventLog
+	actionTypeCounts    map[string]int // 已执行动作类型计数 (只读观测，不进仲裁、不落档)
 	contentDefinitions  []engine.ContentEventDefinition
 	contentStates       map[uint]map[string]model.ContentEventState // siloID -> 事件触发状态
 	contentUnsubscribes []func()
@@ -2265,6 +2266,7 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 	}
 
 	if result.Executed {
+		s.recordActionType(action.Type)
 		duration := s.actionDurationMonths(action)
 		source := "ACTION:" + string(action.Type) + ":CONTENT"
 		if duration > 0 {
@@ -2323,6 +2325,17 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 		GameOver:         s.gameOver(),
 		EndingNarrative:  s.endingNarrative(),
 	}, nil
+}
+
+// recordActionType 记录一次已执行动作的类型 (只读观测，不进仲裁、不落档)。
+func (s *GameService) recordActionType(t model.AgentActionType) {
+	if t == "" {
+		return
+	}
+	if s.actionTypeCounts == nil {
+		s.actionTypeCounts = map[string]int{}
+	}
+	s.actionTypeCounts[string(t)]++
 }
 
 // GetEndingNarrative 结局叙事文案

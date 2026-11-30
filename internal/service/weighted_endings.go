@@ -322,9 +322,18 @@ func exclusionistEligible(station *model.Silo) bool {
 	if station.Silo1Destroyed {
 		return true
 	}
+	loyalty, proForeign, weight := cohortClosureSupport(station)
+	if weight == 0 {
+		return false
+	}
+	return loyalty/weight > proForeign/weight
+}
+
+// cohortClosureSupport 把人口加权后的忠诚/亲外倾向与总权重一次算出来。
+// 资格判定与审计门距读同一份计算，避免两处口径漂移。
+func cohortClosureSupport(station *model.Silo) (loyalty, proForeign, weight float64) {
 	cohorts := append([]model.PopulationCohort(nil), station.Cohorts...)
 	sort.SliceStable(cohorts, func(i, j int) bool { return cohorts[i].ID < cohorts[j].ID })
-	loyalty, proForeign, weight := 0.0, 0.0, 0.0
 	for i := range cohorts {
 		cohort := &cohorts[i]
 		if cohort.Count <= 0 {
@@ -335,10 +344,7 @@ func exclusionistEligible(station *model.Silo) bool {
 		proForeign += clampUnitIdeology(cohort.Ideologies[model.IdeologyProForeign]) * w
 		weight += w
 	}
-	if weight == 0 {
-		return false
-	}
-	return loyalty/weight > proForeign/weight
+	return loyalty, proForeign, weight
 }
 
 func clampUnitIdeology(v float64) float64 {
@@ -801,7 +807,118 @@ func deathGuardrail(trigger string, terminationFact, strikeFact bool, station *m
 	}
 }
 
+// endingGateGaps 给出每个候选距资格门还差多少 (只读审计，不改仲裁)。已入池的
+// 候选写 "ok"，未入池的写数值缺口或未成立的事实，让"差一点"与"根本没在做"
+// 在普查里可区分。连续量给带符号缺口：正数=还差多少，负数=已超过。
+func endingGateGaps(station *model.Silo) map[string]string {
+	gaps := make(map[string]string, len(endingOutcomeOrder))
+	if station == nil {
+		return gaps
+	}
+	// INFORMATION：每个部门至少 informationGateFactCount 条成熟证据。
+	totalDepts := len(station.Professions)
+	okDepts, minMatured := 0, 0
+	for i := range station.Professions {
+		mc := engine.MaturedFactCount(&station.Professions[i])
+		if mc >= informationGateFactCount {
+			okDepts++
+		}
+		if i == 0 || mc < minMatured {
+			minMatured = mc
+		}
+	}
+	switch {
+	case totalDepts == 0:
+		gaps[endingInformation] = "departments=0 (无部门信念层)"
+	case okDepts == totalDepts:
+		gaps[endingInformation] = fmt.Sprintf("ok: %d/%d 部门成熟证据≥%d (min=%d)",
+			okDepts, totalDepts, informationGateFactCount, minMatured)
+	default:
+		gaps[endingInformation] = fmt.Sprintf("departments_ok=%d/%d min_matured=%d gate=%d",
+			okDepts, totalDepts, minMatured, informationGateFactCount)
+	}
+	// REBELLION：存续逃出群体。
+	g := station.EscapedGroup
+	if g.SurvivingEscapeGroup() {
+		gaps[endingRebellion] = fmt.Sprintf("ok: 存续群体 %d 人", g.Population)
+	} else {
+		gaps[endingRebellion] = fmt.Sprintf("无存续逃出群体 (init=%v surviving=%v pop=%d)",
+			g.Initialized, g.Surviving, g.Population)
+	}
+	// TIME：一号堡覆灭 + 覆灭前夕思潮快照开放。
+	timeLine := fmt.Sprintf("silo1_destroyed=%v snapshot=%v open_qualified=%v",
+		station.Silo1Destroyed, station.PreFallSnapshot.Taken, station.PreFallSnapshot.OpenQualified)
+	if station.Silo1Destroyed && station.PreFallSnapshot.Taken && station.PreFallSnapshot.OpenQualified {
+		timeLine = "ok: " + timeLine
+	}
+	gaps[endingTime] = timeLine
+	// RULE_OF_LAW：公开约章锁定。
+	gaps[endingRuleOfLaw] = fmt.Sprintf("pact_locked=%v", station.Authority.Judicial.PactLocked)
+	// PERSONAL_RULE：四道门，连续量给带符号缺口。
+	cfg := engine.DefaultAuthorityConfig()
+	legitimacy := station.MayorLegitimacy()
+	obedience := station.Authority.PoliceObedience
+	w := station.Authority.W
+	gaps[endingPersonalRule] = fmt.Sprintf(
+		"mayor=%d legitimacy=%.2f gate=%.2f short=%+.2f W=%.1f gate≤%.0f over=%+.1f obedience=%.2f gate=%.2f short=%+.2f judicial=%s",
+		station.Mayor.HolderResidentID, legitimacy, cfg.MayorMinLegitimacy, cfg.MayorMinLegitimacy-legitimacy,
+		w, cfg.MayorOpenW, w-cfg.MayorOpenW,
+		obedience, cfg.PersonalRuleMinObedience, cfg.PersonalRuleMinObedience-obedience,
+		station.Authority.Judicial.Regime)
+	// EXCLUSIONIST：封闭秩序主导，或一号堡已覆灭。
+	if station.Silo1Destroyed {
+		gaps[endingExclusionist] = "ok: 1 号地堡已覆灭"
+	} else if loyalty, proForeign, weight := cohortClosureSupport(station); weight > 0 {
+		gaps[endingExclusionist] = fmt.Sprintf("loyalty=%.3f pro_foreign=%.3f gap=%+.3f",
+			loyalty/weight, proForeign/weight, (loyalty-proForeign)/weight)
+	} else {
+		gaps[endingExclusionist] = "cohorts=0 (无人口加权思潮)"
+	}
+	return gaps
+}
+
+// endingScoreShares 按入池候选拆分玩家贡献与结构贡献。结构分 = 总分 − 玩家分，
+// 因此派系/居民/1 号堡与直接写入 Scores 的约章锁定/继承加成都计入结构侧。
+// 总分为 0 时两侧占比均为 0——表示该候选没有真正进入加权 (如 P0 硬失败护栏)。
+func endingScoreShares(decision *model.EndingDecision) map[string]model.EndingScoreShare {
+	shares := make(map[string]model.EndingScoreShare, len(decision.Pool))
+	for _, outcome := range decision.Pool {
+		player := 0.0
+		for i := range decision.Contributions {
+			if decision.Contributions[i].Kind == "player" {
+				player += decision.Contributions[i].Scores[outcome]
+			}
+		}
+		structural := decision.Scores[outcome] - player
+		share := model.EndingScoreShare{Player: player, Structural: structural}
+		if sum := player + structural; sum > 0 {
+			share.PlayerShare = player / sum
+			share.StructuralShare = structural / sum
+		}
+		shares[outcome] = share
+	}
+	return shares
+}
+
+// copyActionTypes 复制动作类型计数，避免审计字段与运行期 map 共享。
+func copyActionTypes(src map[string]int) map[string]int {
+	if len(src) == 0 {
+		return nil
+	}
+	dst := make(map[string]int, len(src))
+	for k, v := range src {
+		dst[k] = v
+	}
+	return dst
+}
+
 func (s *GameService) finishArbitration(decision *model.EndingDecision, station *model.Silo) *model.EndingDecision {
+	if decision != nil {
+		decision.PoolSize = len(decision.Pool)
+		decision.GateGaps = endingGateGaps(station)
+		decision.ScoreShare = endingScoreShares(decision)
+		decision.ActionTypes = copyActionTypes(s.actionTypeCounts)
+	}
 	if decision != nil && decision.Selected != "" {
 		decision.Recap = s.buildEndingRecap(station, decision.Selected)
 	}

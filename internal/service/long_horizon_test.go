@@ -602,6 +602,11 @@ type censusRow struct {
 	nodeCompleted   bool
 	offerTaken      bool
 	doneTaken       bool
+	// v10 仲裁可观测性：池大小、各候选门距、玩家/结构分占比、动作类型分布。
+	poolSize    int
+	gateGaps    map[string]string
+	scoreShares map[string]model.EndingScoreShare
+	actionTypes map[string]int
 }
 
 // captureCensusEnding 从终局状态回填月份/类型/选择池；tick 为 nil 表示由
@@ -621,6 +626,13 @@ func captureCensusEnding(target *model.Silo, tick *model.TickResult, month int, 
 	}
 	rec.selected = d.Selected
 	rec.pool = append([]string(nil), d.Pool...)
+	rec.poolSize = d.PoolSize
+	if rec.poolSize == 0 {
+		rec.poolSize = len(d.Pool)
+	}
+	rec.gateGaps = d.GateGaps
+	rec.scoreShares = d.ScoreShare
+	rec.actionTypes = d.ActionTypes
 	for _, outcome := range d.Pool {
 		if outcome == endingExclusionist {
 			rec.exclInPool = true
@@ -708,11 +720,13 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 			rec.doneTaken = contentTriggered(svc, "player_action:reset_countermeasure_done")
 			rows = append(rows, rec)
 			t.Logf("census: route=%-16s seed=%d ending_month=%d type=%q narrative_len=%d "+
-				"selected=%q pool=%v excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v "+
+				"selected=%q pool=%v pool_size=%d excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v "+
 				"reset_chain{census:%v requisition:%v execution:%v completed:%v offer:%v done:%v}",
 				rec.route, rec.seed, rec.month, rec.typ, rec.nar,
-				rec.selected, rec.pool, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy,
+				rec.selected, rec.pool, rec.poolSize, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy,
 				rec.nodeCensus, rec.nodeRequisition, rec.nodeExecution, rec.nodeCompleted, rec.offerTaken, rec.doneTaken)
+			t.Logf("census arb: route=%-16s seed=%d pool_size=%d score_share=%v gate_gaps=%v actions=%v",
+				rec.route, rec.seed, rec.poolSize, rec.scoreShares, rec.gateGaps, rec.actionTypes)
 		}
 	}
 	// 汇总：整体月份分布 + 类型分布 + 各路线中位数。
@@ -774,6 +788,73 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 		count(func(r censusRow) bool { return r.nodeCompleted }),
 		count(func(r censusRow) bool { return r.offerTaken }),
 		count(func(r censusRow) bool { return r.doneTaken }))
+	logCensusArbitration(t, rows)
+}
+
+// censusArbitrationSummary 汇总仲裁可观测性：池大小直方图、单候选局数、
+// 选中结局的玩家/结构分占比，以及动作类型总量。它把"加权没真正竞争过"
+// 从单局日志提升为一行可扫读的总体信号。
+type censusArbitrationSummary struct {
+	poolSizeHist   map[int]int
+	singlePool     int
+	playerShares   []float64
+	structuralOnly int
+	actionTotals   map[string]int
+}
+
+func summarizeCensusArbitration(rows []censusRow) censusArbitrationSummary {
+	sum := censusArbitrationSummary{
+		poolSizeHist: map[int]int{},
+		actionTotals: map[string]int{},
+	}
+	for _, rec := range rows {
+		sum.poolSizeHist[rec.poolSize]++
+		if rec.poolSize == 1 {
+			sum.singlePool++
+		}
+		if share, ok := rec.scoreShares[rec.selected]; ok {
+			sum.playerShares = append(sum.playerShares, share.PlayerShare)
+			if share.Structural > 0 && share.Player == 0 {
+				sum.structuralOnly++
+			}
+		}
+		for typ, n := range rec.actionTypes {
+			sum.actionTotals[typ] += n
+		}
+	}
+	return sum
+}
+
+// logCensusArbitration 输出仲裁可观测性汇总 (零输入局动作类型为空)。
+func logCensusArbitration(t *testing.T, rows []censusRow) {
+	t.Helper()
+	sum := summarizeCensusArbitration(rows)
+	sizes := make([]int, 0, len(sum.poolSizeHist))
+	for size := range sum.poolSizeHist {
+		sizes = append(sizes, size)
+	}
+	sort.Ints(sizes)
+	hist := map[string]int{}
+	for _, size := range sizes {
+		hist[fmt.Sprintf("pool=%d", size)] = sum.poolSizeHist[size]
+	}
+	t.Logf("census arbitration: games=%d single_pool=%d pool_size_hist=%v structural_only_selected=%d player_share=%v",
+		len(rows), sum.singlePool, hist, sum.structuralOnly, ratioStats(sum.playerShares))
+	t.Logf("census action types: %v", sum.actionTotals)
+}
+
+// ratioStats 给出占比序列的 min/median/max (空序列返回 nil)。
+func ratioStats(xs []float64) map[string]float64 {
+	if len(xs) == 0 {
+		return nil
+	}
+	sorted := append([]float64(nil), xs...)
+	sort.Float64s(sorted)
+	return map[string]float64{
+		"min":    sorted[0],
+		"median": sorted[(len(sorted)-1)/2],
+		"max":    sorted[len(sorted)-1],
+	}
 }
 
 // playCensusMonth 按「可点动作卡点到 AP 用尽」的脚本推进当月：只执行
@@ -902,6 +983,12 @@ func TestLongHorizonEndingCensusClickAll(t *testing.T) {
 		seed       int64
 		month      int
 		actions    int
+		// v10 仲裁可观测性。
+		selected    string
+		poolSize    int
+		gateGaps    map[string]string
+		scoreShares map[string]model.EndingScoreShare
+		actionTypes map[string]int
 	}
 	var rows []rec
 	for _, r := range routes {
@@ -938,11 +1025,23 @@ func TestLongHorizonEndingCensusClickAll(t *testing.T) {
 			}
 			if target.VictoryStatus != nil {
 				one.typ = target.VictoryStatus.Type
+				if d := target.VictoryStatus.Decision; d != nil {
+					one.selected = d.Selected
+					one.poolSize = d.PoolSize
+					if one.poolSize == 0 {
+						one.poolSize = len(d.Pool)
+					}
+					one.gateGaps = d.GateGaps
+					one.scoreShares = d.ScoreShare
+					one.actionTypes = d.ActionTypes
+				}
 			}
 			rows = append(rows, one)
-			t.Logf("census-click: route=%-16s seed=%d ending_month=%d type=%q actions=%d reset_countermeasure=%v",
-				one.route, one.seed, one.month, one.typ, one.actions,
+			t.Logf("census-click: route=%-16s seed=%d ending_month=%d type=%q actions=%d pool_size=%d reset_countermeasure=%v",
+				one.route, one.seed, one.month, one.typ, one.actions, one.poolSize,
 				contentTriggered(svc, "player_action:reset_countermeasure_done"))
+			t.Logf("census-click arb: route=%-16s seed=%d score_share=%v gate_gaps=%v actions_by_type=%v",
+				one.route, one.seed, one.scoreShares, one.gateGaps, one.actionTypes)
 		}
 	}
 
@@ -962,12 +1061,21 @@ func TestLongHorizonEndingCensusClickAll(t *testing.T) {
 			}
 		}
 		typ := ""
+		poolSize := 0
+		var gaps map[string]string
 		if target.VictoryStatus != nil {
 			typ = target.VictoryStatus.Type
+			if d := target.VictoryStatus.Decision; d != nil {
+				poolSize = d.PoolSize
+				if poolSize == 0 {
+					poolSize = len(d.Pool)
+				}
+				gaps = d.GateGaps
+			}
 		}
 		zeroTypes[typ]++
 		zeroMonths[typ] = append(zeroMonths[typ], month)
-		t.Logf("census-click zero-input: seed=%d ending_month=%d type=%q", seed, month, typ)
+		t.Logf("census-click zero-input: seed=%d ending_month=%d type=%q pool_size=%d gate_gaps=%v", seed, month, typ, poolSize, gaps)
 	}
 
 	summarize := func(label string, rs []rec) {
@@ -1008,6 +1116,15 @@ func TestLongHorizonEndingCensusClickAll(t *testing.T) {
 		}
 	}
 	summarize("routes", rows)
+	arbRows := make([]censusRow, 0, len(rows))
+	for _, x := range rows {
+		arbRows = append(arbRows, censusRow{
+			route: x.route, seed: x.seed, typ: x.typ, selected: x.selected,
+			poolSize: x.poolSize, gateGaps: x.gateGaps,
+			scoreShares: x.scoreShares, actionTypes: x.actionTypes,
+		})
+	}
+	logCensusArbitration(t, arbRows)
 
 	types := make([]string, 0, len(zeroTypes))
 	for typ := range zeroTypes {
