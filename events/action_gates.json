@@ -354,12 +354,16 @@
       "unlock": {
         "all": [
           { "stage_at_least": "first_signal" },
-          { "relation": "Mechanical", "min": 0.2 },
+          { "any": [
+            { "relation": "Mechanical", "min": 0.2 },
+            { "relation": "Mines", "min": 0.2 },
+            { "relation": "IT", "min": 0.2 }
+          ] },
           { "event_completed": "special:departure_willingness" }
         ]
       },
       "available": {},
-      "reason": "需要离开意愿出现、首档阶段与 Mechanical 关系 0.20（13 分册 §1，初始校准值）"
+      "reason": "需要离开意愿出现、首档阶段，以及与 Mechanical / Mines / IT 之一的关系 0.20（13 分册 §1，初始校准值；主角自带 IT 网络，不再只认机械线）"
     },
     {
       "id": "ROUTE_SURVEY_ACCEPT",
@@ -372,6 +376,13 @@
       },
       "hide_when_unavailable": true,
       "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "ROUTE_SURVEY_CONDUCT",
+      "unlock": { "event_completed": "player_actions:route_survey_accept" },
+      "available": { "not": { "event_completed": "special:route_survey_step" } },
+      "hide_when_unavailable": true,
+      "reason": "勘察已完成"
     },
     {
       "id": "ROUTE_SURVEY_DECLINE",
@@ -451,11 +462,14 @@
       "unlock": {
         "all": [
           { "event_completed": "special:departure_willingness" },
-          { "relation": "Mechanical", "min": 0.25 }
+          { "any": [
+            { "relation": "Mechanical", "min": 0.25 },
+            { "relation": "IT", "min": 0.25 }
+          ] }
         ]
       },
       "available": {},
-      "reason": "需要离开意愿与 Mechanical 关系 0.25（换胶带门控，初始校准值）"
+      "reason": "需要离开意愿，以及与 Mechanical / IT 之一的关系 0.25（换胶带与服体清点，初始校准值；IT 主角可经自己的后勤线修服）"
     },
     {
       "id": "ESCAPE_PREP_SUIT_WAREHOUSE",
