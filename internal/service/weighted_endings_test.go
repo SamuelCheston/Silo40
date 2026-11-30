@@ -612,3 +612,63 @@ func TestWeightedEndingEmptyPoolContinuesSimulation(t *testing.T) {
 		t.Fatalf("unqualified rebellion must continue simulating, got %+v", decision)
 	}
 }
+
+// TestAnchorClosedSnapshotSettlesAtMinimum 回归：覆灭 + 封闭快照 + 无社会支撑的
+// 锚点局必须在锚点评估当月结算为《深闭》，而不是每月被拒、拖到第 110 月。
+//
+// 旧行为：EXCLUSIONIST 底分恰为 MinimumScore=1，P3 用严格 ">" 选人，池里唯一
+// 候选被拒 → VictoryStatus 清空 → 下月 victory_check 再次请求 TIME，直到社会
+// 支撑偶然过线。实测（docs/research/29 §11.5）曾拖到第 110 月。
+//
+// 修复只在"覆灭 + 快照取到 + 思潮闸判封闭"时允许《深闭》以等号入池。本测试同时
+// 锁住两个边界：开放快照仍归 TIME、未覆灭不强制结算、有其它线支撑时不抢。
+func TestAnchorClosedSnapshotSettlesAtMinimum(t *testing.T) {
+	// A. 目标场景：锚点请求 + 封闭快照 + 开放派系把《深闭》净分压到地板以下。
+	svc, station, _ := weightedEndingFixture(endingTime)
+	svc.world.Silo1.Alive = false
+	svc.silos[1].Cohesion = 0 // 去掉 peer 给《深闭》的结构分
+	station.Silo1Destroyed = true
+	station.PreFallSnapshot = model.PreFallIdeologySnapshot{Taken: true, OpenQualified: false}
+	// 《深闭》底分是 MinimumScore，但开向居民会把它压成负值（实测 seed 2304 为
+	// -2.96）；这正是"无社会支撑"的真实形态，不能只处理"恰为 1"。
+	station.Residents = []model.Resident{
+		{ID: 1, Name: "开放居民 A", Alive: true, Influence: 5, Ideologies: map[string]float64{model.IdeologyProForeign: 1}},
+		{ID: 2, Name: "开放居民 B", Alive: true, Influence: 5, Ideologies: map[string]float64{model.IdeologyProForeign: 1}},
+	}
+
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision == nil || decision.Selected != endingExclusionist {
+		t.Fatalf("锚点封闭快照必须当次结算为《深闭》，实际 Selected=%q (%+v)", decision.Selected, decision)
+	}
+	if got := decision.Scores[endingExclusionist]; got >= defaultEndingWeightConfig.MinimumScore {
+		t.Fatalf("回归前提失效：开放居民应把《深闭》净分压到地板以下，实际 %.6f", got)
+	}
+
+	// B. 开放快照仍由 TIME 竞争，修复不得越界。
+	open, openStation, _ := weightedEndingFixture(endingTime)
+	open.world.Silo1.Alive = false
+	open.silos[1].Cohesion = 0
+	openStation.Silo1Destroyed = true
+	openStation.PreFallSnapshot = model.PreFallIdeologySnapshot{Taken: true, OpenQualified: true}
+	if d := open.resolveWeightedEnding(openStation, open.agent); d == nil || d.Selected != endingTime {
+		t.Fatalf("开放快照应仍结算 TIME，实际 %+v", d)
+	}
+
+	// C. 未覆灭不得被锚点兜底强制结算。
+	alive, aliveStation, _ := weightedEndingFixture(endingTime)
+	aliveStation.PreFallSnapshot = model.PreFallIdeologySnapshot{Taken: true, OpenQualified: false}
+	if d := alive.resolveWeightedEnding(aliveStation, alive.agent); d == nil || d.Selected != "" {
+		t.Fatalf("未覆灭的局不得强制结算，实际 %+v", d)
+	}
+
+	// D. 有其它线支撑时不抢：存续逃出群体应结算《越岭》。
+	supported, supStation, _ := weightedEndingFixture(endingTime)
+	supported.world.Silo1.Alive = false
+	supported.silos[1].Cohesion = 0
+	supStation.Silo1Destroyed = true
+	supStation.PreFallSnapshot = model.PreFallIdeologySnapshot{Taken: true, OpenQualified: false}
+	supStation.EscapedGroup = model.EscapeGroup{Initialized: true, Population: 100, Surviving: true}
+	if d := supported.resolveWeightedEnding(supStation, supported.agent); d == nil || d.Selected != endingRebellion {
+		t.Fatalf("有存续逃出群体时应结算《越岭》，实际 %+v", d)
+	}
+}

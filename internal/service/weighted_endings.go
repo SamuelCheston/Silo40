@@ -407,6 +407,16 @@ func exclusionistEligible(station *model.Silo) bool {
 	return loyalty/weight > proForeign/weight
 }
 
+// anchorClosedFallback 标记"锚点的封闭快照收敛"：1 号已覆灭，且覆灭前夕思潮
+// 快照已取到、但思潮闸判定封闭秩序主导。此时《深闭》是"没有新的开放秩序
+// 成立"的历史收敛，底分恰为最低分，允许以等号入池，避免锚点每月重提、每月
+// 被拒（实测曾拖到第 110 月）。条件刻意收窄：开放快照仍由 TIME 竞争，未覆灭
+// 的局完全不受影响。
+func anchorClosedFallback(station *model.Silo) bool {
+	return station != nil && station.Silo1Destroyed &&
+		station.PreFallSnapshot.Taken && !station.PreFallSnapshot.OpenQualified
+}
+
 // cohortClosureSupport 把人口加权后的忠诚/亲外倾向与总权重一次算出来。
 // 资格判定与审计门距读同一份计算，避免两处口径漂移。
 func cohortClosureSupport(station *model.Silo) (loyalty, proForeign, weight float64) {
@@ -765,15 +775,30 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 
 	// P3: strict ">" in fixed tie-break order keeps earlier candidates on ties;
 	// the minimum score only rejects qualified candidates without social support.
+	//
+	// 例外（只作用于锚点的封闭快照收敛）：覆灭 + 快照取到但思潮闸判封闭时，
+	// 《深闭》是"新的开放秩序未成立"的历史收敛，不是社会支撑型胜利。它的底分
+	// 是 MinimumScore，但开放派系/居民的开向贡献会把它压到地板以下（实测
+	// seed 2304 净分为 -2.96），若坚持严格大于，会在"无社会支撑"的被动局里
+	// 被每月重复拒绝，直到某月社会支撑偶然过线才结算（实测曾拖到第 110 月）。
+	// 这里只允许这一个候选在"尚未有候选超过地板"时作为兜底入池，其它候选仍须
+	// 严格大于地板；开放快照、未覆灭、以及已有更高分候选的局都不受影响。
+	anchorFallback := anchorClosedFallback(station)
 	best := ""
 	bestScore := config.MinimumScore
 	for _, outcome := range endingOutcomeOrder {
 		if !pool[outcome] {
 			continue
 		}
-		if decision.Scores[outcome] > bestScore {
+		score := decision.Scores[outcome]
+		if score > bestScore {
 			best = outcome
-			bestScore = decision.Scores[outcome]
+			bestScore = score
+			continue
+		}
+		if anchorFallback && outcome == endingExclusionist && bestScore == config.MinimumScore {
+			best = outcome
+			bestScore = score
 		}
 	}
 	if best == "" {
