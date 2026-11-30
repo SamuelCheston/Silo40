@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -307,7 +308,7 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 	exposes, lastExposeMonth := 0, -3
 	shares := map[string]int{}
 	decisiveFired := false
-	decisivePublishW, decisiveImpactW := 0.0, 0.0
+	decisivePublishW, decisivePublishAP, decisiveImpactW := 0.0, 0.0, 0.0
 	attempt := func(actionID string, cost float64) bool {
 		if svc.agent.ActionPoints < cost {
 			return false
@@ -320,6 +321,13 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 	// 过早发布时冲击被高 W 吞掉，窗口打不开，而高 W 下 IT 反扑 (每次怀疑
 	// +0.08) 会先拖垮特工。阈值对裂隙/荒年是宽松上限 (它们发布时 W 已更低)。
 	const decisiveWGate = 42.0
+	// 余量预警线：只用于日志观测，不参与判据。与 rule_of_law_chain_test.go
+	// 同口径——发布时的 W/AP 余量低于这些值时打印 WARNING，说明路线又站回
+	// 刀刃上，下一次数值微调很可能把它打红。
+	const (
+		warnWMargin  = 2.0
+		warnAPMargin = 2.0
+	)
 	for month := 1; month <= 140 && !svc.gameOver(); month++ {
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance %s line at month %d: %v", archetype, month, err)
@@ -371,9 +379,11 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 			if playerCoreBelief(svc, fact) >= 0.9 && factVerified(svc.silo, fact) &&
 				!factPublished(svc.silo, fact) && svc.agent.ActionPoints >= 20 {
 				publishW := svc.silo.Authority.W
+				publishAP := svc.agent.ActionPoints
 				if attempt("publish_evidence", 20) && fact == "Judicial_2" {
 					decisiveFired = true
 					decisivePublishW = publishW
+					decisivePublishAP = publishAP
 				}
 				break
 			}
@@ -454,12 +464,42 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 			t.Errorf("%s: shared supply did not register %s (evidence=%+v)", archetype, factID, svc.silo.PublicEvidence)
 		}
 	}
+	// 余量可观测化（只读，不改判据）：与 rule_of_law_chain_test.go 同口径。
+	// 这条线此前 bedrock/Judicial 以 publishW=41.94 擦着 42 门通过，而用例不断言
+	// publishW，余量完全不可见——W 一漂就表现成"窗口打不开/结局选错"，看不出
+	// 根因。这里把发布时 W、W/AP/合格事实三个余量显式打到日志与失败信息里，并
+	// 在低于预警线时打 WARNING。AP 余量沿用参考路线口径（发布成本 20）。
+	facts := svc.silo.Authority.Judicial.IndependentPublicFacts
+	marginNote := ""
+	if decisiveFired {
+		wMargin := decisiveWGate - decisivePublishW
+		apMargin := decisivePublishAP - 20.0
+		factMargin := facts - 2
+		marginNote = fmt.Sprintf(
+			"margins: publishW=%.2f (headroom %+.2f vs gate %.2f, warn<%.1f); publishAP=%.1f (headroom %+.1f vs cost 20, warn<%.1f); qualifyingFacts=%d (headroom %d vs threshold 2)",
+			decisivePublishW, wMargin, decisiveWGate, warnWMargin,
+			decisivePublishAP, apMargin, warnAPMargin, facts, factMargin)
+		t.Logf("%s native RULE_OF_LAW %s", archetype, marginNote)
+		if wMargin < warnWMargin {
+			t.Logf("%s WARNING: W margin below the knife-edge line (%.2f < %.1f) — a small numeric shift can turn this route red",
+				archetype, wMargin, warnWMargin)
+		}
+		if apMargin < warnAPMargin {
+			t.Logf("%s WARNING: AP margin below the knife-edge line (%.1f < %.1f) — verify+publish may not fit the trough again",
+				archetype, apMargin, warnAPMargin)
+		}
+		if factMargin < 0 {
+			t.Logf("%s WARNING: qualifying facts below the pact threshold (%d < 2)", archetype, facts)
+		}
+	}
 	if buildConnectionCount != 0 {
 		t.Fatalf("%s: the native route spent %d Build Network actions; the exemption must skip the relation-building phase",
 			archetype, buildConnectionCount)
 	}
 	if !decisiveFired {
-		t.Fatalf("%s: the second qualifying fact was never published through the real action", archetype)
+		t.Fatalf("%s: the second qualifying fact was never published through the real action; current W=%.2f (headroom %+.2f vs gate %.2f), qualifyingFacts=%d (headroom %d vs threshold 2), AP=%.1f",
+			archetype, svc.silo.Authority.W, decisiveWGate-svc.silo.Authority.W, decisiveWGate,
+			facts, facts-2, svc.agent.ActionPoints)
 	}
 	if windowOpenAt == 0 {
 		status := svc.silo.VictoryStatus
@@ -471,9 +511,9 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 		t.Logf("%s window-never-opened state: E=%.3f K=%.3f rebellion=%.3f suspicion=%.3f shocks=%+v decisive=%+v",
 			archetype, svc.silo.Authority.E, svc.silo.Authority.K, svc.silo.Rebellion,
 			svc.agent.SuspicionLevel, svc.silo.Authority.Shocks, svc.silo.Authority.DecisiveShocks)
-		t.Fatalf("%s: the real decisive event never opened the covenant window (W=%v Q=%v facts=%v)",
+		t.Fatalf("%s: the real decisive event never opened the covenant window (W=%v Q=%v facts=%v); %s",
 			archetype, svc.silo.Authority.W, svc.silo.Authority.Judicial.PublicEvidenceQ,
-			svc.silo.Authority.Judicial.IndependentPublicFacts)
+			svc.silo.Authority.Judicial.IndependentPublicFacts, marginNote)
 	}
 	if !contentTriggered(svc, "player_action:reset_countermeasure_done") {
 		t.Fatalf("%s: the route did not complete the RESET countermeasure through real actions", archetype)
@@ -490,11 +530,11 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 	}
 	ending := status.Type
 	selected := status.Decision.Selected
-	t.Logf("%s native RULE_OF_LAW route settled: ending=%s selected=%s date=%d-%02d W=%.2f Q=%.4f facts=%d pact_locked=%v rebellion=%.3f suspicion=%.3f window_open_month=%d exposes=%d publishW=%.2f impactW=%.2f pool=%v scores=%v",
+	t.Logf("%s native RULE_OF_LAW route settled: ending=%s selected=%s date=%d-%02d W=%.2f Q=%.4f facts=%d pact_locked=%v rebellion=%.3f suspicion=%.3f window_open_month=%d exposes=%d publishW=%.2f publishAP=%.1f impactW=%.2f pool=%v scores=%v",
 		archetype, ending, selected, svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.silo.Authority.W,
 		svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.Authority.Judicial.IndependentPublicFacts,
 		svc.silo.Authority.Judicial.PactLocked, svc.silo.Rebellion, svc.agent.SuspicionLevel,
-		windowOpenAt, exposes, decisivePublishW, decisiveImpactW, status.Decision.Pool, status.Decision.Scores)
+		windowOpenAt, exposes, decisivePublishW, decisivePublishAP, decisiveImpactW, status.Decision.Pool, status.Decision.Scores)
 	if selected != endingRuleOfLaw {
 		for _, contribution := range status.Decision.Contributions {
 			t.Logf("%s contribution: kind=%s entity=%s name=%s scores=%v", archetype, contribution.Kind, contribution.EntityID, contribution.Name, contribution.Scores)
