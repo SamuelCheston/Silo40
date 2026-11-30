@@ -287,6 +287,130 @@ func TestEndingDecisionSurvivesSaveResume(t *testing.T) {
 	}
 }
 
+// TestP0SettlementCarriesAuditTrail locks the hard-failure audit contract:
+// the guardrail is the sole pool entry, its contribution and explanation are
+// recorded, every weighted candidate is explicitly excluded, and the weighted
+// score tally stays untouched (weighting never runs).
+func TestP0SettlementCarriesAuditTrail(t *testing.T) {
+	cases := []struct {
+		name    string
+		fixture string
+		fact    string
+		want    string
+	}{
+		{"death", endingDeath, "", endingDeath},
+		{"reset", endingTime, resetFactKey, endingReset},
+		{"fracture", endingTime, fractureFactKey, endingFracture},
+		{"compromised", endingCompromised, "", endingCompromised},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, station, _ := weightedEndingFixture(tc.fixture)
+			if tc.fact != "" {
+				svc.contentStates = map[uint]map[string]model.ContentEventState{
+					station.ID: {tc.fact: {Triggered: true}},
+				}
+			}
+			decision := svc.resolveWeightedEnding(station, svc.agent)
+			if decision == nil || decision.Selected != tc.want {
+				t.Fatalf("selected = %+v, want %s", decision, tc.want)
+			}
+			if len(decision.Pool) != 1 || decision.Pool[0] != tc.want {
+				t.Fatalf("pool = %v, want [%s]", decision.Pool, tc.want)
+			}
+			if len(decision.Contributions) != 1 || decision.Contributions[0].Kind != "guardrail" {
+				t.Fatalf("guardrail contribution missing: %+v", decision.Contributions)
+			}
+			if decision.Contributions[0].Scores[tc.want] != 1 {
+				t.Fatalf("guardrail contribution score missing: %+v", decision.Contributions[0])
+			}
+			if decision.Explanations[tc.want] == "" {
+				t.Fatalf("guardrail explanation missing: %+v", decision.Explanations)
+			}
+			for _, outcome := range endingOutcomeOrder {
+				if outcome == tc.want {
+					if _, ok := decision.Scores[outcome]; !ok || decision.Scores[outcome] != 0 {
+						t.Fatalf("weighted score for selected %s = %v, want 0", outcome, decision.Scores[outcome])
+					}
+					continue
+				}
+				if decision.Excluded[outcome] == "" {
+					t.Fatalf("candidate %s not excluded in P0 audit: %+v", outcome, decision.Excluded)
+				}
+			}
+		})
+	}
+
+	// Escape-group pyrrhic conversion: REBELLION is selected by P0, so it is
+	// the only pool entry and is not listed as excluded.
+	svc, station, _ := weightedEndingFixture(endingDeath)
+	station.EscapedGroup = model.EscapeGroup{Initialized: true, Population: 300, Surviving: true}
+	pyrrhic := svc.resolveWeightedEnding(station, svc.agent)
+	if pyrrhic == nil || pyrrhic.Selected != endingRebellion {
+		t.Fatalf("pyrrhic conversion missing: %+v", pyrrhic)
+	}
+	if len(pyrrhic.Pool) != 1 || pyrrhic.Pool[0] != endingRebellion {
+		t.Fatalf("pyrrhic pool = %v", pyrrhic.Pool)
+	}
+	if _, ok := pyrrhic.Excluded[endingRebellion]; ok {
+		t.Fatalf("selected pyrrhic REBELLION must not be listed as excluded: %+v", pyrrhic.Excluded)
+	}
+	if pyrrhic.Explanations[endingRebellion] == "" {
+		t.Fatalf("pyrrhic explanation missing: %+v", pyrrhic.Explanations)
+	}
+}
+
+// TestTerminationFactsSettleWithoutVictoryRequest locks the Silo 1 settlement
+// contract: termination_release / bombing_terminal are content-only DEATH
+// facts and must enter arbitration even when no legacy victory_check request
+// is present.
+func TestTerminationFactsSettleWithoutVictoryRequest(t *testing.T) {
+	for _, fact := range []string{terminationFactKey, strikeFactKey} {
+		t.Run(fact, func(t *testing.T) {
+			svc, station, _ := weightedEndingFixture("")
+			station.VictoryStatus = nil
+			svc.contentStates = map[uint]map[string]model.ContentEventState{
+				station.ID: {fact: {Triggered: true}},
+			}
+			decision := svc.resolveWeightedEnding(station, svc.agent)
+			if decision == nil || decision.Selected != endingDeath {
+				t.Fatalf("%s alone must settle DEATH, got %+v", fact, decision)
+			}
+			if decision.Reason == "" || len(decision.Pool) != 1 || decision.Pool[0] != endingDeath {
+				t.Fatalf("%s DEATH audit incomplete: %+v", fact, decision)
+			}
+		})
+	}
+
+	// A surviving escape group still converts the terminal fact into the
+	// REBELLION pyrrhic epilogue.
+	svc, station, _ := weightedEndingFixture("")
+	station.VictoryStatus = nil
+	station.EscapedGroup = model.EscapeGroup{Initialized: true, Population: 80, Surviving: true}
+	svc.contentStates = map[uint]map[string]model.ContentEventState{
+		station.ID: {terminationFactKey: {Triggered: true}},
+	}
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision == nil || decision.Selected != endingRebellion {
+		t.Fatalf("termination fact + escape group must settle REBELLION, got %+v", decision)
+	}
+}
+
+// TestFinishArbitrationSkipsEmptyAudit locks that "continue simulating" does
+// not leave an empty LastEndingAudit record behind.
+func TestFinishArbitrationSkipsEmptyAudit(t *testing.T) {
+	svc, station, _ := weightedEndingFixture(endingRebellion)
+	station.Rebellion = 1.0
+	svc.world.LastEndingAudit = nil
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision == nil || decision.Selected != "" {
+		t.Fatalf("expected an empty-pool continue decision, got %+v", decision)
+	}
+	if svc.world.LastEndingAudit != nil {
+		t.Fatalf("empty-pool decision overwrote LastEndingAudit: %+v", svc.world.LastEndingAudit)
+	}
+}
+
 func TestWeightedEndingPreservesCatastrophicFailure(t *testing.T) {
 	// P0 guardrails settle before any weighting and are never overridden.
 	svc, station, _ := weightedEndingFixture("DEATH")

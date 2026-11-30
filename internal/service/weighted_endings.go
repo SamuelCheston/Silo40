@@ -465,12 +465,21 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 		return nil
 	}
 	trigger := ""
+	resetFact := s.contentFactTriggered(station.ID, resetFactKey)
+	fractureFact := s.contentFactTriggered(station.ID, fractureFactKey)
+	// Silo 1 reaction-chain settlements are DEATH facts: the engine's own DEATH
+	// trigger (safeguard/population) OR a fired remote-termination /
+	// remote-physical-strike settlement hook. Both keep the escape-group
+	// exception below.
+	terminationFact := s.contentFactTriggered(station.ID, terminationFactKey)
+	strikeFact := s.contentFactTriggered(station.ID, strikeFactKey)
 	if station.VictoryStatus != nil {
 		trigger = strings.ToUpper(station.VictoryStatus.Type)
-	} else if !s.contentFactTriggered(station.ID, resetFactKey) {
-		// Most endings still require a legacy victory_check request. RESET is a
-		// content-only hard failure. 实验分支：撤掉 normalcyConvergence 短路，
-		// 常态硬化只作为压力与阶段推进，不再自行进入结算。
+	} else if !resetFact && !terminationFact && !strikeFact {
+		// Most endings still require a legacy victory_check request. RESET and
+		// the Silo 1 termination/strike settlement hooks are content-only hard
+		// failures and enter arbitration on their fact keys alone. 常态硬化只
+		// 作为压力与阶段推进，不再自行进入结算。
 		return nil
 	}
 	config := defaultEndingWeightConfig
@@ -487,14 +496,6 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	}
 
 	escapeAlive := station.EscapedGroup.SurvivingEscapeGroup()
-	resetFact := s.contentFactTriggered(station.ID, resetFactKey)
-	fractureFact := s.contentFactTriggered(station.ID, fractureFactKey)
-	// Silo 1 reaction-chain settlements are DEATH facts: the engine's own DEATH
-	// trigger (safeguard/population) OR a fired remote-termination /
-	// remote-physical-strike settlement hook. Both keep the escape-group
-	// exception below.
-	terminationFact := s.contentFactTriggered(station.ID, terminationFactKey)
-	strikeFact := s.contentFactTriggered(station.ID, strikeFactKey)
 	deathFact := trigger == endingDeath || terminationFact || strikeFact
 
 	// P0 (结局体系 12 §6.2): the first three guardrails must read the escape
@@ -502,27 +503,27 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	// killed with its origin silo.
 	switch {
 	case deathFact && !escapeAlive:
-		decision.Selected = endingDeath
 		decision.Reason = deathNarrative(s, station, trigger, terminationFact, strikeFact)
-		return s.finishArbitration(decision, station)
+		return s.p0Settlement(decision, station, endingDeath,
+			deathGuardrail(trigger, terminationFact, strikeFact, station))
 	case resetFact && !escapeAlive:
-		decision.Selected = endingReset
 		decision.Reason = endingDescriptions[endingReset] + fmt.Sprintf("重置之后驻地仍有居民 %d 人，历史包袱降至 %.2f——人还在，记忆不在了；任务死于接收者的消失，不是死于镇压。",
 			station.TotalPopulation, station.HistoryBurden)
-		return s.finishArbitration(decision, station)
+		return s.p0Settlement(decision, station, endingReset,
+			"P0.2：重置完成键已点火，且无存续逃出群体")
 	case fractureFact && !escapeAlive:
-		decision.Selected = endingFracture
 		decision.Reason = endingDescriptions[endingFracture] + fractureSettlementLine(station)
-		return s.finishArbitration(decision, station)
+		return s.p0Settlement(decision, station, endingFracture,
+			"P0.3：断层确认键已点火，且无存续逃出群体")
 	case trigger == endingCompromised:
-		decision.Selected = endingCompromised
 		decision.Reason = endingDescriptions[endingCompromised] + compromisedSettlementLine(station)
-		return s.finishArbitration(decision, station)
+		return s.p0Settlement(decision, station, endingCompromised,
+			"P0.4：特工身份暴露值封顶")
 	case deathFact || resetFact || fractureFact:
 		// escapeAlive == true here: the local fall becomes a pyrrhic epilogue.
-		decision.Selected = endingRebellion
 		decision.Reason = "逃出群体已先成立并存续：原驻地的毁灭/重置/崩坏只作《越岭》惨胜尾声。" + rebellionSettlementLine(station)
-		return s.finishArbitration(decision, station)
+		return s.p0Settlement(decision, station, endingRebellion,
+			"P0 逃生例外：死亡/重置/断层事实 + 存续逃出群体，转为惨胜尾声")
 	}
 
 	// P1: build the qualification pool. Old triggers only request the terminal
@@ -752,11 +753,54 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 // returns the decision for the engine hook. 结局回读在此收口：只有裁决出
 // 具体结局 (Selected 非空) 时才投影本局关键抉择；空池"继续模拟"不生成。
 // 投影只读事实，不参与仲裁与加权。
+// p0Settlement records a P0 hard-failure decision with a complete audit trail:
+// the guardrail is the sole qualified candidate, every weighted outcome is
+// excluded before weighting starts, and the guardrail trigger is explained.
+// Weighted Scores stay at zero because weighting never ran; the presenter hides
+// the weight panel when no weighted score is positive.
+func (s *GameService) p0Settlement(decision *model.EndingDecision, station *model.Silo, ending, guardrail string) *model.EndingDecision {
+	decision.Selected = ending
+	decision.Pool = append(decision.Pool, ending)
+	decision.Contributions = append(decision.Contributions, model.EndingEntityContribution{
+		EntityID: "guardrail:" + ending,
+		Kind:     "guardrail",
+		Name:     recapEndingNames[ending] + "（P0 硬失败）",
+		// Guardrail weight lives on its own contribution entry; the weighted
+		// outcome tally in decision.Scores stays untouched.
+		Scores: map[string]float64{ending: 1},
+	})
+	for _, outcome := range endingOutcomeOrder {
+		if outcome == ending {
+			continue
+		}
+		decision.Excluded[outcome] = "P0 硬失败" + recapEndingNames[ending] + "先于加权仲裁，未评分"
+	}
+	decision.Explanations[ending] = guardrail
+	return s.finishArbitration(decision, station)
+}
+
+// deathGuardrail names which P0.1 trigger fired so the decision audit can
+// explain DEATH without re-reading the narrative.
+func deathGuardrail(trigger string, terminationFact, strikeFact bool, station *model.Silo) string {
+	switch {
+	case terminationFact:
+		return "P0.1：远程终止投放完成键已点火"
+	case strikeFact:
+		return "P0.1：远程物理投送完成键已点火"
+	case trigger == endingDeath && station.SafeguardRisk >= 1.0:
+		return "P0.1：保障风险封顶"
+	default:
+		return "P0.1：驻地人口归零"
+	}
+}
+
 func (s *GameService) finishArbitration(decision *model.EndingDecision, station *model.Silo) *model.EndingDecision {
 	if decision != nil && decision.Selected != "" {
 		decision.Recap = s.buildEndingRecap(station, decision.Selected)
 	}
-	if s.world != nil {
+	// Empty-pool "continue simulating" decisions are not settlements; they must
+	// not overwrite the world's last real ending audit.
+	if s.world != nil && decision != nil && decision.Selected != "" {
 		s.world.LastEndingAudit = decision
 	}
 	return decision
