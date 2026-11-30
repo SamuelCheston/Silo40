@@ -663,7 +663,6 @@ func recomputeFactionStats(silo *model.Silo, f *model.Faction, members []*model.
 	if f.Signature == unaffiliatedSignature {
 		f.Influence = 0
 		f.Cohesion = 0
-		f.Demands = nil
 		return
 	}
 	f.Influence = totalInfluence
@@ -674,25 +673,6 @@ func recomputeFactionStats(silo *model.Silo, f *model.Faction, members []*model.
 		}
 	}
 	f.Cohesion = factionCohesion(silo, members, leader)
-	f.Demands = []string{"demand:" + factionDriveTag(members)}
-}
-
-// factionDriveTag 成员主导 drive：人数最多者，平局取 cohort ID 小者。
-func factionDriveTag(members []*model.PopulationCohort) string {
-	var best *model.PopulationCohort
-	for _, m := range members {
-		if best == nil || m.Count > best.Count || (m.Count == best.Count && m.ID < best.ID) {
-			best = m
-		}
-	}
-	if best != nil {
-		for _, tag := range best.Tags {
-			if strings.HasPrefix(tag, "drive:") {
-				return strings.TrimPrefix(tag, "drive:")
-			}
-		}
-	}
-	return "care"
 }
 
 // factionGraceExpired 筹备期届满 (成立满 FactionGraceMonths 个月) 且

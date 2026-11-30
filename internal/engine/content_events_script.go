@@ -549,7 +549,7 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 		result["professions"] = professions
 
 		// P1-S3: read-only view of persistent factions for event scripts
-		// (stable ID, stance, memory, demands). Scripts may condition on it;
+		// (stable ID, stance, memory). Scripts may condition on it;
 		// mutation stays on the Go side.
 		factions := make([]map[string]interface{}, 0, len(ctx.Silo.Factions))
 		for _, faction := range ctx.Silo.Factions {
@@ -561,7 +561,6 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 				"influence":    faction.Influence,
 				"cohesion":     faction.Cohesion,
 				"is_public":    faction.IsPublic,
-				"demands":      append([]string(nil), faction.Demands...),
 				"memory":       append([]string(nil), faction.Memory...),
 			})
 		}

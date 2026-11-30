@@ -22,7 +22,7 @@ const (
 //   - v3: 双地堡原型 (P0.5)：World 携带跨堡队列 (CrossQueue/CrossSeq) 与世界
 //     flag (Flags)；Agent 携带 SiloID 以支持每堡一个代理操作者。v2 存档经
 //     UpgradeV2ToTwoSiloSave 一次性显式升级；单堡 (空邻堡) 配置行为逐位不变。
-//   - v4: 派系持久身份 (P1-S5)：Faction 增 Stance/Memory/Demands；派系 ID
+//   - v4: 派系持久身份 (P1-S5)：Faction 增 Stance/Memory；派系 ID
 //     为持久身份 (lineage 继承、新派系单调新 ID)。v3 存档经
 //     UpgradeV3ToFactionIdentitySave 一次性显式升级 (备份 + 事务 + 回读校验)，
 //     旧档字段由签名派生回填；距离聚类的行为变化已在 S2 激活步度量。
@@ -1488,11 +1488,9 @@ type Faction struct {
 	Prestige                 float64        `gorm:"default:0.0" json:"prestige"`    // 阵营威望
 	IsPublic                 bool           `gorm:"default:false" json:"is_public"` // 是否已向全地堡公开存在
 	// P1-S3 persistent identity: Stance is fixed at founding and inherited
-	// with the ID; Memory carries the founding record (event-system readable);
-	// Demands re-derive every tick from the dominant member cohort's drive.
+	// with the ID; Memory carries the founding record (event-system readable).
 	Stance    string    `gorm:"size:120" json:"stance,omitempty"`
 	Memory    []string  `gorm:"type:text;serializer:json" json:"memory,omitempty"`
-	Demands   []string  `gorm:"type:text;serializer:json" json:"demands,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 

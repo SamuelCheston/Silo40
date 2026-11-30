@@ -248,7 +248,7 @@ func upgradeV2ToTwoSilo(tx *gorm.DB) error {
 
 // UpgradeV3ToFactionIdentitySave 检测 v3 存档 (双地堡/18 号链条，派系无持久
 // 身份字段) 并执行一次性显式升级 (v3 → v4)：派系既有 ID 原样保留为持久
-// 身份，回填 Stance/Memory/Demands (由旧签名派生)，版本标记提升。
+// 身份，回填 Stance/Memory (由旧签名派生)，版本标记提升。
 //
 // 与前几档升级同构的安全语义：先一致性备份，再在单个事务里回填并回读校验；
 // 任何一步失败则事务回滚、库保持原样、备份留存。
@@ -272,7 +272,7 @@ func UpgradeV3ToFactionIdentitySave(db *gorm.DB, dbPath string) (bool, error) {
 		return false, fmt.Errorf("v4 faction identity upgrade: %w（数据库未改动，备份保留在 %s，可用它还原）", err, backupPath)
 	}
 
-	log.Printf("v3 save upgraded to v%d faction identity (backup: %s)——派系获得持久身份 (Stance/Memory/Demands 已回填)",
+	log.Printf("v3 save upgraded to v%d faction identity (backup: %s)——派系获得持久身份 (Stance/Memory 已回填)",
 		factionIdentitySaveVersion, backupPath)
 	return true, nil
 }
@@ -302,7 +302,7 @@ func upgradeV3ToFactionIdentity(tx *gorm.DB) error {
 		if f.Signature == legacyUnaffiliatedSignature {
 			f.Memory = []string{"upgraded:from_v3"}
 		} else {
-			f.Stance, f.Demands = parseLegacyFactionSignature(f.Signature)
+			f.Stance = parseLegacyFactionSignature(f.Signature)
 			f.Memory = []string{"upgraded:from_v3"}
 		}
 		if err := tx.Save(f).Error; err != nil {
@@ -1103,13 +1103,11 @@ func upgradeV14ToBlackBox(tx *gorm.DB) error {
 const legacyUnaffiliatedSignature = "special:unaffiliated"
 
 // parseLegacyFactionSignature 从 v3 时代签名 ("pro_foreign:High|drive:care")
-// 派生立场与诉求；空档位 → status_quo。
-func parseLegacyFactionSignature(signature string) (string, []string) {
+// 派生立场；空档位 → status_quo。drive 段只服务已删除的诉求镜像，直接忽略。
+func parseLegacyFactionSignature(signature string) string {
 	profile := []string{}
-	var demands []string
 	for _, part := range strings.Split(signature, "|") {
 		if strings.HasPrefix(part, "drive:") {
-			demands = append(demands, "demand:"+strings.TrimPrefix(part, "drive:"))
 			continue
 		}
 		if part != "" {
@@ -1117,9 +1115,9 @@ func parseLegacyFactionSignature(signature string) (string, []string) {
 		}
 	}
 	if len(profile) == 0 {
-		return "status_quo", demands
+		return "status_quo"
 	}
-	return strings.Join(profile, "|"), demands
+	return strings.Join(profile, "|")
 }
 
 // isLegacySave 判定是否为"有游戏数据但无版本标记"的旧档。

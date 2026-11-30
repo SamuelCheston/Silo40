@@ -498,7 +498,6 @@ export namespace model {
 	    is_public: boolean;
 	    stance?: string;
 	    memory?: string[];
-	    demands?: string[];
 	    // Go type: time
 	    updated_at: any;
 
@@ -529,7 +528,6 @@ export namespace model {
 	        this.is_public = source["is_public"];
 	        this.stance = source["stance"];
 	        this.memory = source["memory"];
-	        this.demands = source["demands"];
 	        this.updated_at = this.convertValues(source["updated_at"], null);
 	    }
 
