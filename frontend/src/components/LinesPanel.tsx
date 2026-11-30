@@ -304,7 +304,13 @@ function MissionBriefing({ world, agent, progress }: { world: any; agent: any; p
     if (progress?.reset_countermeasure_done) {
         chainLine = "反制已成立：终止链的副本分散在多人手中，单方命令不再好使。";
     } else if (progress?.reset_omen_seen) {
-        chainLine = "先兆已现：终止链正在启动。把反制做成可核验的事实——分发托管是成立之路。";
+        // 接单后的可见进度：已分享次数 / 完成门槛，以及执行令倒计时。
+        const shares = progress?.reset_countermeasure_shares ?? 0;
+        const required = progress?.reset_countermeasure_required ?? 2;
+        const countdown = progress?.reset_execution_pending
+            ? ` · 距执行令约 ${progress.reset_execution_months_left} 个月`
+            : "";
+        chainLine = `先兆已现：终止链正在启动。分发托管 ${shares}/${required}${countdown}。把副本真的分享出去，反制才会成立。`;
     } else {
         chainLine = "终止链仍在正常运转：1 号可以经本地线路单方重置驻地。它的先兆会以危机的形式出现。";
     }

@@ -3506,6 +3506,14 @@ var informationChainKeys = []string{
 }
 
 // informationProgress 汇总玩家堡的《共证》线进度。只读内存状态、不消耗 RNG。
+// 反制窗口的两个校准值，必须与内容脚本保持同步：
+//   - events/special/copies_distributed.js: shares.trigger_count >= 2
+//   - events/crisis/reset_omen_requisition.js: scheduleEvent("reset_execution", 9)
+const (
+	resetCountermeasureRequiredShares = 2
+	resetExecutionDelayMonths         = 9
+)
+
 func (s *GameService) informationProgress() *model.InformationProgress {
 	if s.silo == nil {
 		return nil
@@ -3566,6 +3574,24 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 	// (player_action:reset_countermeasure_done，由 copies_distributed 写入)。
 	progress.ResetOmenSeen = states["crisis:reset_omen_requisition"].Triggered
 	progress.ResetCountermeasureDone = states["player_action:reset_countermeasure_done"].Triggered
+	// 反制窗口可见进度：分享次数与执行令倒计时。Shares 与 copies_distributed
+	// 的完成判据同源 (累计 trigger_count)，Required 对应其 >= 2 门槛。
+	progress.ResetCountermeasureShares = states["player_action:action_share_info"].TriggerCount
+	progress.ResetCountermeasureRequired = resetCountermeasureRequiredShares
+	if !states["crisis:reset_execution"].Triggered {
+		if requisition := states["crisis:reset_omen_requisition"]; requisition.Triggered {
+			elapsed := (gameTimestamp(s.silo.CurrentYear, s.silo.CurrentMonth) - requisition.LastTriggeredTimestamp) / daysPerMonth
+			left := resetExecutionDelayMonths - elapsed
+			if left < 0 {
+				left = 0
+			}
+			if left > resetExecutionDelayMonths {
+				left = resetExecutionDelayMonths
+			}
+			progress.ResetExecutionPending = true
+			progress.ResetExecutionMonthsLeft = left
+		}
+	}
 	return progress
 }
 

@@ -870,6 +870,282 @@ func censusRotatingDept(svc *GameService, month int) string {
 	return svc.silo.Professions[idx].Name
 }
 
+// TestLongHorizonEndingCensusClickAll 用“正常玩家”策略做结局可达性普查：
+// 每月先把所有可点动作卡按确定性顺序点到 AP 用尽，再推进一月。5 种子 ×
+// 7 路线，上限 240 月；另跑同批种子的零输入对照，确认零输入仍稳定落在
+// RESET。输出各结局类型次数、月份分布与各路线分布。
+//
+//	SILO40_LONG_HORIZON=1
+//	SILO40_ENDING_SEEDS=5
+//	SILO40_ENDING_CAP_MONTHS=240
+func TestLongHorizonEndingCensusClickAll(t *testing.T) {
+	if os.Getenv("SILO40_LONG_HORIZON") == "" {
+		t.Skip("set SILO40_LONG_HORIZON=1 to run the ending census")
+	}
+	seeds := longHorizonEnvInt(t, "SILO40_ENDING_SEEDS", 5)
+	capMonths := longHorizonEnvInt(t, "SILO40_ENDING_CAP_MONTHS", 240)
+	routes := []struct {
+		name      string
+		hold      float64
+		archetype string
+	}{
+		{"compliant-0.30", 0.30, ""},
+		{"status-quo-0.60", 0.60, ""},
+		{"defiant-0.85", 0.85, ""},
+		{"natural", math.NaN(), ""},
+		{"bedrock", math.NaN(), engine.ArchetypeBedrock},
+		{"rift", math.NaN(), engine.ArchetypeRift},
+		{"famine", math.NaN(), engine.ArchetypeFamine},
+	}
+	type rec struct {
+		route, typ string
+		seed       int64
+		month      int
+		actions    int
+	}
+	var rows []rec
+	for _, r := range routes {
+		for i := 0; i < seeds; i++ {
+			seed := int64(2300 + i)
+			var svc *GameService
+			if r.archetype == "" {
+				svc = newAcceptanceGame(t, seed)
+			} else {
+				svc = newGatedService(t, filepath.Join(t.TempDir(),
+					fmt.Sprintf("census-click-%s-%d.db", r.archetype, seed)))
+				req := threeSiloArchetypeRequest(seed, r.archetype)
+				req.Silo1BlackBox = true
+				if _, err := svc.CreateGame(req); err != nil {
+					t.Fatalf("create %s game seed=%d: %v", r.archetype, seed, err)
+				}
+			}
+			target := svc.silo
+			one := rec{route: r.name, seed: seed}
+			for m := 1; m <= capMonths; m++ {
+				if !math.IsNaN(r.hold) && target.BlackBox.Initialized {
+					target.BlackBox.Theta = r.hold
+				}
+				one.actions += clickAllActionCards(t, svc)
+				if svc.gameOver() {
+					one.month = m
+					break
+				}
+				tick := acceptancePassMonth(t, svc)
+				if tick.GameOver {
+					one.month = m
+					break
+				}
+			}
+			if target.VictoryStatus != nil {
+				one.typ = target.VictoryStatus.Type
+			}
+			rows = append(rows, one)
+			t.Logf("census-click: route=%-16s seed=%d ending_month=%d type=%q actions=%d reset_countermeasure=%v",
+				one.route, one.seed, one.month, one.typ, one.actions,
+				contentTriggered(svc, "player_action:reset_countermeasure_done"))
+		}
+	}
+
+	// 零输入对照：同批种子，不点任何动作。
+	zeroTypes := map[string]int{}
+	zeroMonths := map[string][]int{}
+	for i := 0; i < seeds; i++ {
+		seed := int64(2300 + i)
+		svc := newAcceptanceGame(t, seed)
+		target := svc.silo
+		month := 0
+		for m := 1; m <= capMonths; m++ {
+			tick := acceptancePassMonth(t, svc)
+			if tick.GameOver {
+				month = m
+				break
+			}
+		}
+		typ := ""
+		if target.VictoryStatus != nil {
+			typ = target.VictoryStatus.Type
+		}
+		zeroTypes[typ]++
+		zeroMonths[typ] = append(zeroMonths[typ], month)
+		t.Logf("census-click zero-input: seed=%d ending_month=%d type=%q", seed, month, typ)
+	}
+
+	summarize := func(label string, rs []rec) {
+		typeCount := map[string]int{}
+		typeMonths := map[string][]int{}
+		ended, censored := 0, 0
+		var all []int
+		for _, x := range rs {
+			if x.month == 0 {
+				censored++
+				continue
+			}
+			ended++
+			all = append(all, x.month)
+			typeCount[x.typ]++
+			typeMonths[x.typ] = append(typeMonths[x.typ], x.month)
+		}
+		sort.Ints(all)
+		median := func(xs []int) int {
+			if len(xs) == 0 {
+				return 0
+			}
+			sort.Ints(xs)
+			return xs[(len(xs)-1)/2]
+		}
+		t.Logf("census-click overall: games=%d ended=%d censored=%d min=%d median=%d max=%d",
+			len(rs), ended, censored, firstInt(all), median(all), lastInt(all))
+		types := make([]string, 0, len(typeCount))
+		for typ := range typeCount {
+			types = append(types, typ)
+		}
+		sort.Strings(types)
+		for _, typ := range types {
+			ms := typeMonths[typ]
+			sort.Ints(ms)
+			t.Logf("census-click type %-16s count=%d months_min=%d months_median=%d months_max=%d",
+				typ, typeCount[typ], ms[0], median(ms), ms[len(ms)-1])
+		}
+	}
+	summarize("routes", rows)
+
+	types := make([]string, 0, len(zeroTypes))
+	for typ := range zeroTypes {
+		types = append(types, typ)
+	}
+	sort.Strings(types)
+	for _, typ := range types {
+		ms := zeroMonths[typ]
+		sort.Ints(ms)
+		t.Logf("census-click zero-input type %-16s count=%d months=%v", typ, zeroTypes[typ], ms)
+	}
+}
+
+func firstInt(xs []int) int {
+	if len(xs) == 0 {
+		return 0
+	}
+	return xs[0]
+}
+
+func lastInt(xs []int) int {
+	if len(xs) == 0 {
+		return 0
+	}
+	return xs[len(xs)-1]
+}
+
+// clickAllActionCards 是“正常玩家”的确定性策略：按 state.available_actions
+// 的顺序，反复点第一张 Enabled 且 AP 足够的卡，直到没有可点的卡。需要目标的
+// 内置动作取第一个部门/资源；SHARE_INFO 取第一份已知碎片。没有真正执行
+// （Executed=false）的卡本回合不再重试，避免原地打转。
+func clickAllActionCards(t *testing.T, svc *GameService) int {
+	t.Helper()
+	executed := 0
+	deptIdx, fragIdx := 0, 0
+	failed := map[string]bool{}
+	for guard := 0; guard < 32; guard++ {
+		state, err := svc.GetState()
+		if err != nil || state.GameOver {
+			return executed
+		}
+		var candidates []*model.PlayerActionMeta
+		for i := range state.AvailableActions {
+			a := &state.AvailableActions[i]
+			if !a.Enabled || float64(a.APCost) > svc.agent.ActionPoints || failed[a.ID] {
+				continue
+			}
+			if a.ActionType == model.ActionShareInfo && len(state.Agent.KnownFragments) == 0 {
+				continue
+			}
+			candidates = append(candidates, a)
+		}
+		if len(candidates) == 0 {
+			return executed
+		}
+		// 玩家先点事件卡与分享，再点建联/职业等付费卡，最后才是探查：
+		// 否则每月恢复的 AP 会被第一张探查卡吃光，反制所需的分享永远轮不到。
+		sort.SliceStable(candidates, func(i, j int) bool {
+			pi, pj := clickCardPriority(candidates[i].ActionType), clickCardPriority(candidates[j].ActionType)
+			if pi != pj {
+				return pi < pj
+			}
+			return candidates[i].APCost < candidates[j].APCost
+		})
+		pick := candidates[0]
+		act := actionForCard(svc, *pick, state, deptIdx, fragIdx)
+		outcome, err := svc.ExecuteAction(act)
+		if err != nil || outcome == nil || !outcome.Result.Executed {
+			// 执行失败（含目标无效、卡已消耗等）：本回合不再重试。
+			failed[pick.ID] = true
+			continue
+		}
+		executed++
+		// 每张卡本回合只点一次，按优先级走完整轮；否则第一张付费卡会把
+		// AP 全部吃掉，后面的分享/接单永远轮不到。
+		failed[pick.ID] = true
+		// 正常玩家会把副本轮流交给不同部门/不同碎片，而不是反复塞给同一个人；
+		// 这决定 RESET 反制能否真正完成。
+		if pick.ActionType == model.ActionShareInfo {
+			deptIdx++
+			fragIdx++
+		} else if pick.TargetType == "DEPT" || pick.TargetType == "DEPARTMENT" || pick.TargetType == "PROFESSION" {
+			deptIdx++
+		}
+	}
+	return executed
+}
+
+// clickCardPriority 是“点满 AP”策略的确定性排序：事件卡 > 分享 > 其他付费
+// 动作 > 探查。探查放最后，避免它每月独吞恢复的 AP。
+func clickCardPriority(t model.AgentActionType) int {
+	switch t {
+	case model.ActionPlayerEvent:
+		return 0
+	case model.ActionShareInfo:
+		return 1
+	case model.ActionGatherInfo, model.ActionSilentProbe:
+		return 3
+	}
+	return 2
+}
+
+func actionForCard(svc *GameService, meta model.PlayerActionMeta, state *model.GameState, deptIdx, fragIdx int) model.AgentAction {
+	act := model.AgentAction{Type: meta.ActionType, Cost: float64(meta.APCost)}
+	switch meta.ActionType {
+	case model.ActionPlayerEvent, model.ActionSilo1Operation, model.ActionStationOperation:
+		act.ActionID = meta.ID
+	case model.ActionProfession:
+		act.ProfessionAction = meta.ID
+	case model.ActionShareInfo:
+		// 正常玩家会挑一个确实还能接收的部门与碎片，而不是把同一条信息
+		// 反复塞给已经知道的人（那会 Executed=false，分享永远不计入）。
+		n := len(svc.silo.Professions)
+		for offset := 0; offset < n; offset++ {
+			prof := &svc.silo.Professions[(deptIdx+offset)%n]
+			if fragment, ok := strongestShareableFactFor(svc.agent, prof); ok {
+				act.TargetDept = prof.Name
+				act.FragmentIds = []string{fragment}
+				return act
+			}
+		}
+	}
+	if meta.TargetType == "DEPT" || meta.TargetType == "DEPARTMENT" || meta.TargetType == "PROFESSION" {
+		if n := len(state.Silo.Professions); n > 0 {
+			act.TargetDept = state.Silo.Professions[deptIdx%n].Name
+		}
+	}
+	if meta.TargetType == "RESOURCE" {
+		for _, res := range state.Silo.Resources {
+			if res.Amount > 0 {
+				act.ResourceTarget = res.Type
+				break
+			}
+		}
+	}
+	return act
+}
+
 func longHorizonEnvInt(t *testing.T, key string, def int) int {
 	t.Helper()
 	raw := os.Getenv(key)
