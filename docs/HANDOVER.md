@@ -211,7 +211,7 @@ go test ./internal/service -count=1 -timeout 30m -v \
 
 ### 5.4 常见的包级超时坑
 
-- `internal/service` 实测 **540.668s**（`go test ./... -timeout 40m` 汇总，engine 1.587s、api 0.286s、llm 0.415s 可忽略），`go test ./...` 默认 **10 分钟/包**——余量只剩一分钟，机器上有别的负载就会 `panic: test timed out` 把整包判红。跑全量**永远带 `-timeout 20m` 以上**。
+- `internal/service` 整包实测 **843.830s**（约 14 分钟，11-30 `-count=1 -timeout 45m` 实跑；更早一次 540.668s，随机器负载波动很大，engine 1.587s、api 0.286s、llm 0.415s 可忽略）。`go test ./...` 默认 **10 分钟/包**，裸跑会 `panic: test timed out` 把整包判红。**service 整包（以及任何包含它的全量）必须带 `-timeout 30m` 以上，建议直接 `-timeout 45m`**；单跑用 `-run` 收窄，不要裸跑整包。
 - CI 裸 `go test ./...`（无 `-timeout`、无门控环境变量）本身就是隐患，顺手在 G1 里修。
 - 全仓**零 `t.Parallel`、零 `testing.Short()`**，没法靠并行摊薄，也没法 `-short` 跳过长局。单跑请用 `-run` 收窄到函数名，别整包跑。
 - 长循环常量记着，估时间用得上：`agent_game_test.go:142`（`maxMonths = 1500`）、`internal/engine/forgetting_economy_test.go:76`（240 月循环）、`two_silo_sim_test.go:69`（200 月）、`info_economy_harness_test.go:185`（120 月 × 三策略）。门控套件开闸实测：A2 两个测试 2.8s／3.4s、A3 2.6s、A4 3.4s、A5 0.9s、A6 0.4s、A7 2.8s、A8 1.8s、A9 2.1s，整组 20.3s——便宜，没有"因为慢所以不进 CI"的借口。
