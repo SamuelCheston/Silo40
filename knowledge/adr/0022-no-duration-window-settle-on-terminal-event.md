@@ -39,4 +39,5 @@
 - [06 事件计划 · 游戏历与固定锚点](../../docs/research/06-silo40-event-plan/01-time-window-and-game-calendar.md)
 - [10 结局链基础 · 时序纪律](../../docs/story/endings/10-chain-foundation.md)
 - [18 时间渗透设计](../../docs/research/18-time-permeation-design.md)
+- [锚点复核 · Silo 1 覆灭时点](../../docs/research/29-silo1-destruction-anchor-review.md)（本篇"锚点取值另行裁决"待裁项的复核结论与三种处理方式）
 - [ADR-0017 · 正式上线前不承担向后兼容义务](0017-no-backward-compat-before-release.md)
