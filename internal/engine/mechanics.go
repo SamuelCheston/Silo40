@@ -1446,6 +1446,16 @@ func (e *GameEngine) applyVictoryStatusSet(silo *model.Silo, mutation MechanicMu
 	// Mechanic fields are normalized to lowercase for metric names; ending IDs
 	// are enum values and must retain the canonical uppercase used by Go.
 	statusType := strings.ToUpper(mutation.Field)
+	// 审计开发开关：延迟全部结局（SILO40_DEV_DEFER_ENDING_UNTIL_YEAR），
+	// 让晚段内容先跑出来；未设置时行为不变。
+	if allEndingsDeferred(silo.CurrentYear) {
+		return
+	}
+	// 审计开发开关：仅延迟 INFORMATION《共证》。
+	// 未设置 SILO40_DEV_DEFER_INFORMATION_UNTIL_YEAR 时行为不变。
+	if statusType == "INFORMATION" && informationEndingDeferred(silo.CurrentYear) {
+		return
+	}
 	silo.VictoryStatus = &model.VictoryStatus{
 		IsWon:       mutation.BoolValue,
 		Type:        statusType,
