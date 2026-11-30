@@ -117,30 +117,67 @@ const (
 	BlackBoxDisguiseSpan = 0.40
 )
 
-// —— 世界侧：伪装力度漂移 P_s(t) (05 卷 §4.1) ——
+// —— 世界侧：伪装力度漂移 P_s(t) (05 卷 §4.1/§4.4) ——
 //
 // 本地 IT 的粉饰力度不是 Θ 的函数，而是带惯性的有界随机游走；产生侧用它
-// 抬高或压低伪装频率 (p_disg·P)，并叠加共享粉饰平移 B·p_disg·(P−1)。
-// 1 号内部只握有基线，不估计 P、模型里也没有平移项——这是「内部假设 ≠ 世界
-// 真值」的结构性缺口与估计地板的来源。P 跨越 1：1 号有时低估、有时高估，
-// 方向本身不可学习。数值均为推荐初值 (TODO(balance))。
+// 抬高或压低伪装频率 (p_disg·P)。1 号内部只握有基线，不估计 P、模型里也没有
+// 这一项——这是「内部假设 ≠ 世界真值」的结构性缺口与估计地板的来源。P 跨越
+// 1：1 号有时低估、有时高估，方向本身不可学习。数值均为推荐初值
+// (TODO(balance))。
 const (
-	// BlackBoxDisguiseTempoLo 伪装力度下界：对手可能比 1 号想的更不设防。
-	BlackBoxDisguiseTempoLo = 0.80
-	// BlackBoxDisguiseTempoHi 伪装力度上界：对手也可能比 1 号想的更用力粉饰。
-	BlackBoxDisguiseTempoHi = 1.45
-	// BlackBoxDisguiseTempoCenter 弱均值回归目标：略高于 1 (轻微偏低更常见)，
-	// 但平稳分布跨越 1，方向不恒定。TODO(balance)
-	BlackBoxDisguiseTempoCenter = 1.05
+	// BlackBoxDisguiseTempoLo/Hi 伪装力度游走边界。关于 1 对称：区间不对称会让
+	// 平稳均值偏离 1，重新产生可学的固定方向 (05 §5.5)。TODO(balance)
+	BlackBoxDisguiseTempoLo = 0.70
+	BlackBoxDisguiseTempoHi = 1.30
+	// BlackBoxDisguiseTempoCenter 弱均值回归目标 = 1：平稳分布以基线为中心，
+	// 长期不存在可利用的平均方向 (05 §5.5)。若设成 ≠1，均值会给出固定符号的
+	// 系统偏差，玩家可用长期平均把它学走。TODO(balance)
+	BlackBoxDisguiseTempoCenter = 1.00
+	// BlackBoxDisguiseTempoInitHalf 首次落数的对称半幅：初值取 [1−Half, 1+Half]。
+	// 必须对称，否则一局前段的初值瞬态会形成固定方向 (即使回归中心为 1)。
+	// 取 0.25 = 0.5×边界半幅：初始姿态决定整局偏移，每局随机、跨局对称。
+	// TODO(balance)
+	BlackBoxDisguiseTempoInitHalf = 0.25
 	// BlackBoxDisguiseTempoStep 月度随机游走步长半宽 (均匀)。
 	BlackBoxDisguiseTempoStep = 0.05
-	// BlackBoxDisguiseTempoKappa 向中心回归的弱拉力：让力度持续漂移，既不会
-	// 长期钉死在边界 (估计冻结)，也不会无界游走。TODO(balance)
-	BlackBoxDisguiseTempoKappa = 0.03
-	// BlackBoxDisguiseFacadeBias 共享粉饰偏置系数：伪装力度偏离 1 号基线的
-	// 部分 (P−1) 按 p_disg(Θ) 折算成一条**所有信号共有**的平移。它承接
-	// 02 §5.3 的「合规剪影」——本地 IT 的日常报告整体偏向「一切正常」或
-	// 「比实际更糟」，而 1 号内部没有这一项，于是把整条平移误记到 Θ 上。
-	// TODO(balance)
-	BlackBoxDisguiseFacadeBias = 0.20
+	// BlackBoxDisguiseTempoKappa 向中心回归的拉力 = 0：纯有界随机游走。均值
+	// 回归会把潜变量尽快拉回中心，样本一长就被平均掉、地板随之消失 (A8 实测
+	// late < mid)。不回归时混合时间 ≈ (区间/步长)² 月，远大于单局长度，单局内
+	// 不会收敛到真值；又因区间与初值都对称，跨局无固定方向。TODO(balance)
+	BlackBoxDisguiseTempoKappa = 0.0
+)
+
+// 02 §5.3 的「合规剪影」不再做成**所有信号共有**的平移：共享项是可被跨信号
+// 差分/均值约掉的公共未知量，等于给反解留接口。这里改为 §4.4 的每信号独立
+// 口径偏置 c_k——每个部门有自己的粉饰口径，方向与幅度互不相关。
+
+// —— 世界侧：每信号独立姿态 ρ_k(t) 与口径偏置 c_k(t) (05 卷 §4.4) ——
+//
+// 共享 P 只能解释「同期三信号共同偏移」这一部分；一旦三信号共享同一个
+// 未知量，跨信号差分就能把它约掉，进而反解 Θ 与 P——设计上必须堵死。
+// 因此每个信号再各持两个**独立**隐藏自由度：
+//   - ρ_k：该类报告本月的粉饰姿态 (同时乘在伪装频率与单次偏移上)，围绕 1 的
+//     有界游走；
+//   - c_k：该类报告本月的口径偏置 (直接加在读数上，可正可负)，围绕 0 的
+//     有界游走。
+//
+// 每信号各有自己的未知量，故单月 3 条观测对 1 个 Θ + 1 个 P + 3 个 ρ + 3 个
+// c 是欠定的，没有可解的闭式反推；三者的中心都在基线 (1/0) 上，长期不会
+// 留下固定符号的系统偏差。σ_k 完全不动。数值均为推荐初值 (TODO(balance))。
+const (
+	// BlackBoxDisguisePostureLo/Hi 姿态下/上界 (对称于 1，保证无平均方向)：
+	// 姿态强弱 ±30%，作用在伪装频率**和**单次偏移量上——署名科室这几个月
+	// 是敷衍应付还是认真粉饰，频率和力度会一起变。TODO(balance)
+	BlackBoxDisguisePostureLo = 0.70
+	BlackBoxDisguisePostureHi = 1.30
+	// BlackBoxDisguisePostureStep 姿态月度游走步长半宽 (均匀)。
+	BlackBoxDisguisePostureStep = 0.05
+	// BlackBoxDisguisePostureKappa 姿态回归拉力 = 0 (同 TempoKappa：慢混合)。
+	BlackBoxDisguisePostureKappa = 0.0
+	// BlackBoxReportStyleHalf 口径偏置 c_k 的对称半幅 (读数层面 ±0.08)。
+	BlackBoxReportStyleHalf = 0.08
+	// BlackBoxReportStyleStep 口径偏置月度游走步长半宽 (均匀)。
+	BlackBoxReportStyleStep = 0.02
+	// BlackBoxReportStyleKappa 口径偏置回归拉力 = 0 (同 TempoKappa：慢混合)。
+	BlackBoxReportStyleKappa = 0.0
 )
