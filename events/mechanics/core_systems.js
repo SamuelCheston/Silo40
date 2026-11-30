@@ -42,10 +42,6 @@ defineMechanics([
         mutations.push({ type: "actor_metric_set", field: "influence", value: next });
       }
 
-      if (ctx.actor.kind === "PLAYER") {
-        mutations.push({ type: "actor_metric_delta", field: "political_points", value: prestige * 0.1 * deltaYears });
-      }
-
       // AP 经济 (TODO(balance))：两个口径合并后的取值——
       // 1) 17-information-economy §3：流通动词 (成本 2–4) 必须可持续跑赢恒定淡忘，
       //    校准为年恢复 36 (~3/月)；
@@ -228,11 +224,6 @@ defineMechanics([
       const mutations = [];
 
       mutations.push({
-        type: "silo_metric_set",
-        metric: "countdown",
-        value: Math.max(0, (metrics.countdown || 0) - deltaYears),
-      });
-      mutations.push({
         type: "silo_metric_delta",
         metric: "event_trigger",
         value: (1.0 - (metrics.cohesion || 0)) * deltaYears * 0.1,
@@ -284,39 +275,6 @@ defineMechanics([
           type: "silo_metric_set",
           metric: "dept_tension",
           value: 1.0 - totalRel / relCount,
-        });
-      }
-
-      let eliteLoyalty = 0;
-      let commonerLoyalty = 0;
-      let eliteCount = 0;
-      let commonerCount = 0;
-      for (const profession of ctx.silo.professions || []) {
-        let avgLoyalty = 0;
-        let cohortCount = 0;
-        for (const cohort of ctx.silo.cohorts || []) {
-          if (cohort.profession_id !== profession.id) {
-            continue;
-          }
-          avgLoyalty += ((cohort.ideologies || {}).loyalty || 0);
-          cohortCount += 1;
-        }
-        if (cohortCount > 0) {
-          avgLoyalty /= cohortCount;
-        }
-        if (profession.class_type === "ELITE") {
-          eliteLoyalty += avgLoyalty;
-          eliteCount += 1;
-        } else {
-          commonerLoyalty += avgLoyalty;
-          commonerCount += 1;
-        }
-      }
-      if (eliteCount > 0 && commonerCount > 0) {
-        mutations.push({
-          type: "silo_metric_set",
-          metric: "class_fragmentation",
-          value: Math.abs(eliteLoyalty / eliteCount - commonerLoyalty / commonerCount),
         });
       }
 

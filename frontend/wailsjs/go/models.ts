@@ -420,7 +420,6 @@ export namespace model {
 	    traits: string[];
 	    ambition: number;
 	    influence: number;
-	    political_points: number;
 	    action_points: number;
 	    propaganda_level: number;
 	    suspicion_level: number;
@@ -448,7 +447,6 @@ export namespace model {
 	        this.traits = source["traits"];
 	        this.ambition = source["ambition"];
 	        this.influence = source["influence"];
-	        this.political_points = source["political_points"];
 	        this.action_points = source["action_points"];
 	        this.propaganda_level = source["propaganda_level"];
 	        this.suspicion_level = source["suspicion_level"];
@@ -500,7 +498,6 @@ export namespace model {
 	    is_public: boolean;
 	    stance?: string;
 	    memory?: string[];
-	    demands?: string[];
 	    // Go type: time
 	    updated_at: any;
 
@@ -531,7 +528,6 @@ export namespace model {
 	        this.is_public = source["is_public"];
 	        this.stance = source["stance"];
 	        this.memory = source["memory"];
-	        this.demands = source["demands"];
 	        this.updated_at = this.convertValues(source["updated_at"], null);
 	    }
 
@@ -1278,8 +1274,6 @@ export namespace model {
 	    e: number;
 	    d: number;
 	    p: number;
-	    x: number;
-	    order_deviation: number;
 	    police_obedience: number;
 	    judicial: JudicialAttachment;
 
@@ -1296,8 +1290,6 @@ export namespace model {
 	        this.e = source["e"];
 	        this.d = source["d"];
 	        this.p = source["p"];
-	        this.x = source["x"];
-	        this.order_deviation = source["order_deviation"];
 	        this.police_obedience = source["police_obedience"];
 	        this.judicial = this.convertValues(source["judicial"], JudicialAttachment);
 	    }
@@ -1354,12 +1346,10 @@ export namespace model {
 	    cohesion: number;
 	    rebellion: number;
 	    dept_tension: number;
-	    class_fragmentation: number;
 	    history_burden: number;
 	    event_trigger: number;
 	    current_year: number;
 	    current_month: number;
-	    countdown: number;
 	    silo1_destroyed: boolean;
 	    victory_status?: VictoryStatus;
 	    resources: Resource[];
@@ -1395,12 +1385,10 @@ export namespace model {
 	        this.cohesion = source["cohesion"];
 	        this.rebellion = source["rebellion"];
 	        this.dept_tension = source["dept_tension"];
-	        this.class_fragmentation = source["class_fragmentation"];
 	        this.history_burden = source["history_burden"];
 	        this.event_trigger = source["event_trigger"];
 	        this.current_year = source["current_year"];
 	        this.current_month = source["current_month"];
-	        this.countdown = source["countdown"];
 	        this.silo1_destroyed = source["silo1_destroyed"];
 	        this.victory_status = this.convertValues(source["victory_status"], VictoryStatus);
 	        this.resources = this.convertValues(source["resources"], Resource);

@@ -547,13 +547,7 @@ func (e *GameEngine) UpdateActorState(view *ActorView, silo *model.Silo, deltaYe
 		}
 	}
 
-	// 5. 给予政治点数 (仅玩家特工) 和行动点数 (AP)
-	const pointGainRate = 0.1
-	if view.IsPlayer() {
-		view.SetPoliticalPoints(view.PoliticalPoints() + prestige*pointGainRate*deltaYears)
-	}
-
-	// 行动点数恢复：基础恢复 10 点/年，受威望加成
+	// 5. 给予行动点数 (AP)：基础恢复 10 点/年，受威望加成
 	apGainRate := 10 + (prestige * 0.05)
 	view.SetActionPoints(view.ActionPoints() + apGainRate*deltaYears)
 	// 设置 AP 上限
@@ -1046,11 +1040,6 @@ func (e *GameEngine) updateResources(silo *model.Silo, deltaYears float64) {
 
 // updateSiloMetrics 地堡指标更新
 func (e *GameEngine) updateSiloMetrics(silo *model.Silo, deltaYears float64) {
-	silo.Countdown -= deltaYears
-	if silo.Countdown < 0 {
-		silo.Countdown = 0
-	}
-
 	silo.EventTrigger += (1.0 - silo.Cohesion) * deltaYears * 0.1
 
 	// --- 政治系统：由阵营 (Factions) 驱动 ---
@@ -1118,39 +1107,6 @@ func (e *GameEngine) updateSiloMetrics(silo *model.Silo, deltaYears float64) {
 	}
 	if relCount > 0 {
 		silo.DeptTension = 1.0 - (totalRel / float64(relCount))
-	}
-
-	// 计算精英与平民割裂程度 (ClassFragmentation) - 宏观数据挂在部门之下
-	eliteLoyalty := 0.0
-	commonerLoyalty := 0.0
-	eliteCount := 0
-	commonerCount := 0
-
-	for _, p := range silo.Professions {
-		// 从所属的 cohorts 中计算平均忠诚度 (符合用户“宏观数据挂在部门下”的设计)
-		avgL := 0.0
-		cCount := 0
-		for _, c := range silo.Cohorts {
-			if c.ProfessionID == p.ID {
-				avgL += c.Ideologies[model.IdeologyLoyalty]
-				cCount++
-			}
-		}
-		if cCount > 0 {
-			avgL /= float64(cCount)
-		}
-
-		if p.ClassType == "ELITE" {
-			eliteLoyalty += avgL
-			eliteCount++
-		} else {
-			commonerLoyalty += avgL
-			commonerCount++
-		}
-	}
-
-	if eliteCount > 0 && commonerCount > 0 {
-		silo.ClassFragmentation = math.Abs((eliteLoyalty / float64(eliteCount)) - (commonerLoyalty / float64(commonerCount)))
 	}
 
 	// 每隔一段时间（如每季度）在日志中反馈宏观指标变化

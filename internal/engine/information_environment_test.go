@@ -244,7 +244,7 @@ func TestAdvanceAuthorityMonthlyFeedsExposureIntoW(t *testing.T) {
 	// With K held high the exposure term must still pull W below the no-exposure
 	// equilibrium: recompute the expected step with the same inputs.
 	alpha := 1 - math.Pow(2, -1.0/8)
-	wEq := 50 + 25*silo.Authority.K + 12*silo.Authority.D + 10*silo.Authority.P + 12*silo.Authority.X - 40*env.Exposure
+	wEq := 50 + 25*silo.Authority.K + 12*silo.Authority.D + 10*silo.Authority.P - 40*env.Exposure
 	want := clamp(wBefore+alpha*(wEq-wBefore), 0, 100)
 	if math.Abs(silo.Authority.W-want) > 1e-9 {
 		t.Fatalf("W step with exposure = %v, want %v", silo.Authority.W, want)

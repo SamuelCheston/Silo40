@@ -262,7 +262,7 @@ func TestAuthorityShocksConsumeOnceWithCap(t *testing.T) {
 	before := silo.Authority.W
 	AdvanceAuthority(silo, AuthorityInputs{BailiffLoyalty: 0.8, ITInternalLoyalty: 0.8})
 	alpha := 1 - math.Pow(2, -1.0/8)
-	wEq := 50 + 25*silo.Authority.K + 12*silo.Authority.D + 10*silo.Authority.P + 12*silo.Authority.X - 40*silo.Authority.E
+	wEq := 50 + 25*silo.Authority.K + 12*silo.Authority.D + 10*silo.Authority.P - 40*silo.Authority.E
 	want := clamp(before+alpha*(wEq-before), 0, 100) - 12
 	if math.Abs(silo.Authority.W-want) > 1e-9 {
 		t.Fatalf("W after capped shocks = %v, want %v", silo.Authority.W, want)

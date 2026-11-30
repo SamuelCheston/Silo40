@@ -336,7 +336,7 @@ func TestUpgradeV1ToWorldSave(t *testing.T) {
 		t.Fatalf("agent.SiloID = %d, want %d (v2→v3 backfill)", agent.SiloID, ActiveSiloID)
 	}
 
-	// 接力 v3 → v4 (派系持久身份)：回填 Stance/Memory/Demands，版本升到当前。
+	// 接力 v3 → v4 (派系持久身份)：回填 Stance/Memory，版本升到当前。
 	upgradedV4, err := UpgradeV3ToFactionIdentitySave(svc.db, dbPath)
 	if err != nil {
 		t.Fatalf("v3 faction identity upgrade failed: %v", err)
@@ -425,7 +425,7 @@ func TestUpgradeV2ToTwoSiloSave(t *testing.T) {
 }
 
 // TestUpgradeV3ToFactionIdentitySave：v3 双地堡档 → v4 派系持久身份。升级必须
-// 回填 Stance/Memory/Demands (由旧签名派生)、保留既有派系 ID、版本升到当前、
+// 回填 Stance/Memory (由旧签名派生)、保留既有派系 ID、版本升到当前、
 // Backups and faction fields remain intact, but the resulting v5 save is not resumable.
 func TestUpgradeV3ToFactionIdentitySave(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "v3faction.db")
@@ -456,7 +456,7 @@ func TestUpgradeV3ToFactionIdentitySave(t *testing.T) {
 		t.Fatalf("downgrade meta: %v", err)
 	}
 	if err := svc.db.Model(&model.Faction{}).Where("1 = 1").
-		Updates(map[string]interface{}{"stance": "", "memory": nil, "demands": nil}).Error; err != nil {
+		Updates(map[string]interface{}{"stance": "", "memory": nil}).Error; err != nil {
 		t.Fatalf("strip faction identity fields: %v", err)
 	}
 
@@ -489,9 +489,6 @@ func TestUpgradeV3ToFactionIdentitySave(t *testing.T) {
 		if f.Signature != "special:unaffiliated" {
 			if f.Stance == "" {
 				t.Fatalf("political faction %d stance not backfilled (signature %q)", f.ID, f.Signature)
-			}
-			if len(f.Demands) == 0 {
-				t.Fatalf("political faction %d demands not backfilled (signature %q)", f.ID, f.Signature)
 			}
 		}
 	}

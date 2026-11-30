@@ -269,20 +269,6 @@ func (v *ActorView) SetProductivity(val float64) {
 	}
 }
 
-// PoliticalPoints 政治点数：仅玩家特工拥有 (NPC 恒为 0)
-func (v *ActorView) PoliticalPoints() float64 {
-	if v.agent != nil {
-		return v.agent.PoliticalPoints
-	}
-	return 0
-}
-
-func (v *ActorView) SetPoliticalPoints(val float64) {
-	if v.agent != nil {
-		v.agent.PoliticalPoints = val
-	}
-}
-
 func (v *ActorView) Traits() []string {
 	if v.agent != nil {
 		if v.agent.Traits == nil {

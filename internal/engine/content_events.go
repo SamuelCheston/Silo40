@@ -1692,14 +1692,10 @@ func applySiloMetricDelta(silo *model.Silo, metric string, delta float64) {
 		silo.Rebellion = clampUnit(silo.Rebellion + AmplifyOrderDelta(silo, metric, delta))
 	case "dept_tension":
 		silo.DeptTension = clampUnit(silo.DeptTension + delta)
-	case "class_fragmentation":
-		silo.ClassFragmentation = clampUnit(silo.ClassFragmentation + delta)
 	case "history_burden":
 		silo.HistoryBurden = clampUnit(silo.HistoryBurden + delta)
 	case "event_trigger":
 		silo.EventTrigger = math.Max(0, silo.EventTrigger+delta)
-	case "countdown":
-		silo.Countdown = math.Max(0, silo.Countdown+delta)
 	case "safeguard_risk":
 		// G6: content may now raise or lower intervention risk. The lower bound
 		// matches the mechanic layer; the death threshold stays a victory_check
@@ -1737,14 +1733,10 @@ func readSiloMetric(silo *model.Silo, metric string) (float64, bool) {
 		return silo.Rebellion, true
 	case "dept_tension":
 		return silo.DeptTension, true
-	case "class_fragmentation":
-		return silo.ClassFragmentation, true
 	case "history_burden":
 		return silo.HistoryBurden, true
 	case "event_trigger":
 		return silo.EventTrigger, true
-	case "countdown":
-		return silo.Countdown, true
 	case "safeguard_risk":
 		return silo.SafeguardRisk, true
 	case "order_pressure":

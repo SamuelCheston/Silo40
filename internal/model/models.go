@@ -22,7 +22,7 @@ const (
 //   - v3: 双地堡原型 (P0.5)：World 携带跨堡队列 (CrossQueue/CrossSeq) 与世界
 //     flag (Flags)；Agent 携带 SiloID 以支持每堡一个代理操作者。v2 存档经
 //     UpgradeV2ToTwoSiloSave 一次性显式升级；单堡 (空邻堡) 配置行为逐位不变。
-//   - v4: 派系持久身份 (P1-S5)：Faction 增 Stance/Memory/Demands；派系 ID
+//   - v4: 派系持久身份 (P1-S5)：Faction 增 Stance/Memory；派系 ID
 //     为持久身份 (lineage 继承、新派系单调新 ID)。v3 存档经
 //     UpgradeV3ToFactionIdentitySave 一次性显式升级 (备份 + 事务 + 回读校验)，
 //     旧档字段由签名派生回填；距离聚类的行为变化已在 S2 激活步度量。
@@ -116,7 +116,6 @@ type Agent struct {
 	Traits            []string     `gorm:"type:text;serializer:json" json:"traits"` // 特质 (如: "地堡土著", "一号地堡密使")
 	Ambition          float64      `gorm:"default:0.0" json:"ambition"`             // 野心 (开局定死，仅事件可改)
 	Influence         float64      `gorm:"default:0.0" json:"influence"`            // 个人影响力
-	PoliticalPoints   float64      `gorm:"default:0.0" json:"political_points"`     // 政治点数
 	ActionPoints      float64      `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
 	PropagandaLevel   float64      `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
 	SuspicionLevel    float64      `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数
@@ -715,8 +714,7 @@ type DecisiveShock struct {
 	Month  int     `json:"month"`
 }
 
-// ShadowAuthority is the independent IT authority state. OrderDeviation is a
-// reserved input interface and is deliberately absent from the v8 W formula.
+// ShadowAuthority is the independent IT authority state.
 type ShadowAuthority struct {
 	Initialized          bool    `json:"initialized"`
 	InitializationSource string  `json:"initialization_source"`
@@ -725,8 +723,6 @@ type ShadowAuthority struct {
 	E                    float64 `json:"e"`
 	D                    float64 `json:"d"`
 	P                    float64 `json:"p"`
-	X                    float64 `json:"x"`
-	OrderDeviation       float64 `json:"order_deviation"`
 	// Shocks 待消费的 W 冲击队列 (§3.2 的 Σδe)：Protocol 偏离等写入，下一次
 	// 月度权威更新消费一次 (单月合计 cap ±12)。
 	Shocks []float64 `json:"shocks,omitempty"`
@@ -784,12 +780,10 @@ type Silo struct {
 	Cohesion           float64            `gorm:"default:1.0" json:"cohesion"`                               // 凝聚力值
 	Rebellion          float64            `gorm:"default:0.0" json:"rebellion"`                              // 地堡叛乱值
 	DeptTension        float64            `gorm:"default:0.0" json:"dept_tension"`                           // 部门间紧张程度 (0-1)
-	ClassFragmentation float64            `gorm:"default:0.0" json:"class_fragmentation"`                    // 精英与平民割裂程度 (0-1)
 	HistoryBurden      float64            `gorm:"default:0.0" json:"history_burden"`                         // 历史包袱值 (罪恶/荣誉)
 	EventTrigger       float64            `gorm:"default:0.0" json:"event_trigger"`                          // 外部事件触发值
 	CurrentYear        int                `gorm:"default:122" json:"current_year"`                           // 当前年份
 	CurrentMonth       int                `gorm:"default:1" json:"current_month"`                            // 当前月份 (1-12)
-	Countdown          float64            `gorm:"default:500.0" json:"countdown"`                            // 500年倒计时 (时间胜利)
 	Silo1Destroyed     bool               `gorm:"default:false" json:"silo1_destroyed"`                      // 1号地堡是否已覆灭
 	RNGSeed            int64              `gorm:"default:0" json:"-"`                                        // 本局 RNG 种子 (读档时重建随机源，保证同种子复现)
 	VictoryStatus      *VictoryStatus     `gorm:"type:text;serializer:json" json:"victory_status,omitempty"` // 胜利判定结果
@@ -1491,11 +1485,9 @@ type Faction struct {
 	Prestige                 float64        `gorm:"default:0.0" json:"prestige"`    // 阵营威望
 	IsPublic                 bool           `gorm:"default:false" json:"is_public"` // 是否已向全地堡公开存在
 	// P1-S3 persistent identity: Stance is fixed at founding and inherited
-	// with the ID; Memory carries the founding record (event-system readable);
-	// Demands re-derive every tick from the dominant member cohort's drive.
+	// with the ID; Memory carries the founding record (event-system readable).
 	Stance    string    `gorm:"size:120" json:"stance,omitempty"`
 	Memory    []string  `gorm:"type:text;serializer:json" json:"memory,omitempty"`
-	Demands   []string  `gorm:"type:text;serializer:json" json:"demands,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 

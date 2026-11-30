@@ -22,7 +22,6 @@ type AuthorityConfig struct {
 	KWeight             float64
 	DWeight             float64
 	PWeight             float64
-	XWeight             float64
 	EWeight             float64
 	WHalfLifeMonths     float64
 	BailiffWeight       float64
@@ -61,7 +60,7 @@ type AuthorityConfig struct {
 func DefaultAuthorityConfig() AuthorityConfig {
 	return AuthorityConfig{
 		NewGameW: 70, LegacyConservativeW: 50,
-		BaseW: 50, KWeight: 25, DWeight: 12, PWeight: 10, XWeight: 12, EWeight: 40,
+		BaseW: 50, KWeight: 25, DWeight: 12, PWeight: 10, EWeight: 40,
 		WHalfLifeMonths: 8, BailiffWeight: 0.65, ITInternalWeight: 0.35,
 		SigmoidMidpoint: 38, SigmoidWidth: 3.5,
 		MayorOpenW: 30, MayorReturnW: 45, MayorMinLegitimacy: 0.35,
@@ -73,16 +72,13 @@ func DefaultAuthorityConfig() AuthorityConfig {
 	}
 }
 
-// AuthorityInputs are the observable v8 sources. OrderDeviation is reserved
-// for a later Order batch and intentionally has no effect on W yet.
+// AuthorityInputs are the observable v8 sources.
 type AuthorityInputs struct {
 	BailiffLoyalty    float64
 	ITInternalLoyalty float64
 	Exposure          float64
 	Delivery          float64
 	Personnel         float64
-	ExternalSignal    float64
-	OrderDeviation    float64
 }
 
 // InitializeAuthorityState initializes a new game or a migrated v7 silo.
@@ -175,7 +171,6 @@ func AdvanceAuthorityMonthly(silo *model.Silo) {
 		Exposure:          info.Exposure,
 		Delivery:          1 - 2*professionPanic(silo, "Judicial"),
 		Personnel:         personnel,
-		ExternalSignal:    0, // Rare external signals are a later content input.
 	}
 	AdvanceAuthority(silo, inputs)
 }
@@ -201,10 +196,8 @@ func AdvanceAuthorityWithConfig(silo *model.Silo, inputs AuthorityInputs, cfg Au
 	a.E = clamp01(inputs.Exposure)
 	a.D = clampSigned(inputs.Delivery)
 	a.P = clampSigned(inputs.Personnel)
-	a.X = clampSigned(inputs.ExternalSignal)
-	a.OrderDeviation = clampSigned(inputs.OrderDeviation) // Reserved; not used below.
 
-	wEq := clamp(cfg.BaseW+cfg.KWeight*a.K+cfg.DWeight*a.D+cfg.PWeight*a.P+cfg.XWeight*a.X-cfg.EWeight*a.E, 0, 100)
+	wEq := clamp(cfg.BaseW+cfg.KWeight*a.K+cfg.DWeight*a.D+cfg.PWeight*a.P-cfg.EWeight*a.E, 0, 100)
 	alpha := 1 - math.Pow(2, -1/cfg.WHalfLifeMonths)
 	a.W = clamp(a.W+alpha*(wEq-a.W), 0, 100)
 
