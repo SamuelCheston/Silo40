@@ -922,7 +922,21 @@ func (e *GameEngine) ApplyMutation(silo *model.Silo, agent *model.Agent, actorRe
 	case "actor_metric_set":
 		e.applyActorMetricSet(actor, mutation.Field, mutation.Value)
 	case "actor_connection_delta":
+		// 28 篇 §3：玩家建联进入部门自身的人脉状态，同时留下影子印记。
+		// 先记前后差值，避免把已达上限的无效增长计成影响。
+		var connectionTarget *model.Profession
+		connectionBefore := 0.0
+		if silo != nil && actor != nil {
+			if connectionTarget = findDept(silo, mutation.ConnectionDept); connectionTarget != nil {
+				connectionBefore = actor.GetConnection(connectionTarget.ID)
+			}
+		}
 		e.applyActorConnectionDelta(silo, actor, mutation.ConnectionDept, mutation.Value)
+		if actorRef.Kind == ActorPlayer && connectionTarget != nil && actor != nil {
+			if applied := actor.GetConnection(connectionTarget.ID) - connectionBefore; applied > 0 {
+				addPlayerImprint(connectionTarget, applied*playerImprintPerConnection)
+			}
+		}
 	case "actor_fragment_add":
 		e.applyActorFragmentAdd(actor, mutation.Fragment)
 	case "actor_belief_observe":
@@ -939,11 +953,20 @@ func (e *GameEngine) ApplyMutation(silo *model.Silo, agent *model.Agent, actorRe
 				AbsorbLeakObservation(DefaultInformationConfig(), &prof.Beliefs, mutation.Fragment, mutation.Source, silo.CurrentYear, silo.CurrentMonth, mutation.Value)
 			} else {
 				AbsorbSharedFact(DefaultInformationConfig(), &prof.Beliefs, mutation.Fragment, mutation.Source, mutation.Value)
+				// 28 篇 §3：玩家分享让部门"知道"了一件事，记入影子印记；
+				// 泄漏事实是暴露不是塑造，不计入。
+				if actorRef.Kind == ActorPlayer {
+					addPlayerImprint(prof, mutation.Value*playerImprintPerShare)
+				}
 			}
 		}
 	case "profession_metric_delta":
 		if prof := findDept(silo, mutation.Profession); prof != nil {
 			e.applyProfessionMetricDelta(silo, prof, mutation.Field, mutation.Value)
+			// 28 篇 §3：玩家煽动造成部门恐慌抬升时记入影子印记；NPC 煽动不写。
+			if actorRef.Kind == ActorPlayer && mutation.Field == "panic_value" && mutation.Value > 0 {
+				addPlayerImprint(prof, mutation.Value*playerImprintPerPanic)
+			}
 		}
 	case "profession_metric_set":
 		if prof := findDept(silo, mutation.Profession); prof != nil {
