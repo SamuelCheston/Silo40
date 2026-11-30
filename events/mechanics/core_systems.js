@@ -224,11 +224,6 @@ defineMechanics([
       const mutations = [];
 
       mutations.push({
-        type: "silo_metric_set",
-        metric: "countdown",
-        value: Math.max(0, (metrics.countdown || 0) - deltaYears),
-      });
-      mutations.push({
         type: "silo_metric_delta",
         metric: "event_trigger",
         value: (1.0 - (metrics.cohesion || 0)) * deltaYears * 0.1,

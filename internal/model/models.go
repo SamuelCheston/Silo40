@@ -788,7 +788,6 @@ type Silo struct {
 	EventTrigger       float64            `gorm:"default:0.0" json:"event_trigger"`                          // 外部事件触发值
 	CurrentYear        int                `gorm:"default:122" json:"current_year"`                           // 当前年份
 	CurrentMonth       int                `gorm:"default:1" json:"current_month"`                            // 当前月份 (1-12)
-	Countdown          float64            `gorm:"default:500.0" json:"countdown"`                            // 500年倒计时 (时间胜利)
 	Silo1Destroyed     bool               `gorm:"default:false" json:"silo1_destroyed"`                      // 1号地堡是否已覆灭
 	RNGSeed            int64              `gorm:"default:0" json:"-"`                                        // 本局 RNG 种子 (读档时重建随机源，保证同种子复现)
 	VictoryStatus      *VictoryStatus     `gorm:"type:text;serializer:json" json:"victory_status,omitempty"` // 胜利判定结果

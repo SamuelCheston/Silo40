@@ -615,7 +615,6 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 				"class_fragmentation": ctx.Silo.ClassFragmentation,
 				"history_burden":      ctx.Silo.HistoryBurden,
 				"event_trigger":       ctx.Silo.EventTrigger,
-				"countdown":           ctx.Silo.Countdown,
 				"safeguard_risk":      ctx.Silo.SafeguardRisk,
 			},
 		}
@@ -1289,8 +1288,6 @@ func (e *GameEngine) applySiloMetricSet(silo *model.Silo, metric string, value f
 		silo.HistoryBurden = clampUnit(value)
 	case "event_trigger":
 		silo.EventTrigger = math.Max(0, value)
-	case "countdown":
-		silo.Countdown = math.Max(0, value)
 	}
 }
 

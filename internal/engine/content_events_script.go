@@ -422,7 +422,6 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			"class_fragmentation": ctx.Silo.ClassFragmentation,
 			"history_burden":      ctx.Silo.HistoryBurden,
 			"event_trigger":       ctx.Silo.EventTrigger,
-			"countdown":           ctx.Silo.Countdown,
 			"safeguard_risk":      ctx.Silo.SafeguardRisk,
 		}
 		result["silo_flags"] = map[string]bool{

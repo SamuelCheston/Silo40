@@ -19,7 +19,6 @@ type reproSnapshot struct {
 	DeptTension        float64
 	ClassFragmentation float64
 	HistoryBurden      float64
-	Countdown          float64
 	SafeguardRisk      float64
 	Resources          map[string]float64
 	Ideologies         map[string]map[string]float64
@@ -42,7 +41,6 @@ func snapshot(svc *GameService) reproSnapshot {
 		DeptTension:        silo.DeptTension,
 		ClassFragmentation: silo.ClassFragmentation,
 		HistoryBurden:      silo.HistoryBurden,
-		Countdown:          silo.Countdown,
 		SafeguardRisk:      silo.SafeguardRisk,
 		Resources:          map[string]float64{},
 		Ideologies:         map[string]map[string]float64{},

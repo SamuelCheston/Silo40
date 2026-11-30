@@ -20,7 +20,6 @@ func CreateInitialSilo(name string, initialYear int, traitIds []string) *model.S
 		EventTrigger:    0.0,
 		CurrentYear:     initialYear,
 		CurrentMonth:    1,
-		Countdown:       500.0,
 		Silo1Destroyed:  false,
 		Resources:       []model.Resource{},
 		Professions:     []model.Profession{},

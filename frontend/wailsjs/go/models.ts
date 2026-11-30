@@ -1357,7 +1357,6 @@ export namespace model {
 	    event_trigger: number;
 	    current_year: number;
 	    current_month: number;
-	    countdown: number;
 	    silo1_destroyed: boolean;
 	    victory_status?: VictoryStatus;
 	    resources: Resource[];
@@ -1398,7 +1397,6 @@ export namespace model {
 	        this.event_trigger = source["event_trigger"];
 	        this.current_year = source["current_year"];
 	        this.current_month = source["current_month"];
-	        this.countdown = source["countdown"];
 	        this.silo1_destroyed = source["silo1_destroyed"];
 	        this.victory_status = this.convertValues(source["victory_status"], VictoryStatus);
 	        this.resources = this.convertValues(source["resources"], Resource);

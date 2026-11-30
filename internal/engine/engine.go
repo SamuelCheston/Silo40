@@ -1040,11 +1040,6 @@ func (e *GameEngine) updateResources(silo *model.Silo, deltaYears float64) {
 
 // updateSiloMetrics 地堡指标更新
 func (e *GameEngine) updateSiloMetrics(silo *model.Silo, deltaYears float64) {
-	silo.Countdown -= deltaYears
-	if silo.Countdown < 0 {
-		silo.Countdown = 0
-	}
-
 	silo.EventTrigger += (1.0 - silo.Cohesion) * deltaYears * 0.1
 
 	// --- 政治系统：由阵营 (Factions) 驱动 ---

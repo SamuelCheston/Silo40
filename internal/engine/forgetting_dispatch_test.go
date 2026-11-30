@@ -115,7 +115,7 @@ func TestForgettingDispatchEventTypeGuard(t *testing.T) {
 }
 
 // TestForgettingDispatchMechanicPathsMutuallyExclusive 分别跑 JS 成功路与 Go
-// 兜底路。JS 的 sentinel countdown=42 证明没有跌入兜底；两路都必须只淡忘、计数一次。
+// 兜底路。JS 的 sentinel event_trigger=42 证明没有跌入兜底；两路都必须只淡忘、计数一次。
 func TestForgettingDispatchMechanicPathsMutuallyExclusive(t *testing.T) {
 	cfg := DefaultInformationConfig()
 	assertSettledOnce := func(t *testing.T, silo *model.Silo) {
@@ -132,12 +132,12 @@ func TestForgettingDispatchMechanicPathsMutuallyExclusive(t *testing.T) {
 		const id = "monthly_dispatch_test"
 		e.MechanicEngine.byEventType[EVENT_METRICS_UPDATE] = MechanicDefinition{
 			ID: id, EventType: EVENT_METRICS_UPDATE,
-			ScriptSource: `defineMechanics([{id:"monthly_dispatch_test",event_type:"METRICS_UPDATE",apply:function(){return {mutations:[{type:"silo_metric_set",metric:"countdown",value:42}]};}}]);`,
+			ScriptSource: `defineMechanics([{id:"monthly_dispatch_test",event_type:"METRICS_UPDATE",apply:function(){return {mutations:[{type:"silo_metric_set",metric:"event_trigger",value:42}]};}}]);`,
 		}
 		silo := permeationTestSilo(model.FactBelief{FactID: "IT_1", B: 0.55})
 		e.runEventMechanic(EVENT_METRICS_UPDATE, metricsUpdateEvent(silo, 1.0/12), NewEventContext())
-		if silo.Countdown != 42 {
-			t.Fatalf("JS success-path sentinel missing (Go fallback may have run): countdown=%v", silo.Countdown)
+		if silo.EventTrigger != 42 {
+			t.Fatalf("JS success-path sentinel missing (Go fallback may have run): event_trigger=%v", silo.EventTrigger)
 		}
 		assertSettledOnce(t, silo)
 	})
