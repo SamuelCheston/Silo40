@@ -191,6 +191,27 @@
 4. **错峰**：后续链相对前序事件分别延迟 1–3 个月（`monthsSinceEventGte`），把同一批前序事件在 37–39 月集中点火的情况摊开，避免同月叠出三条同类故事。
 5. **玩家可见形式**：8 条后续链各配一张 `ONCE` 回应动作卡（`events/player_actions/`），按 `events/action_gates.json` 里的 `special:<链>` 完成键解锁；链点火后出现在动作面板，执行回执复述事件标题与叙事，用过即隐藏。动作只做小幅抵消并附带代价（历史包袱／部门张力／凝聚／组织怀疑度），不写资格、不写公共证据、不抽 RNG；观测账（[27 §11](./27-midgame-event-observation.md)）逐局记录“链点火当刻动作卡是否可见”。
 
+### 4.7 未回应的代价（2026-12-01）
+
+§4.6 的回应卡让“看见”有了选择，但“看见却不管”原本没有后果。§4.7 给每条链补一条 `ONCE` 未回应事件：后续链点火 3 个月后，若对应回应动作的完成键仍不存在，则点火。判定只读既有内容完成键（`ctx.states["player_action:<动作事件 id>"]`），不新增字段、不抽 RNG；数值为临时值。
+
+| 后续链 | 回应动作 | 未回应事件 | 代价形式 |
+| --- | --- | --- | --- |
+| `citation_goes_unattributed` | 追查引用出处 | `citation_goes_unanswered` | 历史包袱、恐慌 |
+| `distortion_goes_unchecked` | 重贴原件 | `distortion_sets_in` | 部门张力、恐慌 |
+| `crosscheck_under_inquiry` | 申请调阅副本 | `crosscheck_goes_void` | 历史包袱、张力 |
+| `checksum_goes_silent` | 重开例行校验 | `checksum_silence_holds` | 恐慌、张力 |
+| `accusation_reaches_the_table` | 为起草人作证 | `accusation_widens` | 凝聚、组织怀疑度、恐慌 |
+| `wall_gets_a_second_review` | 附说明重递 | `wall_locks_from_inside` | 部门张力、组织怀疑度 |
+| `custody_window_closes` | 索要转出回执 | `custody_trail_goes_cold` | 历史包袱、组织怀疑度 |
+| `review_lingers` | 补办复核手续 | `review_becomes_standard` | 部门张力、历史包袱 |
+
+口径：
+
+1. **“不做”是唯一失败路径**：每条链只有一张回应卡，没有第二选项，因此不存在需要额外分支的“做错”。回应卡自带的副作用（如组织怀疑度上升）承担“做了也有代价”的一面。
+2. **只读既有状态**：未回应事件通过 `ctx.states` 读取动作完成键，不写任何新键；`fire_mode: ONCE` 保证每局最多一次。
+3. **错峰**：统一延后 3 个月，落在后续链故事之后，不与链点火同月叠加。
+
 ## 5. 藏在日常小动作里：呈现通道纪律
 
 【裁决】反制的呈现必须是玩家从已有叙事与日常反馈里**读出来**的，不能靠一条"你被发现了"的提示。反制事件就是"一些不属于任何流程的小事同时发生了"（[agent_erasure_staged.js](../../events/special/agent_erasure_staged.js) 既有文案范式）。

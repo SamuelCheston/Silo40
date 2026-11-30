@@ -12,19 +12,21 @@ import (
 // 可见回应动作的对照表。后续链本身只写故事与指标，玩家侧的可见形式由这里
 // 的动作卡承担：链点火后出现、用一次即隐藏。顺序固定，供观测账稳定渲染。
 var countermeasureChainActionPairs = []struct {
-	Chain  string
-	Action string
-	Label  string
-	Title  string
+	Chain       string
+	Action      string
+	ActionEvent string
+	Label       string
+	Title       string
+	Neglect     string
 }{
-	{"citation_goes_unattributed", "CITATION_TRACE_SOURCE", "追查引用出处", "翻到那一页"},
-	{"distortion_goes_unchecked", "DISTORTION_RESTORE_ORIGINAL", "重贴原件", "重贴原件"},
-	{"crosscheck_under_inquiry", "CROSSCHECK_REQUEST_COPY", "申请调阅副本", "调阅副本"},
-	{"checksum_goes_silent", "CHECKSUM_REOPEN_LINE", "重开例行校验", "重开例行校验"},
-	{"accusation_reaches_the_table", "ACCUSATION_STAND_WITH_DRAFTERS", "为起草人作证", "留在起草桌旁"},
-	{"wall_gets_a_second_review", "WALL_RESUBMIT_WITH_NOTE", "附说明重递", "附说明重递"},
-	{"custody_window_closes", "CUSTODY_REQUEST_RECEIPT", "索要转出回执", "索要转出回执"},
-	{"review_lingers", "REVIEW_ACCEPT_EXTRA_STEP", "补办复核手续", "把复核手续走完"},
+	{"citation_goes_unattributed", "CITATION_TRACE_SOURCE", "citation_trace_source", "追查引用出处", "翻到那一页", "citation_goes_unanswered"},
+	{"distortion_goes_unchecked", "DISTORTION_RESTORE_ORIGINAL", "distortion_restore_original", "重贴原件", "重贴原件", "distortion_sets_in"},
+	{"crosscheck_under_inquiry", "CROSSCHECK_REQUEST_COPY", "crosscheck_request_copy", "申请调阅副本", "调阅副本", "crosscheck_goes_void"},
+	{"checksum_goes_silent", "CHECKSUM_REOPEN_LINE", "checksum_reopen_line", "重开例行校验", "重开例行校验", "checksum_silence_holds"},
+	{"accusation_reaches_the_table", "ACCUSATION_STAND_WITH_DRAFTERS", "accusation_stand_with_drafters", "为起草人作证", "留在起草桌旁", "accusation_widens"},
+	{"wall_gets_a_second_review", "WALL_RESUBMIT_WITH_NOTE", "wall_resubmit_with_note", "附说明重递", "附说明重递", "wall_locks_from_inside"},
+	{"custody_window_closes", "CUSTODY_REQUEST_RECEIPT", "custody_request_receipt", "索要转出回执", "索要转出回执", "custody_trail_goes_cold"},
+	{"review_lingers", "REVIEW_ACCEPT_EXTRA_STEP", "review_accept_extra_step", "补办复核手续", "把复核手续走完", "review_becomes_standard"},
 }
 
 // TestCountermeasureChainPlayerFeedback 验证每条后续链在玩家侧都有可见、
@@ -79,6 +81,39 @@ func TestCountermeasureChainPlayerFeedback(t *testing.T) {
 				t.Fatalf("action %s still visible after use", pair.Action)
 			}
 			delete(states, key)
+		})
+	}
+}
+
+// TestCountermeasureChainNeglectCost 验证 20 分册 §4.7 的“看见但不管”代价：
+// 后续链点火后 3 个月，若对应回应动作仍未完成，则点火一条未回应事件；
+// 动作完成（content 完成键住册）后不再点火。全部只读既有内容状态。
+func TestCountermeasureChainNeglectCost(t *testing.T) {
+	svc := counterTestService(t)
+	svc.silo.CurrentYear = 126
+	svc.silo.CurrentMonth = 6
+
+	for _, pair := range countermeasureChainActionPairs {
+		t.Run(pair.Chain, func(t *testing.T) {
+			states := map[string]engine.ContentEventRuntime{
+				"special:" + pair.Chain: {
+					Triggered:              true,
+					TriggerCount:           1,
+					LastTriggeredTimestamp: engine.ContentGameTimestamp(126, 1),
+				},
+			}
+			def := couplingDefinition(t, svc, pair.Neglect)
+			if !def.ScriptHooks.Apply {
+				t.Fatalf("neglect event %s has no cost effects", pair.Neglect)
+			}
+			if !couplingCanTrigger(svc, def, states) {
+				t.Fatalf("neglect event %s did not fire when the response was left undone", pair.Neglect)
+			}
+
+			states["player_action:"+pair.ActionEvent] = engine.ContentEventRuntime{Triggered: true, TriggerCount: 1}
+			if couplingCanTrigger(svc, def, states) {
+				t.Fatalf("neglect event %s still fired after the response was completed", pair.Neglect)
+			}
 		})
 	}
 }
