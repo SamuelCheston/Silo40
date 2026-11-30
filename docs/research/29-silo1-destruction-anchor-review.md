@@ -600,7 +600,7 @@ D 必须回答："没有承诺、也没有其它线资格的局，在哪里结�
 > 性质：**只读实测**。不改生产机制、不改事件时间戳、不改测试断言。
 > 工具：`internal/service/anchor_gate_spike_test.go`，环境变量 `SILO40_ANCHOR_SPIKE=1` 门控，普通 CI 不跑。
 > 复现：`SILO40_ANCHOR_SPIKE=1 go test ./internal/service -run TestAnchorGateSpike -v`（默认 5 种子 × 5 策略）。
-> 本轮代码：`origin/main` @ `4099b11`（spike 初跑于 `2cc03fc`，rebase 后复跑；结论一致，仅早结算月份有细微变化）。
+> 本轮代码：`origin/main` @ `18e9006`（spike 初跑于 `2cc03fc`，先后在 `4099b11`、`18e9006` 复跑；结论一致，仅早结算月份与 Game B 的 `FRACTURE` 月份有细微变化）。
 
 ### 11.1 方法
 
