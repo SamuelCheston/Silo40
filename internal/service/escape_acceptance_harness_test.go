@@ -546,12 +546,20 @@ func (r *escapeRunner) routeActions() {
 		r.execute("route_survey_accept", r.playerEvent("ROUTE_SURVEY_ACCEPT"))
 		return
 	}
-	// The survey step rides a real Mechanical profession action.
+	// The survey step rides the profession-agnostic conduct card when the
+	// protagonist has it (the only player-facing path for non-mechanical
+	// characters); mechanical/mines protagonists can still use the profession
+	// action.
 	if contentTriggered(svc, "player_actions:route_survey_accept") &&
-		!contentTriggered(svc, "special:route_survey_step") &&
-		svc.agent.ActionPoints >= 20 && r.svc.silo.Rebellion < 0.9 {
-		r.execute("mechanical_overhaul", model.AgentAction{Type: model.ActionProfession, ProfessionAction: "MECHANICAL_OVERHAUL"})
-		return
+		!contentTriggered(svc, "special:route_survey_step") {
+		if r.cardEnabled("ROUTE_SURVEY_CONDUCT") {
+			r.execute("route_survey_conduct", r.playerEvent("ROUTE_SURVEY_CONDUCT"))
+			return
+		}
+		if svc.agent.ActionPoints >= 20 && r.svc.silo.Rebellion < 0.9 {
+			r.execute("mechanical_overhaul", model.AgentAction{Type: model.ActionProfession, ProfessionAction: "MECHANICAL_OVERHAUL"})
+			return
+		}
 	}
 	// Sparse preparation skips the vanguard: the route stays unconfirmed, the
 	// departure falls to the forced channel (capacity 30) and the survival

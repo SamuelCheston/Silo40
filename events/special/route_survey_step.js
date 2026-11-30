@@ -12,6 +12,7 @@ defineEvent({
       eventTriggered("player_actions", "route_survey_reaccept")
     ),
     any(
+      playerActionIs("ROUTE_SURVEY_CONDUCT"), // 职业无关的随行丈量（玩家侧载体）
       playerActionIs("MECHANICAL_OVERHAUL"),
       playerActionIs("MECHANICAL_PIPE_TAP"),
       playerActionIs("MINES_DEEP_EXCAVATION"),
