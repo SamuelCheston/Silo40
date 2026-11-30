@@ -110,8 +110,8 @@
 
 ### G7 外溢的两处承载缺口
 
-- **卡在哪**：实体交接信道与逃出群体的"顺带携带"耦合未实现（再传递任务不随出发结算）；`Silo1State.Attention` 无法承载累积型暴露——它逐月被覆写（[world.go:431-433](../internal/service/world.go)：黑箱开则读黑箱后验，关则 `= silo.Rebellion`），本批已改由 1 号反谍轨道＋组织怀疑度承担。
-- **下一步从哪下手**：读 [16 §6.5 分层与顺序](research/16-preparation-outcome-design.md)（Layer 3＝外溢模型主体：信道投递＋独立接收＋暴露结算）与 [KNOWN_GAPS §1.2](../KNOWN_GAPS.md)；实体携带若要落地，位置在出发结算（`escape_settlement.go`）而非投递侧。`Attention` 语义要么给它一个独立的累积字段（要升存档版本，与并行轨协调），要么在设计卷写死"不承载累积"，别留半个字段。
+- **卡在哪**：实体交接信道与逃出群体的"顺带携带"耦合未实现（再传递任务不随出发结算）。`Silo1State.Attention` 的语义已裁决（[00 卷裁决 14](research/22-silo1-blackbox-learning/00-index.md)）：它逐月被当月观测读数覆写（[world.go:438-440](../internal/service/world.go)：黑箱开则读分档翻转噪声观测，关则 `= silo.Rebellion`），只作 1 号当月关注度／威胁评估，**不承载累积暴露**；外溢暴露走 1 号反谍轨道＋组织怀疑度。
+- **下一步从哪下手**：读 [16 §6.5 分层与顺序](research/16-preparation-outcome-design.md)（Layer 3＝外溢模型主体：信道投递＋独立接收＋暴露结算）与 [KNOWN_GAPS §1.2](../KNOWN_GAPS.md)；实体携带若要落地，位置在出发结算（`escape_settlement.go`）而非投递侧。`Attention` 已按"不承载累积"结案，不再新增累积字段、不升存档版本。
 - **相关文件**：`spillover.go`、`escape_settlement.go`、`world.go`、`blackbox_channels.go`。
 - **设计文档**：[16 §3.5 外溢三侧面／§6.4 结算步骤落点／§6.5 分层与顺序](research/16-preparation-outcome-design.md)、[ADR-0006 外溢是逃跑失败后的退路](../knowledge/adr/0006-spillover-as-fallback.md)。
 
@@ -253,7 +253,7 @@ go test ./internal/service -count=1 -timeout 30m -v \
 
 - **`World.WorldPacing` 五速率**：初始化写、存档 round-trip、快照含它，但结算从不读（[knowledge/08 §6](../knowledge/08-determinism-known-issues.md)）——看着像"危机节奏可调"，实际是空字段。
 - **`engine.RelationCooling()`**：零调用方（读路径是 `engine/mechanics.go:679` 的 `relation_cooldown` ctx 指标）；`ContactUnderWatch()` 有调用（[game_service.go:2737](../internal/service/game_service.go)），别搞混。
-- **`Silo1State.Attention`**：读了（`escape_settlement.go:217`、`escape_outside.go:94/137`），但逐月被覆写（`world.go:431-433`），承载不了设计期望的累积暴露——G7。
+- **`Silo1State.Attention`**：读了（`escape_settlement.go:217`、`escape_outside.go:94/137`），逐月被当月观测读数覆写（`world.go:438-440`）——已裁决为 1 号当月关注度／威胁评估、不承载累积暴露（[00 卷裁决 14](research/22-silo1-blackbox-learning/00-index.md)），属设计非缺陷；G7 仅剩实体交接耦合。
 - **约章条款级 `version`**：[models.go:172](../internal/model/models.go) `ProtocolClause.Version` 在 `engine`／`service` 非测试代码里零读取（只有文件级 `file.Version` 参与校验与聚合，[protocol.go:64/114-115](../internal/engine/protocol.go)）——[order.json](../events/protocol/order.json) 每条都写了 `version`，目前纯是数据，不参与判定。
 - **`LoadProtocolFile` 不做未知键校验**：[protocol.go:54-60](../internal/engine/protocol.go) 用裸 `json.Unmarshal`，而 `action_gates.json`（[action_gates.go:91](../internal/service/action_gates.go)）、`relics.json`（[relic_catalog.go:148](../internal/service/relic_catalog.go)）、`fragments.json`（[fragment_library.go:91](../internal/service/fragment_library.go)）都调 `DisallowUnknownFields`。往约章文件里加错字段不会报错，会被静默丢弃。
 - **黑箱／守夜／盲区三线整体**：代码合进了 main，但生产默认关、玩家侧零接入——在正常 GUI 对局里等于"只写不读"。G5。

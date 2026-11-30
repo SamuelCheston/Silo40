@@ -71,6 +71,8 @@
 - 通牒签发条件（`world.go` L428-445）：`OrderPressure(silo) ≥ 0.45` 且 `agent.PropagandaLevel ≥ 2`；`OrderPressure = 0.6·Rebellion + 0.4·mean(PanicValue)`（`internal/engine/content_events.go` L80-104）。
 - `Attention` 现值还被逃出追踪消费（`internal/service/escape_settlement.go` L217、`escape_outside.go` L137）。
 
+> **语义补裁（00 卷裁决 14）**：`Attention` 是 1 号当月对每堡的关注度／威胁评估**观测读数**，由月度观测相位整体重算，**不是累积量**；上一条的逐月赋值是设计（裁决 6），不是缺陷。需要跨月累积的暴露走 `Silo1.Exposure` 与组织怀疑度（16 §2.3／37 分册），不写 `Attention`。
+
 ### 1.2 可复用的既有骨架
 
 | 骨架 | 锚点 | 可复用性质 |
