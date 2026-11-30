@@ -376,7 +376,28 @@ func ObserveFact(cfg InformationConfig, belief *model.FactBelief, spec FragmentS
 
 	belief.Observations = append(belief.Observations, observationID)
 	belief.ObsCount++
+	trimObservationLedger(belief)
 	return true
+}
+
+// observationLedgerCap 单个信念保留的观察 ID 上限。Observations 只用于去重与
+// 「同源是否出现过」判定；泄漏观察的去重键带年月 (同月才可能重复)，分享观察
+// 由单调编号保证唯一，两者都只需最近窗口。不设上限时它按月线性增长：200 年
+// 长局实测单条信念累积 7800 个 ID (每月 NPC 传话)，去重的线性扫描随之变慢、
+// 存档持续膨胀。
+const observationLedgerCap = 512
+
+// observationLedgerSlack 超过上限多少条才触发一次裁剪：避免每次追加都重建。
+const observationLedgerSlack = 64
+
+// trimObservationLedger 把记录窗口裁剪到最近 observationLedgerCap 条。
+// 分享观察的编号取「窗口内同前缀最大序号 + 1」(见 AbsorbSharedFact)，而窗口
+// 保留的总是最新、序号最大的那批，因此裁剪不会产生编号冲突。
+func trimObservationLedger(belief *model.FactBelief) {
+	if belief == nil || len(belief.Observations) <= observationLedgerCap+observationLedgerSlack {
+		return
+	}
+	belief.Observations = append([]string(nil), belief.Observations[len(belief.Observations)-observationLedgerCap:]...)
 }
 
 // BeliefIn 在信念列表里按事实 ID 查找；不存在返回 nil。
@@ -480,17 +501,22 @@ func AbsorbSharedFact(cfg InformationConfig, beliefs *[]model.FactBelief, factID
 		return false
 	}
 	prefix := "share:" + sourceTag + ":" + factID + ":"
-	k := 0
+	// 序号取窗口内同前缀的最大值 + 1：记录窗口有界 (trimObservationLedger)，
+	// 用计数会把编号拉回旧值并与保留条目冲突；最大序号保证单调唯一。
+	maxSeq := 0
 	for _, obs := range belief.Observations {
-		if strings.HasPrefix(obs, prefix) {
-			k++
+		if !strings.HasPrefix(obs, prefix) {
+			continue
+		}
+		if n, err := strconv.Atoi(strings.TrimPrefix(obs, prefix)); err == nil && n > maxSeq {
+			maxSeq = n
 		}
 	}
 	independence := cfg.IndependenceNew
-	if k > 0 {
+	if maxSeq > 0 {
 		independence = cfg.IndependenceRe
 	}
-	obsID := prefix + strconv.Itoa(k+1)
+	obsID := prefix + strconv.Itoa(maxSeq+1)
 	spec := FragmentSpecFor(factID)
 	return ObserveFact(cfg, belief, spec, obsID, clamp01(strength)*independence)
 }

@@ -37,6 +37,40 @@ func obsID(i int) string {
 	return "obs#" + string(rune('a'+i))
 }
 
+// TestLeakObservationLedgerBounded 长局回归：泄漏观察的记录窗口必须有界，
+// 否则 Observations 按月线性增长 (200 年实测 7800 条)，去重扫描与存档一起膨胀。
+// 同月重复仍去重；已裁掉的远古月份按新观察接收 (窗口语义)。
+func TestLeakObservationLedgerBounded(t *testing.T) {
+	cfg := DefaultInformationConfig()
+	var beliefs []model.FactBelief
+	factID := LeakFactPrefix + "Judicial_1"
+	const months = 5000
+	for m := 0; m < months; m++ {
+		year, month := 122+m/12, m%12+1
+		if !AbsorbLeakObservation(cfg, &beliefs, factID, "player", year, month, 0.3) {
+			t.Fatalf("month %d observation was not absorbed", m+1)
+		}
+	}
+	belief := BeliefIn(&beliefs, factID)
+	if belief == nil {
+		t.Fatal("belief entry missing")
+	}
+	if got := len(belief.Observations); got > observationLedgerCap+observationLedgerSlack {
+		t.Fatalf("observation ledger must stay bounded: got %d, cap %d+%d",
+			got, observationLedgerCap, observationLedgerSlack)
+	}
+	if belief.ObsCount != months {
+		t.Fatalf("obs count must keep counting: got %d want %d", belief.ObsCount, months)
+	}
+	lastYear, lastMonth := 122+(months-1)/12, (months-1)%12+1
+	if AbsorbLeakObservation(cfg, &beliefs, factID, "player", lastYear, lastMonth, 0.3) {
+		t.Fatal("duplicate of the most recent month must still be rejected")
+	}
+	if !AbsorbLeakObservation(cfg, &beliefs, factID, "player", 122, 1, 0.3) {
+		t.Fatal("aged-out observation should be accepted as a fresh observation")
+	}
+}
+
 // TestObservationDeduplication locks §3.4: the same observation_id never
 // replays its benefit (no RNG or gain replay).
 func TestObservationDeduplication(t *testing.T) {
