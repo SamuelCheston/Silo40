@@ -116,3 +116,26 @@ const (
 	// BlackBoxDisguiseSpan 伪装爬升跨度。TODO(balance)
 	BlackBoxDisguiseSpan = 0.40
 )
+
+// —— 世界侧：伪装力度漂移 P_s(t) (05 卷 §4.1) ——
+//
+// 本地 IT 的粉饰力度不是 Θ 的函数，而是带惯性的有界随机游走；产生侧用它
+// 抬高伪装频率 (p_disg·P)，并叠加共享粉饰平移 B·p_disg·(P−1)。1 号内部只握
+// 有基线 (视为下限)，不估计 P、模型里也没有平移项——这是「内部假设 ≠ 世界
+// 真值」的结构性缺口与估计地板的来源。数值均为推荐初值 (TODO(balance))。
+const (
+	// BlackBoxDisguiseTempoLo 伪装力度下界：真实力度至少比 1 号基线强 20%。
+	BlackBoxDisguiseTempoLo = 1.20
+	// BlackBoxDisguiseTempoHi 伪装力度上界。
+	BlackBoxDisguiseTempoHi = 1.50
+	// BlackBoxDisguiseTempoStep 月度随机游走步长半宽 (均匀)。
+	BlackBoxDisguiseTempoStep = 0.05
+	// BlackBoxDisguiseTempoKappa 向中心回归的弱拉力：让力度持续在基线之上漂移，
+	// 既不会长期钉死在下界 (估计冻结)，也不会无界游走。TODO(balance)
+	BlackBoxDisguiseTempoKappa = 0.03
+	// BlackBoxDisguiseFacadeBias 共享粉饰偏置系数：伪装力度超出 1 号基线的
+	// 部分 (P−1) 按 p_disg(Θ) 折算成一条**所有信号共有**的向下偏置。它承接
+	// 02 §5.3 的「合规剪影」——本地 IT 的日常报告整体偏向「一切正常」，而
+	// 1 号内部没有这一项，于是把整条平移误记到 Θ 上。TODO(balance)
+	BlackBoxDisguiseFacadeBias = 0.20
+)
