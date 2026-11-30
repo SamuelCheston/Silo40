@@ -122,33 +122,36 @@ func TestInformationActiveDualFactRoute(t *testing.T) {
 		}
 	}
 
-	// Deep-fill Judicial_2 into every department in the same month as the first
-	// publication. Target 0.45 so the streak survives the ~15 months until the
-	// second publication re-seeds it at 0.85 (forgetting is 0.005/month).
-	deepFillJ2 := func() bool {
+	// Deep-fill BOTH core facts into every department in the same month as the
+	// first publication. 解耦后发布不再给全部门铺 0.85：两个渗透时钟都必须由
+	// 玩家在发布当月显式分享起步（目标 0.45，足以滑行 ~15 个月到第二次发布），
+	// 否则第二条事实的时钟启动太晚，18 月窗内来不及成熟。Mayor 零人口、吸收
+	// 最弱，也在同一轮里把两条事实都铺过地板。这是路线内的真实 ShareInfo，
+	// 不是恢复发布动作的全局铺确信。
+	deepFillCoreFacts := func() bool {
 		const target = 0.45
 		for i := range svc.silo.Professions {
 			dept := &svc.silo.Professions[i]
-			for attempt := 0; attempt < 4; attempt++ {
-				belief := professionBelief(dept, "Judicial_2")
-				if belief != nil && belief.B >= target {
-					break
+			for _, fact := range []string{"Judicial_2", "Judicial_1"} {
+				for attempt := 0; attempt < 4; attempt++ {
+					belief := professionBelief(dept, fact)
+					if belief != nil && belief.B >= target {
+						break
+					}
+					probe := model.AgentAction{Type: model.ActionShareInfo, TargetDept: dept.Name, FragmentIds: []string{fact}}
+					if err := svc.resolveActionCost(&probe); err != nil {
+						return false
+					}
+					if svc.agent.ActionPoints < probe.Cost+20 {
+						return false
+					}
+					if !tryExecute(probe) {
+						return false
+					}
 				}
-				cost := 0.0
-				probe := model.AgentAction{Type: model.ActionShareInfo, TargetDept: dept.Name, FragmentIds: []string{"Judicial_2"}}
-				if err := svc.resolveActionCost(&probe); err != nil {
+				if belief := professionBelief(dept, fact); belief == nil || belief.B < target {
 					return false
 				}
-				cost = probe.Cost
-				if svc.agent.ActionPoints < cost+20 {
-					return false
-				}
-				if !tryExecute(probe) {
-					return false
-				}
-			}
-			if belief := professionBelief(dept, "Judicial_2"); belief == nil || belief.B < target {
-				return false
 			}
 		}
 		return true
@@ -168,7 +171,11 @@ func TestInformationActiveDualFactRoute(t *testing.T) {
 				if _, err := svc.ExecuteAction(model.AgentAction{
 					Type: model.ActionShareInfo, TargetDept: dept, FragmentIds: []string{fact},
 				}); err == nil {
-					break
+					// 解耦后发布不再给全部门铺确信：Mayor 需要两条事实才成熟，
+					// 因此对 Mayor 继续铺第二件，其余部门保持每轮一条。
+					if dept != "Mayor" {
+						break
+					}
 				}
 			}
 		}
@@ -212,11 +219,11 @@ func TestInformationActiveDualFactRoute(t *testing.T) {
 				progressed = attempt("verify_evidence", 15)
 			default:
 				// Deep-fill first: the same calendar month must start both clocks.
-				if deepFillJ2() && attempt("publish_evidence", 20) {
+				if deepFillCoreFacts() && attempt("publish_evidence", 20) {
 					clocksStarted = true
 					clocksStartedAt = abs()
 					progressed = true
-					t.Logf("active clocks started at %d-%02d (month %d): J1 published, J2 deep-filled; W=%.2f Q=%.3f facts=%d",
+					t.Logf("active clocks started at %d-%02d (month %d): J1 published, J1+J2 deep-filled; W=%.2f Q=%.3f facts=%d",
 						svc.silo.CurrentYear, svc.silo.CurrentMonth, abs()-startAbs,
 						svc.silo.Authority.W, svc.silo.Authority.Judicial.PublicEvidenceQ,
 						svc.silo.Authority.Judicial.IndependentPublicFacts)
