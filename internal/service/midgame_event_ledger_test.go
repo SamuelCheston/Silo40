@@ -60,6 +60,23 @@ var midgameEventIDs = []string{
 	"evidence_custody_delay",
 }
 
+// countermeasureCouplingEventIDs 是 20 分册 §4.5 第一批耦合事件。与 12 个
+// 中期事件分开记账：前者是被反制状态改写/新增的"回手"节点，后者是原内容盘。
+var countermeasureCouplingEventIDs = []string{
+	"intermediary_turns_away",
+	"requisition_held_at_desk",
+	"roster_checked_again",
+	"shift_ledger_discrepancy",
+	"share_meets_closed_door",
+	"receiver_backs_off",
+	"copies_stall_at_one_floor",
+	"receipt_comes_unsigned",
+	"desk_temporarily_handed_over",
+	"home_checked_while_out",
+	"terms_thin_out",
+	"volunteers_stop_asking",
+}
+
 type midgameLedgerSeed struct {
 	strategy string
 	seed     int64
@@ -108,6 +125,8 @@ type midgameLedgerRun struct {
 
 	Fires map[string][]int // 事件 id → 每次点火的月序号
 
+	CouplingFires map[string][]int // 反制耦合事件 id → 每次点火的月序号
+
 	Samples map[int]*midgameSample
 
 	// 反制四档
@@ -131,12 +150,13 @@ type midgameLedgerRun struct {
 	OtherFailures       []string
 
 	// 最后一次观测到的账本基线
-	lastEventCount map[string]int
-	lastRel        map[string]int
-	lastWatch      map[string]int
-	lastEroded     bool
-	lastIDQuery    bool
-	lastArchive    bool
+	lastEventCount    map[string]int
+	lastCouplingCount map[string]int
+	lastRel           map[string]int
+	lastWatch         map[string]int
+	lastEroded        bool
+	lastIDQuery       bool
+	lastArchive       bool
 }
 
 func (r *midgameLedgerRun) monthOrdinal() int {
@@ -163,12 +183,14 @@ func newMidgameRecorder(t *testing.T, strategy string, seed int64, profession st
 		svc:                 svc,
 		StartAbs:            svc.silo.CurrentYear*12 + svc.silo.CurrentMonth,
 		Fires:               map[string][]int{},
+		CouplingFires:       map[string][]int{},
 		Samples:             map[int]*midgameSample{},
 		WatchActiveMonths:   map[int]bool{},
 		CoolingActiveMonths: map[int]bool{},
 		Actions:             map[string]int{},
 		ShareCosts:          map[float64]int{},
 		lastEventCount:      map[string]int{},
+		lastCouplingCount:   map[string]int{},
 		lastRel:             map[string]int{},
 		lastWatch:           map[string]int{},
 	}
@@ -267,6 +289,15 @@ func (r *midgameRecorder) observe() {
 			r.Fires[id] = append(r.Fires[id], month)
 		}
 		r.lastEventCount[id] = c
+	}
+
+	for _, id := range countermeasureCouplingEventIDs {
+		c := r.triggerCount("special", id)
+		prev := r.lastCouplingCount[id]
+		for k := 0; k < c-prev; k++ {
+			r.CouplingFires[id] = append(r.CouplingFires[id], month)
+		}
+		r.lastCouplingCount[id] = c
 	}
 
 	cm := r.svc.silo.Countermeasure
@@ -841,8 +872,12 @@ func (r *midgameRecorder) firstMonth(fn func(*midgameSample) bool) int {
 func (r *midgameRecorder) eventReady(id string, m int, s *midgameSample) bool {
 	switch id {
 	case "archive_access_trail":
-		return s.ArchiveReviewCount > 0 && s.Suspicion >= 0.30 &&
-			m >= r.firstMonth(func(x *midgameSample) bool { return x.ArchiveReviewCount > 0 })+4
+		need := 4
+		if r.WatchActiveMonths[m] {
+			need = 0
+		}
+		return s.ArchiveReviewCount > 0 && (r.WatchActiveMonths[m] || s.Suspicion >= 0.30) &&
+			m >= r.firstMonth(func(x *midgameSample) bool { return x.ArchiveReviewCount > 0 })+need
 	case "clause_copies_circulate":
 		return m >= 37 && s.Rebellion <= 0.5 && s.DraftStepCount >= 3
 	case "fact_cited_absent":
@@ -881,10 +916,16 @@ func (r *midgameRecorder) blockers(id string) []string {
 	}
 	switch id {
 	case "archive_access_trail":
+		// 20 分册 §4.5：T3-2 监视窗口内取消了怀疑度门与 4 月间隔，
+		// 因此该节点可能在 25 月前点火一次；窗口内不再重复。
+		if months := r.Fires[id]; len(months) > 0 && months[0] < midgameWindowStart {
+			out = append(out, fmt.Sprintf("已在中期窗口前点火：%v（监视窗口内提前暴露，窗口内不再重复）", months))
+			return out
+		}
 		add(r.maxOf(func(s *midgameSample) int { return s.ArchiveReviewCount }) > 0,
 			"archive_review_opened 未点火（需 identity_trace_accumulates≥5，即 5 次秘密行动）")
-		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.Suspicion >= 0.30 }),
-			"怀疑度全程未到 0.30")
+		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.Suspicion >= 0.30 || r.WatchActiveMonths[s.Month] }),
+			"怀疑度全程未到 0.30，且没有 T3-2 监视窗口")
 		add(r.MaxMonth >= 25, "观测未进入中期窗口")
 	case "clause_copies_circulate":
 		add(r.maxOf(func(s *midgameSample) int { return s.DraftStepCount }) >= 3,
@@ -1153,6 +1194,36 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 			midgameOrDash(strings.Join(fired, "；")), midgameOrDash(strings.Join(blocked, "；")))
 	}
 
+	fmt.Fprintf(&b, "\n## 二之二、反制耦合事件点火（20 分册 §4.5 第一批）\n\n")
+	fmt.Fprintf(&b, "> 这批节点只在对应反制状态窗口内点火；与 12 个中期事件分开统计。窗口 25–85 内去重计。\n\n")
+	fmt.Fprintf(&b, "| 事件 | 触发月（局：月） | 线内策略点火 |\n")
+	fmt.Fprintf(&b, "| --- | --- | --- |\n")
+	for _, id := range countermeasureCouplingEventIDs {
+		fired := []string{}
+		stratSet := map[string]bool{}
+		for _, r := range runs {
+			months := []int{}
+			for _, m := range r.CouplingFires[id] {
+				if m >= midgameWindowStart && m <= midgameWindowEnd {
+					months = append(months, m)
+				}
+			}
+			if len(months) == 0 {
+				continue
+			}
+			fired = append(fired, fmt.Sprintf("%s/%d:%v", r.Strategy, r.Seed, months))
+			stratSet[r.Strategy] = true
+		}
+		strats := make([]string, 0, len(stratSet))
+		for s := range stratSet {
+			strats = append(strats, s)
+		}
+		sort.Strings(strats)
+		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", id,
+			midgameOrDash(strings.Join(fired, "；")),
+			midgameOrDash(strings.Join(strats, "、")))
+	}
+
 	fmt.Fprintf(&b, "\n## 三、反制四档触发账\n\n")
 	fmt.Fprintf(&b, "| 策略 | 种子 | T1-3 关系冷却 | T2-4 保障侵蚀 | T3-1b 身份灰置 | T3-2 联系人监视 |\n")
 	fmt.Fprintf(&b, "| --- | --- | --- | --- | --- | --- |\n")
@@ -1200,6 +1271,23 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 
 	fmt.Fprintf(&b, "\n## 五、观测结论（自动汇总，人工解释见正文）\n\n")
 	fmt.Fprintf(&b, "- 一局平均可见中期事件（25–85 去重）：**%.2f / 12**。\n", avg)
+	couplingAvg := 0.0
+	for _, r := range runs {
+		seen := 0
+		for _, id := range countermeasureCouplingEventIDs {
+			for _, m := range r.CouplingFires[id] {
+				if m >= midgameWindowStart && m <= midgameWindowEnd {
+					seen++
+					break
+				}
+			}
+		}
+		couplingAvg += float64(seen)
+	}
+	if len(runs) > 0 {
+		couplingAvg /= float64(len(runs))
+	}
+	fmt.Fprintf(&b, "- 一局平均可见反制耦合事件（25–85 去重）：**%.2f / %d**。\n", couplingAvg, len(countermeasureCouplingEventIDs))
 	// 按事件给一句“几个策略能看到”。
 	for _, id := range midgameEventIDs {
 		seen := []string{}

@@ -3,6 +3,7 @@
 > 定位：只读观测账，不修改机制、不修改数值、不动既有断言。
 > 产物：`internal/service/midgame_event_ledger_test.go`（默认 skip，显式环境变量开启）。
 > 口径：开局 Y122M1 = 第 1 月；中期窗口 25–85 月；同种子可重复。
+> 2026-11-30 追加 §9：20 分册 §4.5 反制耦合第一批上线后的同种子复跑；§0–§8 保留为耦合前基线。
 
 ## 0. 一页结论
 
@@ -155,3 +156,49 @@ go test ./internal/service -run '^TestMidgameEventLedger$' -v -timeout 45m
 - `pact-lock` 没有真正锁定；若要把“锁定后切断约章事件”作为独立命题，需要另做一条压低 W 的约章路线。
 - T2-3（分享 3→6 AP）不在四档口径内，但它是本次实际抬高分享成本的主力；报告把它作为“成本通道”单独记录，不并入四档计数。
 - 本账不修改机制、不修改数值、不修改既有断言；除新增测试与本观测文档外无代码改动。
+
+## 9. 2026-11-30 复跑：反制耦合第一批之后
+
+> §0–§8 是耦合上线前的基线。20 分册 §4.5 落地后，用同一套固定种子、同一策略重新跑 12 局；本节只记差异，不覆盖旧结论。命令不变：`SILO40_MIDGAME_LEDGER=1 go test ./internal/service -run '^TestMidgameEventLedger$' -v`。
+
+### 9.1 总量变化
+
+| 指标（25–85 去重） | 耦合前 | 耦合后 |
+| --- | --- | --- |
+| 一局平均可见中期事件 | 7.17 / 12 | **5.33 / 12** |
+| 一局平均可见反制耦合事件 | — | **6.83 / 12** |
+| `first_receiver_verifies` | 12/12 | **2/12**（仅 rebellion 在 30 月由正常节点落地） |
+| `clause_copies_circulate` | 4/12（线内 4/4） | **0/12**（约章线改走 `copies_stall_at_one_floor`） |
+| `verification_receipt` | 8/12（线内 8/8） | **0/12**（info/约章线改走 `receipt_comes_unsigned`） |
+| `archive_access_trail` | 0/12 | 0/12（25–85 窗口内），但身份副线在 **19 月** 监视窗口内提前点火一次 |
+
+### 9.2 耦合事件点火（12 局，25–85 内）
+
+| 事件 | 点火 | 月份 |
+| --- | --- | --- |
+| `receiver_backs_off` | 12/12 | 全部 25 月 |
+| `intermediary_turns_away` | 12/12 | 30 月（rebellion 35 月） |
+| `requisition_held_at_desk` | 12/12 | 39 月 |
+| `roster_checked_again` | 12/12 | 44 月 |
+| `shift_ledger_discrepancy` | 12/12 | 50 月 |
+| `receipt_comes_unsigned` | 8/12 | info/info-pinned/pact 的 30 月 |
+| `copies_stall_at_one_floor` | 4/12 | pact 的 37 月 |
+| `share_meets_closed_door` | 2/12 | rebellion 40/58 月 |
+| `desk_temporarily_handed_over` | 2/12 | covert 30 月 |
+| `home_checked_while_out` | 2/12 | covert 30 月 |
+| `terms_thin_out` | 2/12 | rebellion 49 月 |
+| `volunteers_stop_asking` | 2/12 | rebellion 54 月 |
+
+### 9.3 读法
+
+- 三条主线的"事件点满"被打破：信息/约章线在 25–85 内稳定少掉 `first_receiver_verifies`（改走 `receiver_backs_off`）与 `verification_receipt`（改走 `receipt_comes_unsigned`），同时多出 30/39/44/50 月四条日常收紧。
+- 约章线的 `clause_copies_circulate` 被 `copies_stall_at_one_floor` 取代：起草仍在推进，但抄本停在加工层，公共争辩不再形成。
+- 叛乱线除日常收紧外，在 `guarantee_eroded` 之后出现 `terms_thin_out`/`volunteers_stop_asking`；`share_meets_closed_door` 只在联系人监视窗口内撞上分享月。
+- 身份副线在 30 月补上职务交接与住处被看过的余波；`archive_access_trail` 在 19 月监视窗口内提前点火，因此 25–85 窗口账仍显示 0/12——这是窗口过滤，不是未点火。
+- T2-3（分享 3→6 AP）仍然存在，但它不再是唯一能感觉到的东西：反制现在同时改变"哪件事来、哪件事不来、哪件事变成另一件事"。
+
+### 9.4 遗留
+
+- `info_fact_fading` 仍为 0/12，原因与耦合前相同（没有"成熟后跌破 0.30"的组合），本批未触碰信念衰减。
+- `share_meets_closed_door` 只在 rebellion 的监视窗口撞上成功分享月；info/info-pinned 的监视窗口里玩家改投其他部门，没有触发。这是策略差异，不是门未生效。
+- 数值均为 initial calibration（`TODO(balance)`），点火月是固定种子下的确定性结果，不外推为概率。
