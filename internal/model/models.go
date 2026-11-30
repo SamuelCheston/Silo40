@@ -1397,7 +1397,11 @@ type Profession struct {
 	Ambition        float64   `gorm:"default:0" json:"ambition"`                         // 部门野心 (开局定死，仅事件可改)
 	Influence       float64   `gorm:"default:0" json:"influence"`                        // 部门影响力
 	PropagandaLevel float64   `gorm:"default:0" json:"propaganda_level"`                 // 宣传力度
-	Traits          []string  `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
+	// PlayerImprint 影子印记 (28-player-as-shadow §3)：本部门状态被玩家动作改写
+	// 的累积程度 [0,1]，只由玩家发起且进入部门自身的动作抬高 (分享/建联/煽动)，
+	// NPC 同类动作不写。零值 = 未被玩家影响 = 旧档与空配置行为逐位不变。
+	PlayerImprint float64  `gorm:"default:0" json:"player_imprint,omitempty"`
+	Traits        []string `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
 	Relics          []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
 	UpdatedAt       time.Time `json:"updated_at"`
 }

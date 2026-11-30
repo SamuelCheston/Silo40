@@ -210,6 +210,84 @@ func (a *endingScoreAccumulator) add(kind, id, name string, weights endingOutcom
 	}
 }
 
+// playerShadowAttributionKind labels the contribution entries that carry the
+// player's attributed support after re-attribution. The player no longer votes
+// as a standalone entity (28-player-as-shadow §6): its weighted support lives
+// inside the departments it shaped.
+const playerShadowAttributionKind = "department"
+
+// attributePlayerToDepartments implements the P0 step of the shadow design:
+// when at least one department carries a PlayerImprint, the standalone player
+// contribution is removed and its per-outcome scores are redistributed across
+// those departments in proportion to their imprint. Totals are preserved
+// exactly (the last entry takes the remainder), so the selected ending and
+// decision.Scores never change — only the audit attribution does. With zero
+// imprint everywhere this is a no-op and the legacy player entry is kept
+// bit-for-bit.
+//
+// Determinism: departments are copied and iterated by ascending ID; no RNG.
+func attributePlayerToDepartments(station *model.Silo, decision *model.EndingDecision, playerID string) (departments int, deepest float64, attributed bool) {
+	if station == nil || decision == nil {
+		return 0, 0, false
+	}
+	index := -1
+	for i := range decision.Contributions {
+		if decision.Contributions[i].EntityID == playerID {
+			index = i
+			break
+		}
+	}
+	if index < 0 {
+		return 0, 0, false
+	}
+	type departmentShare struct {
+		profession *model.Profession
+		weight     float64
+	}
+	professions := append([]model.Profession(nil), station.Professions...)
+	sort.SliceStable(professions, func(i, j int) bool { return professions[i].ID < professions[j].ID })
+	shares := make([]departmentShare, 0, len(professions))
+	total := 0.0
+	for i := range professions {
+		if professions[i].PlayerImprint <= 0 {
+			continue
+		}
+		shares = append(shares, departmentShare{profession: &professions[i], weight: professions[i].PlayerImprint})
+		total += professions[i].PlayerImprint
+		if professions[i].PlayerImprint > deepest {
+			deepest = professions[i].PlayerImprint
+		}
+	}
+	if total <= 0 {
+		return 0, 0, false
+	}
+	playerScores := decision.Contributions[index].Scores
+	decision.Contributions = append(decision.Contributions[:index], decision.Contributions[index+1:]...)
+	remaining := 1.0
+	for i := range shares {
+		share := shares[i].weight / total
+		if i == len(shares)-1 {
+			share = remaining
+		} else {
+			remaining -= share
+		}
+		scores := map[string]float64{}
+		for outcome, value := range playerScores {
+			if value == 0 {
+				continue
+			}
+			scores[outcome] = value * share
+		}
+		decision.Contributions = append(decision.Contributions, model.EndingEntityContribution{
+			EntityID: fmt.Sprintf("profession:%d", shares[i].profession.ID),
+			Kind:     playerShadowAttributionKind,
+			Name:     shares[i].profession.Name,
+			Scores:   scores,
+		})
+	}
+	return len(shares), deepest, true
+}
+
 // contentFactTriggered reports whether a content fact key (category:event_id)
 // has fired for the given silo. Fact keys are the only way content chains
 // register terminal facts such as reset_completed / fracture_confirmed.
@@ -680,6 +758,11 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 		decision.Scores[endingPersonalRule] += config.PersonalRuleSuccessionBonus
 	}
 
+	// P0 步 (28-player-as-shadow §8)：玩家不再作为独立贡献实体。存在影子印记时，
+	// 把玩家贡献按印记比例归因到承载它的部门；各结局总分与选中结果不变。
+	// 没有印记时保留原玩家条目，旧行为逐位不变。
+	shadowDepartments, shadowDeepest, shadowAttributed := attributePlayerToDepartments(station, decision, playerID)
+
 	// P3: strict ">" in fixed tie-break order keeps earlier candidates on ties;
 	// the minimum score only rejects qualified candidates without social support.
 	best := ""
@@ -757,6 +840,10 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	}
 	if best == endingRebellion {
 		narrative += rebellionSettlementLine(station)
+	}
+	if shadowAttributed {
+		narrative += fmt.Sprintf("你的支持没有记在你名下：共 %d 个部门带着影子印记（最深 %.2f）承载了它，此后它们按自己的判断行动。",
+			shadowDepartments, shadowDeepest)
 	}
 	decision.Reason = narrative
 	return s.finishArbitration(decision, station)
