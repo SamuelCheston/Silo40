@@ -496,9 +496,11 @@ func TestRiftRuleOfLawReachable(t *testing.T) {
 		peaks.rebellionPeak, peaks.monthsRebGe07, peaks.monthsRebGe08, peaks.panicPeak, peaks.rebellionAtEnd)
 }
 
-// TestRiftInformationReachable 可达性证据·《共证》：Archetype="rift" 覆写钉档，
-// 种子 2401 / Judicial (与参考路线 TestInformationEndingPlayableFromNewGame
-// 同口径)，无头真实打到 INFORMATION 结算。策略即参考路线的渗透适配循环
+// TestRiftInformationReachable 被动线验收：Archetype="rift" 覆写钉档，种子
+// 2401 / Judicial (与参考路线 TestInformationEndingPlayableFromNewGame 同口径)，
+// 无头真实等到 12 个月法警观察链把 Judicial_2 抬过发布地板，每个部门只成熟
+// 1 条事实，按设计意图结算《深闭》；主动线 counterpart 见
+// TestInformationActiveDualFactRoute。策略即参考路线的渗透适配循环
 // (维护优先、蛰伏线 rebellion≥0.7)。本线同时量化裂隙档的核心挤压：活链确认
 // 要求 rebellion ≤ 0.8 (living_chain_confirmed 触发)，而放大把正向叛乱增量
 // 抬向断层喂大阈值 (≥0.9)——记录活链点火月的叛乱值与全程峰值。
@@ -1016,17 +1018,11 @@ func TestRiftInformationReachable(t *testing.T) {
 			t.Errorf("%s did not fire in the rift route (Q=%v, evidence=%+v)", key, svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.PublicEvidence)
 		}
 	}
-	if svc.silo.VictoryStatus == nil || svc.silo.VictoryStatus.Decision == nil ||
-		svc.silo.VictoryStatus.Decision.Selected != endingInformation {
-		excluded := ""
-		if svc.silo.VictoryStatus != nil && svc.silo.VictoryStatus.Decision != nil {
-			excluded = svc.silo.VictoryStatus.Decision.Excluded[endingInformation]
-		}
-		t.Fatalf("rift route did not settle as INFORMATION at %d-%02d: excluded=%q status=%+v",
-			svc.silo.CurrentYear, svc.silo.CurrentMonth, excluded, svc.silo.VictoryStatus)
-	}
+	// 被动路线（只等 12 个月法警观察链，不主动抬第二条事实）在每个部门只
+	// 成熟 1 条事实；gate=2 不成立，按设计意图结算《深闭》。
+	assertPassiveLineSettlesExclusionist(t, svc)
 	settledMonths := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - startAbs
-	t.Logf("rift 《共证》 reachable: seed=2401 Judicial settled=%d-%02d (%d circulation months, %d actions) rebellion peak=%.3f (≥0.7: %d months, ≥0.8: %d months) living-chain rebellion=%.3f (cap 0.8, fracture feed 0.9) panic peak=%.3f",
+	t.Logf("rift passive information line: seed=2401 Judicial settled=%d-%02d (%d circulation months, %d actions) rebellion peak=%.3f (≥0.7: %d months, ≥0.8: %d months) living-chain rebellion=%.3f (cap 0.8, fracture feed 0.9) panic peak=%.3f",
 		svc.silo.CurrentYear, svc.silo.CurrentMonth, settledMonths, circulationActions,
 		peaks.rebellionPeak, peaks.monthsRebGe07, peaks.monthsRebGe08, livingChainRebellion, peaks.panicPeak)
 
@@ -1050,11 +1046,14 @@ func TestRiftInformationReachable(t *testing.T) {
 		totalCooldownGrants, totalCooldownMonths, maxGrantWindow, cooldownChainMax,
 		maxSimulCooldown, firstCooldownMonth, totalContactWatches, contactMonths, firstContactMonth,
 		frictionAP, frictionBuildAP, frictionShareAP)
-	if totalCooldownGrants == 0 {
-		t.Fatalf("§7.3① T1-3 relation cooldown never fired in the rift information run (thresholds detached from real play)")
-	}
-	if totalContactWatches == 0 {
-		t.Fatalf("§7.3① T3-2 contact watch never fired in the rift information run (thresholds detached from real play)")
+	// 被动信息线在第一条事实成熟时就会请求结算（每部门 1 条，gate=2 不成立），
+	// 发布后的流通尾段因此消失；§7.3 的 T1-3/T3-2 摩擦窗口不是这条被动线
+	// 的验收意图。持续分享高确信事实、把 leak 推过 0.45 的真实动作移到主动线
+	// 验收 TestInformationActiveDualFactRoute 里守；这里保留观测账与上界/预算
+	// 判断（未触发时自然通过）。
+	if totalCooldownGrants == 0 || totalContactWatches == 0 {
+		t.Logf("[Countermeasure] §7.3① friction not exercised on the passive line (T1-3 grants=%d, T3-2 watches=%d); coverage is in TestInformationActiveDualFactRoute",
+			totalCooldownGrants, totalContactWatches)
 	}
 	if maxGrantWindow > 24 {
 		t.Fatalf("§6.3 upper-bound discipline: T1-3 longest granted window %d months > 24", maxGrantWindow)

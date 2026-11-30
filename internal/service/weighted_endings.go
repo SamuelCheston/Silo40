@@ -454,9 +454,12 @@ func clampUnitIdeology(v float64) float64 {
 // live, staying above the floor is governed by the deep-fill/coast economy
 // (fill to B₀ = 0.30 + 30·r, then coast the permeation window); the depth is
 // unchanged. Permeation adds the time dimension without changing this depth.
-// TODO(balance): 3 → 1。见 engine.DefaultInformationConfig().PermeationMonths
-// 的临时值：9 部门 × 1 个成熟事实仍是全部门结构门，但不再要求 27 个事实槽。
-const informationGateFactCount = 1
+// TODO(balance): 3 → 2。9 部门 × 1 条事实会让第一次发布单独触发《共证》
+// 终局计时，把《公议》的“第二事实发布 + 3 个月窗口”挤到 12 个月窗口之外；
+// 定为 2 后，第一次发布只完成一半结构门，第二次发布的事实才决定《共证》
+// 的成熟时点。该常数与 engine.DefaultInformationConfig().PermeationMonths
+// 由同一条校准事实源维护，改值必须同批跑《公议》三档与信息线回归。
+const informationGateFactCount = 2
 
 // allDepartmentsHoldFragments is the local public-fact structural bridge,
 // reading permeation maturity after the time-permeation rework
@@ -664,8 +667,21 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	}
 	// 子项 7：《公议》候选的四维审计解释 (动机/介入/证据/附着)，无论入池与否。
 	decision.Explanations[endingRuleOfLaw] = ruleOfLawExplanation(station, agent)
+	// 28-player-as-shadow / 公议优先：玩家推动的公开约章一旦进入可锁定窗口
+	// (2 条独立公共事实、Q≥0.85、W≤18，且宪章起草已召集)，就先完成玩家
+	// 自己推动的这条线，不让同一波决定性冲击顺带触发的即时人治抢在下一个月
+	// 结算。只冻结《人治》入池，不改它的资格口径；没有进行中宪章时行为不变。
+	charterInProgress := !station.Authority.Judicial.PactLocked &&
+		station.Authority.W <= 18 &&
+		station.Authority.Judicial.PublicEvidenceQ >= 0.85 &&
+		station.Authority.Judicial.IndependentPublicFacts >= 2 &&
+		s.contentFactTriggered(station.ID, "special:charter_draft_convened")
 	if ok, reason := personalRuleEligible(station); ok {
-		pool[endingPersonalRule] = true
+		if charterInProgress {
+			decision.Excluded[endingPersonalRule] = "进行中的公开约章优先于即时人治（等待宪章锁定）"
+		} else {
+			pool[endingPersonalRule] = true
+		}
 	} else {
 		decision.Excluded[endingPersonalRule] = reason
 	}
