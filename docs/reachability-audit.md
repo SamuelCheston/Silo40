@@ -2372,3 +2372,57 @@ normal 35 局全部在第 97–98 月结算：RULE_OF_LAW《公议》28、INFORM
 | `EXPOSE_EXECUTION_FAILURE` | 未下发 | 未下发 |
 
 `publish_evidence` 在口径 A 下 70/70/70 全部点击；《共证》仍只在 4 局（第 97 月）成立，说明 1/12 的窗口能成立但已接近边界。
+
+## 31. 20 张从未下发卡：5d 口径逐张归因（不依赖两个常数）
+
+> 绑定 5d 口径 A 基线（`9360e5d` 的延迟结局开关；仓库当时仍为 1/12；日志 `/tmp/reach_final13.log`；35 个 normal 局全部在 97–98 月结算）。
+> 本节不消费 `informationGateFactCount` / `PermeationMonths`；2/18 落地后只需复核同一张表是否仍成立。
+> 分类：**A** = harness 策略没有做触发它的前置动作（写明要哪个动作、在哪一步）；**B** = 内容或前置条件断了，任何玩法都碰不到。
+
+### 31.1 三条已固定的事实
+
+1. **撤离线的“离开意愿”已成立。** `special:departure_willingness` normal 35/35，首月 13。10 张撤离卡的这一半条件不是阻塞。
+2. **部门关系只在 IT / Judicial 上成立。** 初始连接：Judicial 1.0、IT 0.4，其余 7 个部门为 0（`initializer.go` 254–256）。`ESCAPE_PREP_SUIT_REPAIR`（Mechanical/IT≥0.25，35/35）与 `ROUTE_SURVEY_OFFER`（Mechanical/Mines/IT≥0.2，35/35）都能被初始 IT 满足，**不能**反证其他部门。
+3. **建联目标从未离开 Judicial / IT。** `actionForCard` 取 `state.Silo.Professions[deptIdx%9]`（`long_horizon_test.go` 1251–1254）；`deptIdx` 每月开始归零（`reachability_audit_test.go` 423），只在 DEPT 类动作后 +1（481–485）。ShareInfo（priority 1，TargetType DEPT）在同一月的候选排序里先于 BuildConnection（priority 2）执行并 +1，所以建联的 `deptIdx` 至少为 1。5d 共点建联 560 次（16/局），但 `LEGITIMACY_SURVEY`（Mayor≥0.15）从未下发 ⇒ 有效落在 Mayor 的点击不足 3 次；10 张撤离卡也全部未下发 ⇒ 对应部门全部 <0.25。结论：建联点击落在 Judicial（已 1.0，增量被夹到 0）或 IT（0.4，已够用）上，六个真正缺关系的部门没有被点到。
+
+### 31.2 逐卡结论
+
+| 卡 | 5d 的首个未满足条件 | 需要的前置动作与步骤 | 类 |
+|---|---|---|---|
+| `CHECKSUM_REOPEN_LINE` | `special:checksum_goes_silent` 0；`line_routine_checksum` 已 32/32（首月 42），但 `share_meets_closed_door` 0/0 说明 `contact_watch` 从未有活跃值，`contact_watch["IT"]` 没写入 | 连续每月把**同一件**高 B 事实做 `SHARE_INFO`（目标可任选；每笔分享都会把 `leak:<fact>` 同时写进 IT 与 Judicial），让单条 leak 确信推到 ≥0.60，触发 T3-2 写入 `contact_watch["IT"]`；之后 1 个月内 `checksum_goes_silent` 成立。5d 共 560 次分享（16/局）且目标/事实轮换，单条 leak 没到 0.60 | A |
+| `ESCAPE_PLAN_AGRICULTURAL` | `departure_willingness` 已成立；Agricultural <0.25 | `BUILD_CONNECTION` 指定 Agricultural，点 3–5 次到 0.25（每次 +0.05 起） | A |
+| `ESCAPE_PLAN_MECHANICAL` | 同上；Mechanical <0.25 | `BUILD_CONNECTION` 指定 Mechanical 到 0.25 | A |
+| `ESCAPE_PLAN_MEDICAL` | 同上；Medical <0.25 | `BUILD_CONNECTION` 指定 Medical 到 0.25 | A |
+| `ESCAPE_PLAN_MINES` | 同上；Mines <0.25 | `BUILD_CONNECTION` 指定 Mines 到 0.25 | A |
+| `ESCAPE_PLAN_ORDER` | 同上；Mayor <0.25（且 <0.15，见 `LEGITIMACY_SURVEY`） | `BUILD_CONNECTION` 指定 Mayor 到 0.25 | A |
+| `ESCAPE_PLAN_SUPPLY` | 同上；Supply <0.25 | `BUILD_CONNECTION` 指定 Supply 到 0.25 | A |
+| `ESCAPE_PREP_CARE` | 同上；Medical <0.25 | `BUILD_CONNECTION` 指定 Medical 到 0.25 | A |
+| `ESCAPE_PREP_PRODUCTION` | 同上；Agricultural <0.25；另有 `preparation_gte("materials_packed",50)` | 先做一次 `ESCAPE_PREP_TRANSFER_MATERIALS`（需 Supply≥0.25，划拨 100 材料即 ≥50），再 `BUILD_CONNECTION` 指定 Agricultural 到 0.25 | A |
+| `ESCAPE_PREP_TRANSFER_MATERIALS` | 同上；Supply <0.25 | `BUILD_CONNECTION` 指定 Supply 到 0.25（触发器另要 `Materials≥100`，撤离意愿首月时库存足够） | A |
+| `ESCAPE_PREP_TRANSFER_SUPPLIES` | 同上；Supply <0.25 | `BUILD_CONNECTION` 指定 Supply 到 0.25（触发器另要 `Supplies≥200`） | A |
+| `LEGITIMACY_SURVEY` | `first_signal` 已到；Mayor <0.15 | `BUILD_CONNECTION` 指定 Mayor 2–3 次到 0.15；当前建联目标从 index 1 起，永远不指向 Mayor(0) | A |
+| `MAYOR_ALLY_ACCEPT` | `player_actions:legitimacy_survey` 未完成 | 先做 `LEGITIMACY_SURVEY`；卡片出现后在同组里选 ACCEPT | A |
+| `MAYOR_ALLY_BYPASS` | 同上 | 先做 `LEGITIMACY_SURVEY`；卡片出现后选 BYPASS | A |
+| `PURGE_PLOT_LEAK` | `special:silo1_purge_omen` 0；上游 `silo1_ultimatum_cross` 0。引擎门 = 玩家堡 `OrderPressure≥0.45`（0.6·rebellion+0.4·平均恐慌）且 `agent.PropagandaLevel≥2`；`CONDUCT_PROPAGANDA` 从未下发（需 Mayor≥0.15），宣传停在 0 | 先把 Mayor 推到 0.15 → 点 `CONDUCT_PROPAGANDA` 两次到宣传 2；同一月让 OrderPressure 过 0.45（危机已 35/35 抬高恐慌，必要时配合煽动）；通牒后 4 个月出 omen。Judicial≥0.2 初始即满足（1.0） | A |
+| `PURGE_ROSTER_TAMPER` | 同上 omen 0；IT≥0.2 初始即满足（0.4） | 同 `PURGE_PLOT_LEAK` 的通牒/omen 链；不需要再补关系 | A |
+| `REVIEW_ACCEPT_EXTRA_STEP` | `special:review_lingers` 0；`identity_trace_accumulates` 0。两个入口都断在 A：`STATION_INFILTRATE`（Mechanical≥0.2，offered 10119 / enabled 0）、`STATION_DECEIVE` 与 `SILO1_DECEIVE`（propaganda≥1，enabled 0）。`STATION_INTEL` 已点 551 次，说明驻地行动本身可执行，只是不产痕迹 | 先 `BUILD_CONNECTION` 指定 Mechanical 到 0.2，或先走 Mayor→宣传≥1；再重复点 `STATION_INFILTRATE`（或 `STATION_DECEIVE`）把痕迹推到 5→6（`archive_review_opened`→`desk_temporarily_handed_over`）或 8（`home_checked_while_out`） | A |
+| `SUCCESSION_PURE_RULE` | `special:mayor_public_stand` 0 ← `mayor_crisis_stage` ← `mayor_ally_accept` 未解锁 | 先做 Mayor→`LEGITIMACY_SURVEY`→`MAYOR_ALLY_ACCEPT`；危机事件已 35/35（food_poisoning / water_leak / energy_rolling_blackout），legitimacy 初始 1.0≥0.5，之后选 PURE_RULE | A |
+| `SUCCESSION_SEED_PROCEDURE` | 同上 | 同上市长链；之后选 SEED_PROCEDURE | A |
+| `TERMINATION_CHANNEL_JAM` | `special:termination_channel_test` 0 ← `silo1_purge_omen` 0；Mechanical/IT≥0.2 已满足（IT 初始 0.4） | 同 `PURGE_PLOT_LEAK` 的通牒/omen 链；omen 后 6 个月出 `termination_channel_test` | A |
+
+### 31.3 分类汇总
+
+| 类 | 数量 | 卡 |
+|---|---|---|
+| A（harness 没做前置动作） | **20** | 上表全部 20 张 |
+| B（内容/前置断裂，任何玩法都碰不到） | **0** | — |
+
+B 类为零的依据：每张卡的首个未满足条件都有可执行的生产者——关系门对应 `BUILD_CONNECTION`，宣传门对应 `CONDUCT_PROPAGANDA`，通牒对应 `world.go` 的 OrderPressure/Propaganda 双门，身份痕迹对应 `STATION_INFILTRATE`/`STATION_DECEIVE`，`contact_watch["IT"]` 对应分享→`AbsorbLeakObservation`→T3-2。5d 的问题是这些动作没有被 harness 以足够的“目标/次数/同一事实”执行，而不是链断。
+
+两处次级门在 5d **无法判定**，因为首个门没做：`REVIEW_ACCEPT_EXTRA_STEP` 的 `desk/home` 还要求平均恐慌 ≥0.45/0.50；`PURGE_*`/`TERMINATION_CHANNEL_JAM` 还要求同月 `OrderPressure≥0.45`。在 harness 补上 A 类动作后若仍为 0，再对这两处定 A/B。
+
+### 31.4 订正（覆盖 §23 / §25 的两处旧判断）
+
+- §23 把 10 张撤离卡与 `LEGITIMACY_SURVEY` 记为“早结算截断”不成立：5d 已把 normal 跑到 97–98 月，它们仍不下发；真实原因是 §31.1 第 3 条的建联目标选择。
+- §23/§25 的“`contact_watch["IT"]` 整局没有生产者”需要订正：生产者存在——玩家分享会对 IT/Judicial 写 `leak:` 观察（`common_actions.js` 100–116），月度 `AdvanceCountermeasures` 在 `departmentLeakBelief≥0.60` 时写 T3-2（`countermeasures.go` 82–99）。5d 的失败是量不足：`share_meets_closed_door` 0/0（从未有活跃 watch），但 `receiver_backs_off` 35/35（T1-3 的 0.45 已越过）——同一指标从 0.45 到 0.60 的缺口是“同一条泄漏事实没有被反复分享”，不是断链。
+- `reset_completed`（`canTrigger` 恒 false）与 `charter_lock_day`（W/Q/事实数）不在这 20 张卡里，§25 的结构性缺口判断不变。
