@@ -38,12 +38,19 @@ defineEvent({
     },
     // §4/§7.4：一次公开执行失败 ≈ -8 均衡压力 (经冲击队列)；在场者同时得到
     // 调度链的公开观察；法警忠诚受挫 (关键忠诚损失档，TODO(balance))。
+    //
+    // 28-player-as-shadow 解耦：观察只落在当事部门 (司法、IT) 与居民，不再
+    // 向全部 9 个部门铺同一核心事实。否则《人治》赖以压 W 的 expose 会顺带
+    // 满足《共证》的“9 部门 × 1 事实”资格门，让两条线共用一个杠杆、互相
+    // 提前结算。压 W 的责任仍由 W 冲击 + 忠诚/可用性侵蚀承担，不由资格门
+    // 的副产物承担。
     apply: function(ctx) {
       return {
         effects: [
           authorityWShock(-8),
           beliefObserve("residents", "Judicial_2", 0.7),
-          beliefObserve("departments", "Judicial_2", 0.6),
+          beliefObserve("Judicial", "Judicial_2", 0.6),
+          beliefObserve("IT", "Judicial_2", 0.6),
           allianceLoyaltyDelta("bailiff", -0.10),
           allianceLoyaltyDelta("it_internal", -0.05),
           { type: "profession_metric_delta", profession: "Judicial", metric: "panic_value", value: 0.15 },
