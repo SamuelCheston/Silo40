@@ -100,6 +100,14 @@ func (s *GameService) syncSilo1Peer() {
 	}
 	destroyed := silo.VictoryStatus != nil && strings.EqualFold(silo.VictoryStatus.Type, "death")
 	s.world.Silo1.Alive = !destroyed
+	// G4: the peer-sync path can turn Silo 1's own local ending into the world
+	// destruction fact without passing through the content flag writer. Capture
+	// the player station's pre-panic ideology at this exact tick and mirror the
+	// legacy field, so TIME keeps the qualification built before the fall.
+	if destroyed && s.silo != nil {
+		engine.EnsurePreFallIdeologySnapshot(s.silo)
+		s.silo.Silo1Destroyed = true
+	}
 	if destroyed && !s.world.Flags[model.WorldFlagSilo1Destroyed] {
 		s.world.Flags[model.WorldFlagSilo1Destroyed] = true
 		// 裁决的冲击通道 (三类触发源之一)：1 号地堡覆灭首次成为世界事实时，

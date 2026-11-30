@@ -1802,6 +1802,14 @@ func writeWorldFlag(sc *ScopeContext, flag string, value bool) {
 	world.Flags[flag] = value
 }
 
+// EnsurePreFallIdeologySnapshot captures the G4 pre-fall snapshot if it is
+// missing. The service peer-sync path can turn Silo 1 destruction into a world
+// fact without going through the content flag writer; it calls this at the
+// destruction tick so TIME eligibility still reflects the pre-panic ideology.
+func EnsurePreFallIdeologySnapshot(silo *model.Silo) {
+	takePreFallIdeologySnapshot(silo)
+}
+
 // takePreFallIdeologySnapshot G4：覆灭前夕思潮快照。读取 Cohort 的人口加权
 // 思潮 (真源，不是部门派生视图)；cohort 按 ID 升序、思潮轴按名称升序累加，
 // 保证跨进程逐位一致。只在首次置真时截取一次。
