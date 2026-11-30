@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -327,6 +328,27 @@ func TestRuleOfLawGuardBranches(t *testing.T) {
 	}
 }
 
+// 余量说明（观测，不参与判据）
+//
+// 这条线曾在 publishW=41.94 时擦着 W≤42 的门通过；一次 +0.5 的 W 平移就把它
+// 打红。为避免"绿灯来自刀刃"，测试在每次结算时打印三个余量，并在低于预警线
+// 时打 WARNING：
+//
+//   - W 余量 = 42 − 发布时 W；预警线 < 2.0。
+//   - AP 余量 = 发布时 AP − 20（publish_evidence 成本）；预警线 < 2.0。
+//   - 合格事实余量 = 合格公开事实数 − 2；本路线只发布两条核心事实，结构性
+//     为 0，只有跌破 2（即约章门槛）时才预警。
+//
+// 当前三档实测（种子 2420，2026-11-30）：
+//
+//	bedrock: W 余量 +3.87 (publishW=38.13)，AP 余量 +1.0 (AP=21.0)，事实余量 0
+//	rift:    W 余量 +1.83 (publishW=40.17)，AP 余量 +0.4 (AP=20.4)，事实余量 0
+//	famine:  W 余量 +1.72 (publishW=40.28)，AP 余量 +1.6 (AP=21.6)，事实余量 0
+//
+// 读法：三档的 AP 余量都落在预警带内——决定性发布只在"刚好够付 20 AP"时发生，
+// 这是当前真正的刀刃；W 侧 bedrock 尚有 3.87，rift/famine 只有 1.7–1.8。任何
+// 抬高 W、抬高 verify/publish 成本或降低 AP 收入的改动，先看这里的余量再动。
+//
 // TestRuleOfLawLinePlayableFromNewGame drives the line from a real new game
 // through the real gates: the breach ignites from circulation, the contact
 // card unlocks through the Judicial relation, and the drafting heartbeat
@@ -400,11 +422,18 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 	shares := map[string]int{}
 	tunnels := 0
 	decisiveFired := false
-	decisivePublishW, decisiveImpactW := 0.0, 0.0
+	decisivePublishW, decisivePublishAP, decisiveImpactW := 0.0, 0.0, 0.0
 	// 决定性发布 (−24 large_scale_evidence) 必须落在日常已经把 W 磨到 ≤42 的
 	// 月份：−24 之后还要被 ±12 的日常夹取顶进约章窗 (W≤18)，publishW≈58 的
 	// 冲击只落到 27，窗口一个月都不开。
 	const decisiveWGate = 42.0
+	// 余量预警线：只用于日志观测，不参与任何判据。发布时的 W/AP 余量低于这些
+	// 值时打印 WARNING——说明路线又站回刀刃上，下一次数值微调很可能把它打红。
+	// 阈值推导见 TestRuleOfLawLinePlayableFromNewGame 的「余量说明」。
+	const (
+		warnWMargin  = 2.0
+		warnAPMargin = 2.0
+	)
 	// 原型分流：压力曝光的次数上限按档拆开。磐石/灾荒的 W 高位平台要 6 次曝光
 	// 才磨进 ≤42 谷底带；裂隙的秩序螺旋最早 (实测 crisis:fracture_point_of_no_return
 	// 在 128-01 点火、128-05 rebellion=1.000 结算 FRACTURE)，第 3 次曝光就得停手，
@@ -520,9 +549,11 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 			if playerCoreBelief(svc, fact) >= 0.9 && factVerified(svc.silo, fact) &&
 				!factPublished(svc.silo, fact) && svc.agent.ActionPoints >= 20 {
 				publishW := svc.silo.Authority.W
+				publishAP := svc.agent.ActionPoints
 				if attempt("publish_evidence", 20) && fact == "Judicial_2" {
 					decisiveFired = true
 					decisivePublishW = publishW
+					decisivePublishAP = publishAP
 				}
 				break
 			}
@@ -622,11 +653,35 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		svc.silo.Rebellion, svc.agent.SuspicionLevel, windowOpenAt, exposes, tunnels, decisivePublishW, decisiveImpactW,
 		contentTriggered(svc, "player_action:reset_countermeasure_done"),
 		contentTriggered(svc, "crisis:reset_execution"), svc.silo.Authority.DecisiveShocks, pool, scores)
+
+	// 余量可观测化（只读，不改判据）：这条线此前以 publishW=41.94 擦着 42 门
+	// 通过，+0.5 的 W 平移即打红——说明绿灯来自刀刃而非余量。这里把三个余量
+	// 显式打到日志与失败信息里，让下一次数值微调在第一眼就能看出刀尖程度。
+	facts := svc.silo.Authority.Judicial.IndependentPublicFacts
 	if !decisiveFired {
-		t.Fatal("the second qualifying fact was never published through the real action")
+		t.Fatalf("the second qualifying fact was never published through the real action; current W=%.2f (headroom %.2f vs gate %.2f), qualifyingFacts=%d (headroom %d vs threshold 2), AP=%.1f",
+			svc.silo.Authority.W, decisiveWGate-svc.silo.Authority.W, decisiveWGate,
+			facts, facts-2, svc.agent.ActionPoints)
+	}
+	wMargin := decisiveWGate - decisivePublishW
+	apMargin := decisivePublishAP - 20.0
+	factMargin := facts - 2
+	marginNote := fmt.Sprintf(
+		"margins: publishW=%.2f (headroom %+.2f vs gate %.2f, warn<%.1f); publishAP=%.1f (headroom %+.1f vs cost 20, warn<%.1f); qualifyingFacts=%d (headroom %d vs threshold 2)",
+		decisivePublishW, wMargin, decisiveWGate, warnWMargin,
+		decisivePublishAP, apMargin, warnAPMargin, facts, factMargin)
+	t.Logf("RULE_OF_LAW %s", marginNote)
+	if wMargin < warnWMargin {
+		t.Logf("WARNING: W margin below the knife-edge line (%.2f < %.1f) — a small numeric shift can turn this route red", wMargin, warnWMargin)
+	}
+	if apMargin < warnAPMargin {
+		t.Logf("WARNING: AP margin below the knife-edge line (%.1f < %.1f) — verify+publish may not fit the trough again", apMargin, warnAPMargin)
+	}
+	if factMargin < 0 {
+		t.Logf("WARNING: qualifying facts below the pact threshold (%d < 2)", facts)
 	}
 	if windowOpenAt == 0 {
-		t.Fatal("the real decisive event never opened the covenant window")
+		t.Fatalf("the real decisive event never opened the covenant window; %s", marginNote)
 	}
 	if !contentTriggered(svc, "player_action:reset_countermeasure_done") {
 		t.Fatal("the route did not complete the RESET countermeasure through real actions")
