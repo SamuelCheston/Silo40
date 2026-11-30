@@ -5,13 +5,15 @@ defineEvent({
   type: "SOCIAL",
   fire_mode: "ONCE",
   // 20 分册 §4.5：T1-3 关系冷却期间，中间人的日常动作收紧。
-  // 只读反制账本 relation_cooldown；不写完成键、不写资格。
-  trigger: all(
-    timestampAtOrAfter(124, 6), // initial calibration, TODO(balance)
-    eventTriggered("player_action", "action_share_info")
-  ),
+  // 点火时机不按日历：由复制心跳累计次数决定，跨过门槛的那一月发生。
+  // 只读反制账本 relation_cooldown 与 replication_progress 完成键。
+  trigger: eventTriggered("player_action", "action_share_info"),
   script: {
     canTrigger: function(ctx) {
+      var rep = ctx.states["special:replication_progress"];
+      if (!(rep && rep.trigger_count >= 12)) { // initial calibration, TODO(balance)
+        return false;
+      }
       var cm = ctx.countermeasure || {};
       var rel = cm.relation_cooldown || {};
       for (var dept in rel) {

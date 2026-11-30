@@ -36,6 +36,7 @@ func TestCountermeasureCouplingReceiverBacksOff(t *testing.T) {
 	setBelief(svc, counterProfession(t, svc, "Judicial"), "Judicial_1", 0.55)
 	states := map[string]engine.ContentEventRuntime{
 		"player_action:action_share_info": {Triggered: true, TriggerCount: 1},
+		"special:replication_progress":    {Triggered: true, TriggerCount: 10},
 	}
 	normal := couplingDefinition(t, svc, "first_receiver_verifies")
 	variant := couplingDefinition(t, svc, "receiver_backs_off")
@@ -72,7 +73,8 @@ func TestCountermeasureCouplingCharterNodesRewrite(t *testing.T) {
 	svc.silo.CurrentYear = 130
 	svc.silo.CurrentMonth = 1
 	states := map[string]engine.ContentEventRuntime{
-		"special:charter_draft_step": {Triggered: true, TriggerCount: 3},
+		"special:charter_draft_step":      {Triggered: true, TriggerCount: 20},
+		"player_action:action_share_info": {Triggered: true, TriggerCount: 40},
 	}
 	normalCopies := couplingDefinition(t, svc, "clause_copies_circulate")
 	variantCopies := couplingDefinition(t, svc, "copies_stall_at_one_floor")

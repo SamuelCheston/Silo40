@@ -5,20 +5,31 @@ defineEvent({
   type: "TECHNICAL",
   fire_mode: "ONCE",
   // 20 分册 §4.5：T1-3 关系冷却把部门间的日常配合变成复核，
-  // 代价落在物资领用的实际可得量上，而不是 AP 数字。
-  trigger: all(
-    timestampAtOrAfter(125, 3) // initial calibration, TODO(balance)
-  ),
+  // 代价落在物资领用的实际可得量上。点火由全员平均恐慌跨过门槛触发，
+  // 不按日历；同种子下恐慌轨迹确定，点火月可复现。
+  trigger: siloMetricGte("event_trigger", 0),
   script: {
     canTrigger: function(ctx) {
       var cm = ctx.countermeasure || {};
       var rel = cm.relation_cooldown || {};
+      var cooling = false;
       for (var dept in rel) {
         if (rel[dept] > 0) {
-          return true;
+          cooling = true;
+          break;
         }
       }
-      return false;
+      if (!cooling) {
+        return false;
+      }
+      var profs = ctx.professions || [];
+      var sum = 0, n = 0;
+      for (var i = 0; i < profs.length; i++) {
+        sum += profs[i].panic_value || 0;
+        n++;
+      }
+      var avg = n > 0 ? sum / n : 0;
+      return avg >= 0.50; // initial calibration, TODO(balance)
     },
     apply: function(ctx) {
       return {

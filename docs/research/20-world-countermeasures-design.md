@@ -153,7 +153,20 @@
 
 **数量与密度**：第一批共 12 条新事件（T1-3 四条 + 三条改写变体，T3-2 一条，T3-1b 两条，T2-4 两条），另对 4 条既有节点加状态门。可重复事件冷却 ≥6 月；`ONCE` 事件每条线至多出现一次。本条对 §6.4"新增事件条目预算 ≤8"作**一次性放宽**：第一批需要覆盖 25–85 月的持续体感，后续批次恢复 ≤8/批。
 
-**验收（写入 G2 观测账）**：信息/约章局在 25–85 月内平均可见中期事件由 7.17 降到 5.33，同时平均看到 6.83 条反制耦合事件；T3-2 窗口内分享月的复制心跳出现断档（`replication_progress` 被抑制）；所有新事件在同种子双跑中点火月一致。注意：`archive_access_trail` 在 T3-2 监视窗口内会提前到约 19 月点火，25–85 窗口账显示 0 是窗口过滤，不是未点火（复跑日志中可看到该月 `档案复查开始` 后紧接 `调阅留痕`）。
+**点火时机（2026-11-30 修订）**：不使用绝对时间门。内容事件读玩家侧累计量，跨过门槛的那一月点火；同一事件在不同局因操作轨迹不同而落在不同月：
+
+| 玩家侧累计量 | 门槛 | 使用事件 |
+| --- | --- | --- |
+| 复制心跳累计（`replication_progress`） | ≥10 / ≥12 / ≥15 / ≥18 | `receiver_backs_off` & `first_receiver_verifies` / `intermediary_turns_away` / `roster_checked_again` / `shift_ledger_discrepancy` |
+| 成功分享累计（`action_share_info`） | ≥30 / ≥40 | `verification_receipt` & `receipt_comes_unsigned` / `clause_copies_circulate` & `copies_stall_at_one_floor` |
+| 全员平均恐慌 | ≥0.45 / ≥0.50 | `desk_temporarily_handed_over` / `requisition_held_at_desk`、`home_checked_while_out` |
+| 身份痕迹累计（`identity_trace_accumulates`） | ≥6 / ≥8 | `desk_temporarily_handed_over` / `home_checked_while_out` |
+| 筹备暴露（`escape_prep.prep_exposure`） | ≥0.40 / ≥0.60 | `terms_thin_out` / `volunteers_stop_asking` |
+| 联系人监视 / 关系冷却窗口 | 既有窗口 | `share_meets_closed_door`、`archive_access_trail` |
+
+以上全部是确定性状态读数，不抽 RNG；同种子同操作仍逐字节一致。12 局复跑中，同一事件最早与最晚点火月相差 2–20 个月不等，整体出现 20 个以上不同月值，不再是一张可背的日历。仅有 2 个种子的专线（covert 的 17/23、rebellion 的 36/39 与 41/44）自然只有 2 个取值，但取值仍由玩家侧状态决定，不是固定日历。
+
+**验收（写入 G2 观测账）**：信息/约章局在 25–85 月内平均可见中期事件由 7.17 降到 5.33，同时平均看到 6.25 条反制耦合事件；T3-2 窗口内分享月的复制心跳出现断档（`replication_progress` 被抑制）；所有新事件在同种子双跑中点火月一致。注意：`archive_access_trail` 在 T3-2 监视窗口内会提前到约 19 月点火，25–85 窗口账显示 0 是窗口过滤，不是未点火（复跑日志中可看到该月 `档案复查开始` 后紧接 `调阅留痕`）。
 
 ## 5. 藏在日常小动作里：呈现通道纪律
 

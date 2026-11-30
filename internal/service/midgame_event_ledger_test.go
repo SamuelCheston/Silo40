@@ -1195,7 +1195,7 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 	}
 
 	fmt.Fprintf(&b, "\n## 二之二、反制耦合事件点火（20 分册 §4.5 第一批）\n\n")
-	fmt.Fprintf(&b, "> 这批节点只在对应反制状态窗口内点火；与 12 个中期事件分开统计。窗口 25–85 内去重计。\n\n")
+	fmt.Fprintf(&b, "> 这批节点只在对应反制状态窗口内点火；与 12 个中期事件分开统计。表格含窗口前点火（<25 月，标 `*`）以便看完整时机；平均值仍只计 25–85。\n\n")
 	fmt.Fprintf(&b, "| 事件 | 触发月（局：月） | 线内策略点火 |\n")
 	fmt.Fprintf(&b, "| --- | --- | --- |\n")
 	for _, id := range countermeasureCouplingEventIDs {
@@ -1204,14 +1204,20 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 		for _, r := range runs {
 			months := []int{}
 			for _, m := range r.CouplingFires[id] {
-				if m >= midgameWindowStart && m <= midgameWindowEnd {
-					months = append(months, m)
-				}
+				months = append(months, m)
 			}
 			if len(months) == 0 {
 				continue
 			}
-			fired = append(fired, fmt.Sprintf("%s/%d:%v", r.Strategy, r.Seed, months))
+			parts := make([]string, 0, len(months))
+			for _, m := range months {
+				if m < midgameWindowStart {
+					parts = append(parts, fmt.Sprintf("%d*", m))
+				} else {
+					parts = append(parts, fmt.Sprintf("%d", m))
+				}
+			}
+			fired = append(fired, fmt.Sprintf("%s/%d:[%s]", r.Strategy, r.Seed, strings.Join(parts, " ")))
 			stratSet[r.Strategy] = true
 		}
 		strats := make([]string, 0, len(stratSet))

@@ -5,15 +5,17 @@ defineEvent({
   type: "SOCIAL",
   fire_mode: "ONCE",
   // 20 分册 §4.5：first_receiver_verifies 的改写变体。覆盖部门对泄漏事实
-  // 已有确信 (B≥0.45) 但正处在 T1-3 关系冷却时——接收者不再留下旁证。
-  // 两节点互斥：正常版要求至少一个达标部门不在冷却，本变体要求达标部门
-  // 全部在冷却。确定性分支，无随机源。
+  // 已有确信 (B≥0.45) 但正处在 T1-3/T3-2 反制窗口时——接收者不再留下旁证。
+  // 点火时机由复制心跳累计次数决定，不按日历；两节点互斥，确定性分支。
   trigger: all(
-    eventTriggered("player_action", "action_share_info"),
-    timestampAtOrAfter(124, 1) // 与 first_receiver_verifies 同窗口, TODO(balance)
+    eventTriggered("player_action", "action_share_info")
   ),
   script: {
     canTrigger: function(ctx) {
+      var rep = ctx.states["special:replication_progress"];
+      if (!(rep && rep.trigger_count >= 10)) { // initial calibration, TODO(balance)
+        return false;
+      }
       var profs = ctx.professions || [];
       var cm = ctx.countermeasure || {};
       var rel = cm.relation_cooldown || {};

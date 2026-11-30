@@ -166,39 +166,59 @@ go test ./internal/service -run '^TestMidgameEventLedger$' -v -timeout 45m
 | 指标（25–85 去重） | 耦合前 | 耦合后 |
 | --- | --- | --- |
 | 一局平均可见中期事件 | 7.17 / 12 | **5.33 / 12** |
-| 一局平均可见反制耦合事件 | — | **6.83 / 12** |
-| `first_receiver_verifies` | 12/12 | **2/12**（仅 rebellion 在 30 月由正常节点落地） |
+| 一局平均可见反制耦合事件 | — | **6.25 / 12** |
+| `first_receiver_verifies` | 12/12 | **1/12**（仅 rebellion 在 36 月由正常节点落地） |
 | `clause_copies_circulate` | 4/12（线内 4/4） | **0/12**（约章线改走 `copies_stall_at_one_floor`） |
 | `verification_receipt` | 8/12（线内 8/8） | **0/12**（info/约章线改走 `receipt_comes_unsigned`） |
 | `archive_access_trail` | 0/12 | 0/12（25–85 窗口内），但身份副线在 **19 月** 监视窗口内提前点火一次 |
 
-### 9.2 耦合事件点火（12 局，25–85 内）
+### 9.2 耦合事件点火（12 局，含窗口前）
 
-| 事件 | 点火 | 月份 |
-| --- | --- | --- |
-| `receiver_backs_off` | 12/12 | 全部 25 月 |
-| `intermediary_turns_away` | 12/12 | 30 月（rebellion 35 月） |
-| `requisition_held_at_desk` | 12/12 | 39 月 |
-| `roster_checked_again` | 12/12 | 44 月 |
-| `shift_ledger_discrepancy` | 12/12 | 50 月 |
-| `receipt_comes_unsigned` | 8/12 | info/info-pinned/pact 的 30 月 |
-| `copies_stall_at_one_floor` | 4/12 | pact 的 37 月 |
-| `share_meets_closed_door` | 2/12 | rebellion 40/58 月 |
-| `desk_temporarily_handed_over` | 2/12 | covert 30 月 |
-| `home_checked_while_out` | 2/12 | covert 30 月 |
-| `terms_thin_out` | 2/12 | rebellion 49 月 |
-| `volunteers_stop_asking` | 2/12 | rebellion 54 月 |
+> 表内 `*` 为 25 月前点火；平均值仍只计 25–85。
+
+| 事件 | 点火月（局：月） |
+| --- | --- |
+| `receiver_backs_off` | 28、29、30、31、33（12/12 局） |
+| `intermediary_turns_away` | 35、36、37、39（12/12 局） |
+| `requisition_held_at_desk` | 19*、22*、23*、26、27、28、29、34、35（10/12 局；covert 与 pact-lock 各有一局在窗口前） |
+| `roster_checked_again` | 43、44、45、46、47、48（12/12 局） |
+| `shift_ledger_discrepancy` | 52、53、54、55、56（12/12 局） |
+| `receipt_comes_unsigned` | 54、55、58、62、63、64、66（8/12 局，info/pact） |
+| `copies_stall_at_one_floor` | 66、71、73、76（4/12 局，pact） |
+| `share_meets_closed_door` | 18*、19*、20*、40、58（7/12 局；监视窗口撞上分享月） |
+| `desk_temporarily_handed_over` | 17*、23*（covert） |
+| `home_checked_while_out` | 19*、23*（covert） |
+| `terms_thin_out` | 36、39（rebellion） |
+| `volunteers_stop_asking` | 41、44（rebellion） |
 
 ### 9.3 读法
 
-- 三条主线的"事件点满"被打破：信息/约章线在 25–85 内稳定少掉 `first_receiver_verifies`（改走 `receiver_backs_off`）与 `verification_receipt`（改走 `receipt_comes_unsigned`），同时多出 30/39/44/50 月四条日常收紧。
-- 约章线的 `clause_copies_circulate` 被 `copies_stall_at_one_floor` 取代：起草仍在推进，但抄本停在加工层，公共争辩不再形成。
-- 叛乱线除日常收紧外，在 `guarantee_eroded` 之后出现 `terms_thin_out`/`volunteers_stop_asking`；`share_meets_closed_door` 只在联系人监视窗口内撞上分享月。
-- 身份副线在 30 月补上职务交接与住处被看过的余波；`archive_access_trail` 在 19 月监视窗口内提前点火，因此 25–85 窗口账仍显示 0/12——这是窗口过滤，不是未点火。
-- T2-3（分享 3→6 AP）仍然存在，但它不再是唯一能感觉到的东西：反制现在同时改变"哪件事来、哪件事不来、哪件事变成另一件事"。
+- 点火月不再由日历决定：`receiver_backs_off` 从 25 月整体后移到 28–33，`intermediary_turns_away` 从 30 月散到 35–39，`roster`/`shift` 分别散到 43–48 与 52–56，全部跟着复制心跳累计量走。
+- 信息/约章线的"事件点满"被打破：`first_receiver_verifies` 只剩 1 局正常落地，`verification_receipt` 全部改走 `receipt_comes_unsigned`（54–66 月）；`copy` 线全部改走 `copies_stall_at_one_floor`（66–76 月）。
+- 叛乱线 `share_meets_closed_door` 在 40/58 月撞上监视窗口；`terms_thin_out`/`volunteers_stop_asking` 跟随筹备暴露 36/39 与 41/44。
+- 身份副线的职务交接与住处余波分别在 17/23 与 19/23 月，早于 25 月窗口，但已不是固定 30 月。
+- T2-3（分享 3→6 AP）仍在，但反制同时改变"哪件事来、哪件事不来、哪件事变成另一件事"。
 
 ### 9.4 遗留
 
-- `info_fact_fading` 仍为 0/12，原因与耦合前相同（没有"成熟后跌破 0.30"的组合），本批未触碰信念衰减。
-- `share_meets_closed_door` 只在 rebellion 的监视窗口撞上成功分享月；info/info-pinned 的监视窗口里玩家改投其他部门，没有触发。这是策略差异，不是门未生效。
+- `info_fact_fading` 仍 0/12，另有任务处理，本批未触碰信念衰减。
+- covert 与 T2-4 只有 2 个固定种子，因此这两类专线事件天然只有 2 个取值（17/23、19/23、36/39、41/44）；取值仍由玩家侧状态决定，不是固定日历。若要每个事件都有 ≥3 个取值，需要扩种子批次。
 - 数值均为 initial calibration（`TODO(balance)`），点火月是固定种子下的确定性结果，不外推为概率。
+
+### 9.5 时机改法
+
+| 事件 | 玩家侧累计量 | 门槛 |
+| --- | --- | --- |
+| `receiver_backs_off` / `first_receiver_verifies` | 复制心跳 | ≥10 |
+| `intermediary_turns_away` | 复制心跳 | ≥12 |
+| `roster_checked_again` | 复制心跳 | ≥15 |
+| `shift_ledger_discrepancy` | 复制心跳 | ≥18 |
+| `verification_receipt` / `receipt_comes_unsigned` | 成功分享 | ≥30 |
+| `clause_copies_circulate` / `copies_stall_at_one_floor` | 成功分享 + 起草心跳 | ≥40 + ≥20 |
+| `requisition_held_at_desk` | 全员平均恐慌 | ≥0.50 |
+| `desk_temporarily_handed_over` | 身份痕迹 + 平均恐慌 | ≥6 + ≥0.45 |
+| `home_checked_while_out` | 身份痕迹 + 平均恐慌 | ≥8 + ≥0.50 |
+| `terms_thin_out` | 筹备暴露 | ≥0.40 |
+| `volunteers_stop_asking` | 筹备暴露 | ≥0.60 |
+
+不抽 RNG；同种子同操作的点火月逐字节一致。`share_meets_closed_door` 与 `archive_access_trail` 仍由 T3-2 监视窗口与分享动作决定，不另设日历门。

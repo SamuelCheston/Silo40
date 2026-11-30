@@ -6,13 +6,16 @@ defineEvent({
   fire_mode: "ONCE",
   // 20 分册 §4.5：T2-4 保障侵蚀之后，离开意愿的日常面收缩。
   // 只读 guarantee_eroded；代价是恐慌上行与凝聚下行，不判负、不锁路径。
-  trigger: all(
-    timestampAtOrAfter(126, 6) // initial calibration, TODO(balance)
-  ),
+  // 点火时机由筹备暴露跨过更高门槛决定，不按日历。
+  trigger: siloMetricGte("event_trigger", 0),
   script: {
     canTrigger: function(ctx) {
       var cm = ctx.countermeasure || {};
-      return !!cm.guarantee_eroded;
+      if (!cm.guarantee_eroded) {
+        return false;
+      }
+      var prep = ctx.escape_prep || {};
+      return (prep.prep_exposure || 0) >= 0.60; // initial calibration, TODO(balance)
     },
     apply: function(ctx) {
       return {

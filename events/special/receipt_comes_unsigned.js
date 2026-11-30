@@ -6,15 +6,17 @@ defineEvent({
   fire_mode: "ONCE",
   // 20 分册 §4.5：verification_receipt 的改写变体。核验档案已存在，
   // 但部门处在 T1-3 关系冷却——流程走完了，署名与旁证没有被留下。
-  // 与正常版互斥：正常版要求没有任何部门在冷却。
-  trigger: all(
-    timestampAtOrAfter(124, 6) // initial calibration, TODO(balance)
-  ),
+  // 点火时机由成功分享累计次数决定，不按日历；与正常版互斥。
+  trigger: eventTriggered("player_action", "action_share_info"),
   script: {
     canTrigger: function(ctx) {
       var a = ctx.authority || {};
       var verified = ctx.verified_evidence || [];
       if (!(verified.length >= 1 && !a.pact_locked)) {
+        return false;
+      }
+      var sh = ctx.states["player_action:action_share_info"];
+      if (!(sh && sh.trigger_count >= 30)) { // initial calibration, TODO(balance)
         return false;
       }
       var cm = ctx.countermeasure || {};

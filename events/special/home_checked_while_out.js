@@ -6,13 +6,25 @@ defineEvent({
   fire_mode: "ONCE",
   // 20 分册 §4.5：T3-1b 地点复核留下的日常余波。只读
   // identity_query_bound (复核确实发生过)，不写任何身份线状态。
-  trigger: all(
-    timestampAtOrAfter(124, 6) // initial calibration, TODO(balance)
-  ),
+  // 点火时机由身份痕迹累计与全员平均恐慌共同决定，不按日历。
+  trigger: eventTriggered("special", "identity_trace_accumulates"),
   script: {
     canTrigger: function(ctx) {
       var cm = ctx.countermeasure || {};
-      return !!cm.identity_query_bound;
+      if (!cm.identity_query_bound) {
+        return false;
+      }
+      var tr = ctx.states["special:identity_trace_accumulates"];
+      if (!(tr && tr.trigger_count >= 8)) { // initial calibration, TODO(balance)
+        return false;
+      }
+      var profs = ctx.professions || [];
+      var sum = 0, n = 0;
+      for (var i = 0; i < profs.length; i++) {
+        sum += profs[i].panic_value || 0;
+        n++;
+      }
+      return (n > 0 ? sum / n : 0) >= 0.50; // initial calibration, TODO(balance)
     },
     apply: function(ctx) {
       return {

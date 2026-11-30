@@ -6,13 +6,16 @@ defineEvent({
   fire_mode: "ONCE",
   // 20 分册 §4.5：T2-4 保障侵蚀后的谈判面。只读 guarantee_eroded；
   // 代价落在凝聚、部门张力与组织怀疑度上，不改保障数值本身 (已侵蚀)。
-  trigger: all(
-    timestampAtOrAfter(126, 1) // initial calibration, TODO(balance)
-  ),
+  // 点火时机由筹备暴露跨过门槛决定，不按日历。
+  trigger: siloMetricGte("event_trigger", 0),
   script: {
     canTrigger: function(ctx) {
       var cm = ctx.countermeasure || {};
-      return !!cm.guarantee_eroded;
+      if (!cm.guarantee_eroded) {
+        return false;
+      }
+      var prep = ctx.escape_prep || {};
+      return (prep.prep_exposure || 0) >= 0.40; // initial calibration, TODO(balance)
     },
     apply: function(ctx) {
       return {
