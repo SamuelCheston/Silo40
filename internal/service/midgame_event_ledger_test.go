@@ -87,6 +87,19 @@ var countermeasureCouplingEventIDs = []string{
 	"review_lingers",
 }
 
+// countermeasureNeglectEventIDs 是 20 分册 §4.7 的“看见但不管”代价事件：
+// 后续链点火 3 个月后，若对应回应动作仍未完成则点火。
+var countermeasureNeglectEventIDs = []string{
+	"citation_goes_unanswered",
+	"distortion_sets_in",
+	"crosscheck_goes_void",
+	"checksum_silence_holds",
+	"accusation_widens",
+	"wall_locks_from_inside",
+	"custody_trail_goes_cold",
+	"review_becomes_standard",
+}
+
 type midgameLedgerSeed struct {
 	strategy string
 	seed     int64
@@ -142,6 +155,9 @@ type midgameLedgerRun struct {
 	ChainVisible map[string][]int
 	ChainEnabled map[string][]int
 
+	// 未回应代价：事件 id → 点火月序号。
+	NeglectFires map[string][]int
+
 	Samples map[int]*midgameSample
 
 	// 反制四档
@@ -167,6 +183,7 @@ type midgameLedgerRun struct {
 	// 最后一次观测到的账本基线
 	lastEventCount    map[string]int
 	lastCouplingCount map[string]int
+	lastNeglectCount  map[string]int
 	lastRel           map[string]int
 	lastWatch         map[string]int
 	lastEroded        bool
@@ -201,6 +218,8 @@ func newMidgameRecorder(t *testing.T, strategy string, seed int64, profession st
 		CouplingFires:       map[string][]int{},
 		ChainVisible:        map[string][]int{},
 		ChainEnabled:        map[string][]int{},
+		NeglectFires:        map[string][]int{},
+		lastNeglectCount:    map[string]int{},
 		Samples:             map[int]*midgameSample{},
 		WatchActiveMonths:   map[int]bool{},
 		CoolingActiveMonths: map[int]bool{},
@@ -317,6 +336,15 @@ func (r *midgameRecorder) observe() {
 			firedThisObserve[id] = true
 		}
 		r.lastCouplingCount[id] = c
+	}
+
+	for _, id := range countermeasureNeglectEventIDs {
+		c := r.triggerCount("special", id)
+		prev := r.lastNeglectCount[id]
+		for k := 0; k < c-prev; k++ {
+			r.NeglectFires[id] = append(r.NeglectFires[id], month)
+		}
+		r.lastNeglectCount[id] = c
 	}
 	// 后续链点火当刻记录玩家侧是否出现可选动作卡：这是“玩家看得见”的直接
 	// 证据，区别于只有内容账本计数增加。每条链每局只记首次可见月。
@@ -1283,6 +1311,23 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 			midgameOrDash(strings.Join(seens, "；")), len(seens), len(runs), enabledRuns, len(runs))
 	}
 
+	fmt.Fprintf(&b, "\n## 二之四、未回应代价点火（12 局）\n\n")
+	fmt.Fprintf(&b, "> 12 局策略均不主动使用回应动作卡，用来观测“看见但不管”是否真有代价：事件在对应后续链点火 3 个月后、且回应动作未完成时点火。\n\n")
+	fmt.Fprintf(&b, "| 后续链 | 未回应代价 | 点火（局：月） | 点火局数 |\n")
+	fmt.Fprintf(&b, "| --- | --- | --- | --- |\n")
+	for _, pair := range countermeasureChainActionPairs {
+		fired := []string{}
+		runsFired := 0
+		for _, r := range runs {
+			if months := r.NeglectFires[pair.Neglect]; len(months) > 0 {
+				fired = append(fired, fmt.Sprintf("%s/%d:%v", r.Strategy, r.Seed, months))
+				runsFired++
+			}
+		}
+		fmt.Fprintf(&b, "| `%s` | `%s` | %s | %d/%d |\n", pair.Chain, pair.Neglect,
+			midgameOrDash(strings.Join(fired, "；")), runsFired, len(runs))
+	}
+
 	fmt.Fprintf(&b, "\n## 三、反制四档触发账\n\n")
 	fmt.Fprintf(&b, "| 策略 | 种子 | T1-3 关系冷却 | T2-4 保障侵蚀 | T3-1b 身份灰置 | T3-2 联系人监视 |\n")
 	fmt.Fprintf(&b, "| --- | --- | --- | --- | --- | --- |\n")
@@ -1368,6 +1413,22 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 	if len(missingVisible) > 0 {
 		fmt.Fprintf(&b, "- 未出现可见动作卡的链：%s（该批策略可能未覆盖其点火条件）。\n", strings.Join(missingVisible, "、"))
 	}
+	neglectChains := 0
+	neglectFires := 0
+	for _, pair := range countermeasureChainActionPairs {
+		seen := false
+		for _, r := range runs {
+			n := len(r.NeglectFires[pair.Neglect])
+			neglectFires += n
+			if n > 0 {
+				seen = true
+			}
+		}
+		if seen {
+			neglectChains++
+		}
+	}
+	fmt.Fprintf(&b, "- 8 条后续链中，**%d 条**在策略未回应时点出了未回应代价，共 %d 次。\n", neglectChains, neglectFires)
 	// 按事件给一句“几个策略能看到”。
 	for _, id := range midgameEventIDs {
 		seen := []string{}
