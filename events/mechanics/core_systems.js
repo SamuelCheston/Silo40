@@ -355,19 +355,21 @@ defineMechanics([
 
       if ((silo.professions || []).length > 0) {
         // INFORMATION 结构桥 (改读渗透成熟态，与仲裁侧
-        // allDepartmentsHoldFragments 对齐)：每个部门须持有至少 3 个
+        // allDepartmentsHoldFragments 对齐)：每个部门须持有至少 1 个
         // 已成熟事实 (B 连续 >= 0.30 (qual_rumor) 满渗透月数)。常量须与
         // weighted_endings.go informationGateFactCount / QualRumor /
         // PermeationMonths 同步。成熟粘性不回退：B 可以淡忘，证据不收回。
+        // leak:/faction: 是感知情报，不计入证据门槛 (与 MaturedFactCount 同口径)。
         let beliefGate = true;
         for (const profession of silo.professions) {
           let matured = 0;
           for (const belief of profession.beliefs || []) {
-            if (belief.matured) {
+            const factID = String(belief.fact_id || "");
+            if (belief.matured && !factID.startsWith("leak:") && !factID.startsWith("faction:")) {
               matured += 1;
             }
           }
-          if (matured < 3) {
+          if (matured < 1) {
             beliefGate = false;
             break;
           }

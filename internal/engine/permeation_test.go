@@ -24,8 +24,10 @@ func permeationTestSilo(beliefs ...model.FactBelief) *model.Silo {
 // consecutive-month counter reaches PermeationMonths — not one month earlier.
 func TestPermeationMaturesAfterFullRun(t *testing.T) {
 	cfg := DefaultInformationConfig()
-	if cfg.PermeationMonths < 24 || cfg.PermeationMonths > 36 {
-		t.Fatalf("PermeationMonths %d outside the designed [24, 36] band", cfg.PermeationMonths)
+	// TODO(balance): 原设计带为 [24, 36]；因 96 个月 / 约 100–125 AP 地平线内
+	// 9 部门 × 3 事实 × 30 月不可达，临时放宽到 [6, 36] 以容纳 12 月校准值。
+	if cfg.PermeationMonths < 6 || cfg.PermeationMonths > 36 {
+		t.Fatalf("PermeationMonths %d outside the temporary [6, 36] band", cfg.PermeationMonths)
 	}
 	silo := permeationTestSilo(model.FactBelief{FactID: "IT_1", B: 0.55})
 
