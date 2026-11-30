@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"testing"
 
 	"silo40/internal/model"
@@ -79,6 +80,81 @@ func TestVictoryCheckMechanicRequiresGateMaturedFacts(t *testing.T) {
 	if atGate.VictoryStatus == nil || !atGate.VictoryStatus.IsWon || atGate.VictoryStatus.Type != "INFORMATION" {
 		t.Fatalf("victory_check must request INFORMATION at the gate (%d matured), got %+v",
 			gate, atGate.VictoryStatus)
+	}
+}
+
+// TestVictoryCheckPathsShareGateSemantics locks the JS main path and the Go
+// fallback to ONE criterion: every department must hold at least
+// InformationConfig.GateFactCount MATURED facts. Both paths are driven with the
+// same silo state and must make the same request. In particular, a department
+// that knows 5+ fragments but has fewer than gate matured facts must NOT
+// request INFORMATION on either path — that divergence previously let 裂境's
+// charter line be settled early by the old "≥5 unique fragments" fallback.
+func TestVictoryCheckPathsShareGateSemantics(t *testing.T) {
+	gate := DefaultInformationConfig().GateFactCount
+
+	state := func(maturedFacts, knownFragments int) *model.Silo {
+		silo := &model.Silo{TotalPopulation: 1000}
+		for _, name := range []string{"IT", "Mayor"} {
+			dept := model.Profession{Name: name}
+			for i := 0; i < knownFragments; i++ {
+				dept.KnownFragments = append(dept.KnownFragments, fmt.Sprintf("%s_known_%d", name, i))
+			}
+			for i := 0; i < maturedFacts; i++ {
+				dept.Beliefs = append(dept.Beliefs, model.FactBelief{
+					FactID:  fmt.Sprintf("%s_matured_%d", name, i),
+					B:       0.9,
+					Matured: true,
+				})
+			}
+			silo.Professions = append(silo.Professions, dept)
+		}
+		return silo
+	}
+
+	type outcome struct {
+		requested bool
+		kind      string
+	}
+	observe := func(jsPath bool, silo *model.Silo) outcome {
+		if jsPath {
+			e := NewGameEngine()
+			e.runEventMechanic(EVENT_VICTORY_CHECK, e.CreateVictoryCheckEvent(silo, &model.Agent{}), NewEventContext())
+		} else {
+			(&GameEngine{}).checkVictoryConditions(silo, &model.Agent{})
+		}
+		if silo.VictoryStatus == nil {
+			return outcome{}
+		}
+		return outcome{requested: true, kind: silo.VictoryStatus.Type}
+	}
+
+	cases := []struct {
+		name           string
+		matured        int
+		knownFragments int
+		wantRequest    bool
+	}{
+		{"zero matured", 0, 6, false},
+		{"5+ known fragments but below the gate", gate - 1, 6, false},
+		{"at the gate", gate, 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			js := observe(true, state(tc.matured, tc.knownFragments))
+			goFallback := observe(false, state(tc.matured, tc.knownFragments))
+			if js != goFallback {
+				t.Fatalf("JS and Go fallback disagree (gate=%d, matured=%d, known=%d): js=%+v go=%+v",
+					gate, tc.matured, tc.knownFragments, js, goFallback)
+			}
+			if js.requested != tc.wantRequest {
+				t.Fatalf("requested=%v, want %v (gate=%d, matured=%d, known=%d): %+v",
+					js.requested, tc.wantRequest, gate, tc.matured, tc.knownFragments, js)
+			}
+			if tc.wantRequest && js.kind != "INFORMATION" {
+				t.Fatalf("expected INFORMATION request at the gate, got %q", js.kind)
+			}
+		})
 	}
 }
 
