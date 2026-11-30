@@ -2255,3 +2255,120 @@ zero 口径不点卡，AP 放开对它必须无影响；96 月口径下逐项一
 - 以 AP 经济标定的设计账：[17 信息经济设计](research/17-information-economy-design.md) §3 的 `36/年`、[18 时间渗透设计](research/18-time-permeation-design.md) §5 的生涯 AP `380–410` 与补流通核算、[20 世界反制设计](research/20-world-countermeasures-design.md) §7 的富余 AP、[机制对照现状](research/mechanics-comparison/01-current-baseline.md) 的“AP 上限 100”。
 - 依赖 AP 稀缺的观测分布：反制窗口点击率、分享频率、事件触发密度。
 - 复现：基线第三组 `a5bdd2b` 96 月；改动 ADR-0023 玩家 AP 放开（仅玩家堡），无新增 RNG；同种子双跑 `TestLongHorizonServiceDoubleRunAndEnding`（seed 2309、240 月）逐字节一致通过。
+
+---
+
+# 第五组·口径 A：延迟全部结局（绑定 `9360e5d`）
+
+> 绑定 `9360e5d`（基于 `origin/main` `4099b11`）。**信息桥常数保持仓库当前值 1 事实 / 12 月，本轮未修改**（该两常数已由另一路持有）。
+> 口径：AP 10000、无时长窗口跑到终局、同组轮换，另加审计专用开发开关 `SILO40_DEV_DEFER_ENDING_UNTIL_YEAR=130`（窗口内不结算任何结局；默认关，正式玩法不变）。
+> 目的：把早结算从“测量”里拿掉，观察晚段内容；同时保留 §21–25 的“早胜利基线”作 B 清单来源。
+
+## 26. 口径 A 的结果
+
+| 指标 | 5a 早胜利基线（1/12，无延迟） | 5d 口径 A（1/12 + 延迟全部结局） |
+|---|---|---|
+| 双口径均未触发 | 127 | **65** |
+| 仅 normal 触发 | 34 | 96 |
+| 双口径都触发 | 20 | 52 |
+| 结算结局 | INFORMATION 25 / EXCLUSIONIST 37 / PERSONAL_RULE 3 / FRACTURE 5 | RULE_OF_LAW 28 / EXCLUSIONIST 30 / FRACTURE 8 / INFORMATION 4 |
+
+normal 35 局全部在第 97–98 月结算：RULE_OF_LAW《公议》28、INFORMATION《共证》4、FRACTURE《断层》3。zero-input 不变（EXCLUSIONIST 30 / FRACTURE 5）。
+
+**127 条 never → 65 条：62 条恢复、0 条反向。** 这 62 条就是“与早胜利互斥、把早结算延迟后可见”的内容，逐条见 §28。
+
+## 27. 21 张未下发卡：口径 A 下只有 1 张打开
+
+仅 `CITATION_TRACE_SOURCE` 变为下发（35/35，点击 35）；其余 20 张仍从未下发。说明它们不是 AP 问题，而是各自的门槛/上游事实：撤离预案仍卡关系≥0.25 与离开意愿；市长线仍卡 `legitimacy_survey`；身份线仍卡 `STATION_INFILTRATE` 与痕迹计数；整肃/终止线仍卡 Ultimatum 引擎门；约章支线仍卡 W/Q/事实数。
+
+| 已打开 | 下发/可点/点击 |
+|---|---|
+| `CITATION_TRACE_SOURCE` | 35/35/35 |
+
+仍未下发的 20 张：`CHECKSUM_REOPEN_LINE`、`ESCAPE_PLAN_AGRICULTURAL`、`ESCAPE_PLAN_MECHANICAL`、`ESCAPE_PLAN_MEDICAL`、`ESCAPE_PLAN_MINES`、`ESCAPE_PLAN_ORDER`、`ESCAPE_PLAN_SUPPLY`、`ESCAPE_PREP_CARE`、`ESCAPE_PREP_PRODUCTION`、`ESCAPE_PREP_TRANSFER_MATERIALS`、`ESCAPE_PREP_TRANSFER_SUPPLIES`、`LEGITIMACY_SURVEY`、`MAYOR_ALLY_ACCEPT`、`MAYOR_ALLY_BYPASS`、`PURGE_PLOT_LEAK`、`PURGE_ROSTER_TAMPER`、`REVIEW_ACCEPT_EXTRA_STEP`、`SUCCESSION_PURE_RULE`、`SUCCESSION_SEED_PROCEDURE`、`TERMINATION_CHANNEL_JAM`。
+
+## 28. 与早胜利互斥的清单（5a never → 5d normal 可达）
+
+这些内容在 AP 放开后的正常玩法（不延迟结局）里看不到，因为游戏在第 13–16 月就以《共证》或《深闭》收束；延迟结局后可见。
+
+| 事件 | 文件 | 内容 | 5d normal 局/次 | 首月 |
+|---|---|---|---|---|
+| `crisis:advance_party_report` | `advance_party_report.js` | 先遣回报 | 12/12 | 17 |
+| `player_actions:advance_party_dispatch` | `advance_party_dispatch.js` | 先遣出发 | 12/12 | 13 |
+| `player_actions:citation_trace_source` | `citation_trace_source.js` | 翻到那一页 | 35/35 | 38 |
+| `player_actions:crosscheck_request_copy` | `crosscheck_request_copy.js` | 调阅副本 | 35/35 | 40 |
+| `player_actions:distortion_restore_original` | `distortion_restore_original.js` | 重贴原件 | 34/34 | 39 |
+| `player_actions:escape_departure_launch` | `escape_departure_launch.js` | 出发 | 2/2 | 49 |
+| `player_actions:escape_drill` | `escape_drill.js` | 演练 | 35/445 | 13 |
+| `player_actions:escape_negotiation_guarantee` | `escape_negotiation_guarantee.js` | 磋商：给出可信的保障 | 2/2 | 49 |
+| `player_actions:escape_prep_suit_repair` | `escape_prep_suit_repair.js` | 暗中修复防护服 | 35/445 | 13 |
+| `player_actions:escape_prep_suit_warehouse` | `escape_prep_suit_warehouse.js` | 防护服库开启 | 5/45 | 24 |
+| `player_actions:escape_reception_stocking` | `escape_reception_stocking.js` | 接应点囤备 | 8/8 | 17 |
+| `player_actions:escape_spillover_physical` | `escape_spillover_physical.js` | 信道：实体交接 | 35/445 | 13 |
+| `player_actions:escape_spillover_send_physical` | `escape_spillover_send_physical.js` | 投递：实体交接 | 35/445 | 13 |
+| `player_actions:escape_window_orderly` | `escape_window_orderly.js` | 有序占用撤离通道 | 1/1 | 49 |
+| `player_actions:escape_window_riot` | `escape_window_riot.js` | 全面暴乱 | 1/1 | 66 |
+| `player_actions:negotiation_hands_off` | `negotiation_hands_off.js` | 抉择：不接管，带组织离开 | 7/7 | 16 |
+| `player_actions:negotiation_offer_terms` | `negotiation_offer_terms.js` | 谈判：把条款摆上桌面 | 35/35 | 13 |
+| `player_actions:negotiation_open_channel` | `negotiation_open_channel.js` | 谈判：搭上市长办公室的秘密线路 | 35/35 | 13 |
+| `player_actions:negotiation_probe` | `negotiation_probe.js` | 谈判：再递一轮话 | 35/398 | 13 |
+| `player_actions:negotiation_takeover` | `negotiation_takeover.js` | 抉择：接管市长职位 | 11/11 | 22 |
+| `player_actions:pre_fall_loyalty_mobilization` | `pre_fall_loyalty_mobilization.js` | 以全面忠诚动员换取秩序 | 12/12 | 85 |
+| `player_actions:pre_fall_open_inquiry` | `pre_fall_open_inquiry.js` | 维持最低秩序，公开质询照常 | 12/12 | 85 |
+| `player_actions:pre_fall_total_riot` | `pre_fall_total_riot.js` | 以立即全面暴乱证明开放 | 11/11 | 85 |
+| `player_actions:reset_countermeasure_offer` | `reset_countermeasure_offer.js` | 分发托管 | 35/35 | 16 |
+| `player_actions:route_survey_accept` | `route_survey_accept.js` | 接受：开始勘察路线 | 12/12 | 13 |
+| `player_actions:route_survey_conduct` | `route_survey_conduct.js` | 随行：把丈量走完 | 12/12 | 13 |
+| `player_actions:route_survey_decline` | `route_survey_decline.js` | 拒绝：现在还不是时候 | 12/12 | 19 |
+| `player_actions:route_survey_defer` | `route_survey_defer.js` | 暂缓：先把别的事做完 | 11/11 | 18 |
+| `player_actions:route_survey_offer` | `route_survey_offer.js` | 接触：机械侧的路线勘察 | 35/35 | 13 |
+| `player_actions:route_survey_reaccept` | `route_survey_reaccept.js` | 再接受：挑更险的时辰重新丈量 | 23/23 | 22 |
+| `special:charter_lock_day` | `charter_lock_day.js` | 锁定日 | 18/18 | 61 |
+| `special:citation_goes_unanswered` | `citation_goes_unanswered.js` | 出处彻底烂掉 | 35/35 | 41 |
+| `special:citation_goes_unattributed` | `citation_goes_unattributed.js` | 引用没有出处 | 35/35 | 38 |
+| `special:copies_distributed` | `copies_distributed.js` | 副本离手 | 35/35 | 16 |
+| `special:crosscheck_goes_void` | `crosscheck_goes_void.js` | 核对就此作废 | 35/35 | 43 |
+| `special:crosscheck_under_inquiry` | `crosscheck_under_inquiry.js` | 只剩下一卷 | 35/35 | 40 |
+| `special:distortion_goes_unchecked` | `distortion_goes_unchecked.js` | 没人再对原件 | 34/34 | 39 |
+| `special:distortion_sets_in` | `distortion_sets_in.js` | 走样的版本成了唯一版本 | 34/34 | 42 |
+| `special:escape_window_open` | `escape_window_open.js` | 开窗 | 2/2 | 49 |
+| `special:escape_window_orderly_yield` | `escape_window_orderly_yield.js` | 轮班表的利息 | 1/1 | 52 |
+| `special:escape_window_riot_bill` | `escape_window_riot_bill.js` | 账单的第二期 | 1/1 | 69 |
+| `special:fact_cited_absent` | `fact_cited_absent.js` | 不在场的引用 | 35/35 | 37 |
+| `special:first_receiver_verifies` | `first_receiver_verifies.js` | 接收者核验 | 35/35 | 76 |
+| `special:info_fact_fading` | `info_fact_fading.js` | 淡忘预警 | 35/35 | 89 |
+| `special:info_vigil_eve` | `info_vigil_eve.js` | 守夜 | 33/33 | 85 |
+| `special:intermediary_turns_away` | `intermediary_turns_away.js` | 中间人改口 | 35/35 | 37 |
+| `special:judicial_crosscheck` | `judicial_crosscheck.js` | 案卷对上了 | 35/36 | 37 |
+| `special:line_routine_checksum` | `line_routine_checksum.js` | 例行校验 | 32/32 | 42 |
+| `special:negotiation_compromise_weight` | `negotiation_compromise_weight.js` | 妥协的分量 | 18/18 | 18 |
+| `special:negotiation_rupture_echo` | `negotiation_rupture_echo.js` | 断线的回声 | 17/17 | 27 |
+| `special:pre_fall_echo` | `pre_fall_echo.js` | 那一夜的余波 | 35/35 | 88 |
+| `special:receiver_backs_off` | `receiver_backs_off.js` | 把手缩了回去 | 35/35 | 31 |
+| `special:requisition_held_at_desk` | `requisition_held_at_desk.js` | 领用单压在桌上 | 35/35 | 11 |
+| `special:retelling_distortion` | `retelling_distortion.js` | 走样的转述 | 34/34 | 37 |
+| `special:roster_checked_again` | `roster_checked_again.js` | 名册又被核了一遍 | 35/35 | 46 |
+| `special:route_accept_cost_due` | `route_accept_cost_due.js` | 路线的账 | 12/12 | 18 |
+| `special:route_confirmed` | `route_confirmed.js` | 路线成形 | 12/12 | 13 |
+| `special:route_second_window` | `route_second_window.js` | 第二扇窗 | 23/23 | 22 |
+| `special:route_survey_step` | `route_survey_step.js` | 勘察：丈量大山的心脏 | 12/12 | 13 |
+| `special:shift_ledger_discrepancy` | `shift_ledger_discrepancy.js` | 班次账对不上 | 35/35 | 55 |
+| `special:terms_thin_out` | `terms_thin_out.js` | 条款少了几个名字 | 35/35 | 29 |
+| `special:volunteers_stop_asking` | `volunteers_stop_asking.js` | 想走的人不再来问 | 35/35 | 40 |
+
+## 29. 口径 A 下仍未可达的 65 条
+
+其中 20 张是上节“仍未下发”的卡；其余按 §24 的根因簇分布：一号堡整肃/终止链（通牒引擎门）、身份线（`contact_watch["IT"]` 与反查标志）、约章支线（W/Q/事实数）、重置（`reset_completed` canTrigger 恒 false）。
+
+## 30. AP 敏感项（5d）
+
+| 卡 | 5a | 5d |
+|---|---|---|
+| `ROUTE_SURVEY_REACCEPT` | 未下发 | 62/62/23 |
+| `NEGOTIATION_OFFER_TERMS` | 未下发 | 157/157/35 |
+| `ESCAPE_DEPARTURE_LAUNCH` | 未下发 | 5/5/2 |
+| `ESCAPE_WINDOW_RIOT` | 未下发 | 2/2/1 |
+| `publish_evidence` | 55/55/47 | 70/70/70 |
+| `EXPOSE_EXECUTION_FAILURE` | 未下发 | 未下发 |
+
+`publish_evidence` 在口径 A 下 70/70/70 全部点击；《共证》仍只在 4 局（第 97 月）成立，说明 1/12 的窗口能成立但已接近边界。
