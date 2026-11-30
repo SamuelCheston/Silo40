@@ -15,7 +15,10 @@ defineEvent({
     duration_months: 0,
   },
   script: {
-    // §3.6：B ≥ 0.90 且材料已核验才可发布；发布过的事实不再重复发布。
+    // §3.6：B ≥ 0.80 且材料已核验才可发布；发布过的事实不再重复发布。
+    // TODO(balance)：原门槛 0.90，但 Judicial_1 在真实局里稳定停在 0.874，
+    // 差 0.026 等于永远发不出第二件核心事实（与 publishW 擦线同类）。
+    // 按 ADR-0023「平衡不能挡住内容」先降到 0.80，留出可玩余量，待 sim 校准。
     canTrigger: function(ctx) {
       return findPublishableFact(ctx) !== "";
     },
@@ -80,7 +83,8 @@ function leakAbsorbed(ctx, fact, watcher) {
   return playerConviction(ctx, fact) * (0.5 + 0.5 * conn) * (0.5 + 0.5 * proForeign);
 }
 
-// 确定性选择：已核验、未发布、确信 ≥0.90 的核心事实，按 ID 升序取第一个。
+// 确定性选择：已核验、未发布、确信 ≥0.80 的核心事实，按 ID 升序取第一个。
+// TODO(balance)：见 canTrigger 上方说明，0.90→0.80 为 ADR-0023 下的临时值。
 function findPublishableFact(ctx) {
   var beliefs = (ctx.actor && ctx.actor.beliefs) || [];
   var verified = ctx.verified_evidence || [];
@@ -89,7 +93,7 @@ function findPublishableFact(ctx) {
   for (var i = 0; i < beliefs.length; i++) {
     var belief = beliefs[i];
     if (belief.fact_id !== "Judicial_1" && belief.fact_id !== "Judicial_2") continue;
-    if ((belief.b || 0) < 0.90) continue;
+    if ((belief.b || 0) < 0.80) continue;
     if (verified.indexOf(belief.fact_id) === -1) continue;
     if (published.indexOf(belief.fact_id) !== -1) continue;
     candidates.push(belief.fact_id);
