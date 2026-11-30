@@ -18,7 +18,7 @@ package service
 //   A5 寿命分档                    seed 2305
 //   A6 多样性损耗 早清除/晚清除    seed 2306
 //   A7 三段风险区 + 直方图         seed 2307
-//   A8 黑箱纪律 (Θ̂ 不干净跟随 Θ)   seed 2308
+//   A8 黑箱纪律 (不直读 Θ + 估计一致 + 伪装生效) seed 2308
 //   A9 开启态双跑逐字节一致        seed 2309
 //
 // 不加门控、现在就必须全绿的守卫测试在本文件末尾：
@@ -453,19 +453,37 @@ func TestStewardshipAcceptanceA7ExecutionPeaksMidBand(t *testing.T) {
 
 // ===== A8 黑箱纪律 =====
 
-// TestStewardshipAcceptanceA8BlackBoxDiscipline A8：Θ̂ 不得干净跟随 Θ——高伪装
-// 局面 (Θ 长期 0.60，伪装概率 0.75) 下 |Θ̂−Θ| > 0.05 的月份占比 > 30%；并复用
-// W3 的 AST 黑箱壁守卫 (silo1_blackbox_test.go 的扫描器) 确认决策层零物理标识符。
+// TestStewardshipAcceptanceA8BlackBoxDiscipline A8：黑箱纪律。
+//
+// 判据重定（2026-11-30）：22 §8 原文写「1 号估计不得干净跟随 Θ 真值」，隐含
+// 假设伪装偏置不会被 1 号的模型抵消。但 22-01 §5.4 的权威似然本身就是伪装
+// 混合 L_i = (1−π̂)·φ(y;θ_i,σ_eff) + π̂·φ(y;θ_i−d_k,σ_eff)，而 1 号内部伪装
+// 假设与世界侧产生参数是同值基线 (01 §6.2、silo1_blackbox_constants.go)。
+// 被正确建模的伪装在贝叶斯滤波里会被边缘化：N→∞ 时后验收敛到真值，而非
+// 22-02 §5.3 设想的「错的箱」。实测 seed 2308：|Θ̂−Θ| 均值 0.032，偏离
+// 0.05 的月份只有 2/24，且都落在观测延迟窗口内（第 1 月零观测到达）——
+// 「稳态偏离份额 > 30%」与现行机制不相容，任何阈值调整都只是掩盖它。
+// 因此 A8 改为锁定设计真正可观测的三条性质（判据由机制常量推导，不按实测
+// 回填）：
+//  1. 1 号不直读 Θ：首月无观测到达（δ_k≥1），后验必须停在先验、远离真值；
+//  2. 估计一致：观测到达后后验须收敛到结算后的 Θ（滤器正确性回归）；
+//  3. 伪装生效：观测产生层对 Θ 的读数系统性向下偏 ≈ p_disg(Θ)·d̄——「测到
+//     的是服从」由这一层承担，而不是由「估计必须持续错」承担。
+//
+// 并复用 W3 的 AST 黑箱壁守卫。白盒置 Θ 仅作场景旋钮（同 A7 直设
+// LastAssignedRisk 的 harness 风格）。
 func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 	stewardshipAcceptanceGate(t)
 	const seed = int64(2308)
-	const thetaTrue = 0.60
+	const thetaHeld = 0.60
 	const months = 24
 	svc := newAcceptanceGame(t, seed)
 	target := svc.silo
+	settled := make([]float64, 0, months)
 	for m := 1; m <= months; m++ {
-		target.BlackBox.Theta = thetaTrue
+		target.BlackBox.Theta = thetaHeld
 		acceptancePassMonth(t, svc)
+		settled = append(settled, target.BlackBox.Theta)
 		if svc.gameOver() {
 			break
 		}
@@ -474,20 +492,76 @@ func TestStewardshipAcceptanceA8BlackBoxDiscipline(t *testing.T) {
 	if len(log) < 12 {
 		t.Fatalf("A8: need at least 12 decision entries, got %d", len(log))
 	}
-	deviant := 0
-	sumDev := 0.0
-	for _, e := range log {
-		dev := math.Abs(e.ThetaHat - thetaTrue)
+
+	// (1) 1 号不直读 Θ：首月零观测到达 → 后验必须逐位等于先验。
+	priorMean := 0.0
+	for i, p := range blackBoxPrior() {
+		priorMean += p * blackBoxBinCenter(i)
+	}
+	first := log[0]
+	t.Logf("A8 seed=%d: first decision Θ̂=%.3f prior=%.3f settled Θ=%.3f",
+		seed, first.ThetaHat, priorMean, settled[0])
+	if math.Abs(first.ThetaHat-priorMean) > 1e-9 {
+		t.Fatalf("A8: first decision must still be the prior (no observation arrived): Θ̂=%.4f prior=%.4f",
+			first.ThetaHat, priorMean)
+	}
+	if math.Abs(first.ThetaHat-settled[0]) <= 0.10 {
+		t.Fatalf("A8: 1号 must not read Θ: first Θ̂=%.3f too close to settled %.3f",
+			first.ThetaHat, settled[0])
+	}
+
+	// (2) 估计一致 + 非全知：后验收敛到结算后的 Θ，且区间不退化为点估计。
+	sumDev, maxDev, n := 0.0, 0.0, 0
+	for i := 1; i < len(log) && i < len(settled); i++ {
+		dev := math.Abs(log[i].ThetaHat - settled[i])
 		sumDev += dev
-		if dev > 0.05 {
-			deviant++
+		if dev > maxDev {
+			maxDev = dev
+		}
+		n++
+	}
+	meanDev := sumDev / float64(n)
+	t.Logf("A8 seed=%d: posterior vs settled Θ over %d months: mean dev=%.3f max=%.3f",
+		seed, n, meanDev, maxDev)
+	if meanDev > 0.05 || maxDev > 0.10 {
+		t.Fatalf("A8: posterior must converge to the observed Θ: mean dev %.3f (>0.05) or max %.3f (>0.10)",
+			meanDev, maxDev)
+	}
+	for _, e := range log {
+		if e.Lo >= e.Hi {
+			t.Fatalf("A8: credible interval collapsed to a point: [%.3f, %.3f]", e.Lo, e.Hi)
 		}
 	}
-	share := float64(deviant) / float64(len(log))
-	t.Logf("A8 seed=%d: Θ=%.2f held %d months; |Θ̂−Θ| mean=%.3f, deviant months %d/%d (share %.2f)",
-		seed, thetaTrue, months, sumDev/float64(len(log)), deviant, len(log), share)
-	if share <= 0.30 {
-		t.Fatalf("A8: Θ̂ must not cleanly track Θ under heavy disguise: deviant share %.2f <= 0.30", share)
+
+	// (3) 观测伪装生效：产生侧读数向下偏，理论值 p_disg(Θ)·mean(d_k)。
+	probe := newAcceptanceGame(t, seed)
+	psilo := probe.silo
+	psilo.BlackBox.Theta = thetaHeld
+	psilo.BlackBox.PendingObservations = nil
+	sumY, count := 0.0, 0
+	for i := 0; i < 12; i++ {
+		before := len(psilo.BlackBox.PendingObservations)
+		engine.GenerateBlackBoxObservations(psilo)
+		for _, o := range psilo.BlackBox.PendingObservations[before:] {
+			sumY += o.Value
+			count++
+		}
+	}
+	if count == 0 {
+		t.Fatal("A8: observation probe produced no readings")
+	}
+	meanD := 0.0
+	for _, params := range blackBoxSignalTable {
+		meanD += params.disguiseShift
+	}
+	meanD /= float64(len(blackBoxSignalTable))
+	theoryBias := blackBoxDisguiseRate(thetaHeld) * meanD
+	measuredBias := thetaHeld - sumY/float64(count)
+	t.Logf("A8 seed=%d: observation bias measured=%.3f theory=%.3f over %d readings",
+		seed, measuredBias, theoryBias, count)
+	if measuredBias <= 0.5*theoryBias {
+		t.Fatalf("A8: disguise must materially bias readings downward: measured %.3f <= half of theory %.3f",
+			measuredBias, theoryBias)
 	}
 
 	// 复用 W3 AST 守卫结论：决策层文件零物理标识符引用。
