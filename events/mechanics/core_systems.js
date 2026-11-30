@@ -361,12 +361,18 @@ defineMechanics([
 
       if ((silo.professions || []).length > 0) {
         // INFORMATION 结构桥 (改读渗透成熟态，与仲裁侧
-        // allDepartmentsHoldFragments 对齐)：每个部门须持有至少 1 个
-        // 已成熟事实 (B 连续 >= 0.30 (qual_rumor) 满渗透月数)。常量须与
-        // weighted_endings.go informationGateFactCount / QualRumor /
-        // PermeationMonths 同步。成熟粘性不回退：B 可以淡忘，证据不收回。
+        // allDepartmentsHoldFragments 对齐)：每个部门须持有至少
+        // information_gate_fact_count 个已成熟事实 (B 连续 >= 0.30 (qual_rumor)
+        // 满渗透月数)。门槛从 Go 侧 InformationConfig.GateFactCount 注入
+        // (ctx.information_gate_fact_count)，脚本不写死数字；QualRumor 与
+        // PermeationMonths 同属 engine.InformationConfig。
+        // 成熟粘性不回退：B 可以淡忘，证据不收回。
         // leak:/faction: 是感知情报，不计入证据门槛 (与 MaturedFactCount 同口径)。
-        let beliefGate = true;
+        // 门槛从 Go 侧 InformationConfig.GateFactCount 注入
+        // (ctx.information_gate_fact_count)。fail-closed：注入缺失/非法时
+        // 不发请求，避免 NaN 比较让"0 条成熟"也放行、开局首次评估就落下结局。
+        const informationGate = Number(ctx.information_gate_fact_count);
+        let beliefGate = Number.isFinite(informationGate) && informationGate > 0;
         for (const profession of silo.professions) {
           let matured = 0;
           for (const belief of profession.beliefs || []) {
@@ -375,7 +381,7 @@ defineMechanics([
               matured += 1;
             }
           }
-          if (matured < 1) {
+          if (matured < informationGate) {
             beliefGate = false;
             break;
           }

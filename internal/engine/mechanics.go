@@ -561,6 +561,9 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 	result := map[string]interface{}{
 		"event":         map[string]interface{}{},
 		"all_fragments": append([]string(nil), model.ALL_FRAGMENTS...),
+		// 《共证》结构门与结局仲裁共用 Go 侧 InformationConfig.GateFactCount，
+		// 机制脚本不写死数字。
+		"information_gate_fact_count": DefaultInformationConfig().GateFactCount,
 		"silo": map[string]interface{}{
 			"metrics":     map[string]float64{},
 			"resources":   map[string]float64{},

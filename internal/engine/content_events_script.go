@@ -395,7 +395,10 @@ func contentScriptContext(ctx ContentEvaluationContext, ignoreActionMatch bool) 
 			"trigger_count":            ctx.Runtime.TriggerCount,
 			"last_triggered_timestamp": ctx.Runtime.LastTriggeredTimestamp,
 		},
-		"states": map[string]map[string]interface{}{},
+		// victory_check 的《共证》结构门与结局仲裁共用同一个 Go 事实源
+		// (InformationConfig.GateFactCount)，脚本里不得再写一份数字。
+		"information_gate_fact_count": DefaultInformationConfig().GateFactCount,
+		"states":                      map[string]map[string]interface{}{},
 	}
 	if ctx.World != nil {
 		worldFlags := map[string]bool{}

@@ -459,7 +459,10 @@ func clampUnitIdeology(v float64) float64 {
 // 定为 2 后，第一次发布只完成一半结构门，第二次发布的事实才决定《共证》
 // 的成熟时点。该常数与 engine.DefaultInformationConfig().PermeationMonths
 // 由同一条校准事实源维护，改值必须同批跑《公议》三档与信息线回归。
-const informationGateFactCount = 2
+//
+// 单一声明源：engine.InformationConfig.GateFactCount。内容脚本
+// victory_check (JS 主路径 + Go 兜底) 从同一配置读取，Go/JS 不各写一份数字。
+var informationGateFactCount = engine.DefaultInformationConfig().GateFactCount
 
 // allDepartmentsHoldFragments is the local public-fact structural bridge,
 // reading permeation maturity after the time-permeation rework
