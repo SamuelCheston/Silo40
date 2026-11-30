@@ -66,6 +66,22 @@ func testResetEndingPlayableFromNewGame(t *testing.T, archetype string) {
 		FragmentIds: []string{svc.agent.KnownFragments[0]},
 	})
 
+	// 推进到请领完成，打开反制窗口；接下反制但不做第二次分享 = 实际失手。
+	for month := 1; month <= 48 && !contentTriggered(svc, "crisis:reset_omen_requisition") && !svc.gameOver(); month++ {
+		if _, err := svc.PassTime(1); err != nil {
+			t.Fatalf("advance to RESET countermeasure window at month %d: %v", month, err)
+		}
+	}
+	if !contentTriggered(svc, "crisis:reset_omen_requisition") {
+		t.Fatalf("requisition never fired at %d-%02d: history=%.3f status=%+v",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.silo.HistoryBurden, svc.silo.VictoryStatus)
+	}
+	offer := actionByID(svc.availablePlayerActions(), "RESET_COUNTERMEASURE_OFFER")
+	if offer == nil || !offer.Enabled {
+		t.Fatalf("countermeasure offer was not available through its real gate: %+v", offer)
+	}
+	execute(model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "RESET_COUNTERMEASURE_OFFER"})
+
 	for month := 1; month <= 48 && !svc.gameOver(); month++ {
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance RESET line at month %d: %v", month, err)
