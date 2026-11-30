@@ -118,7 +118,7 @@
 | 触发条件 | 接触卡门控：`stage_at_least archive_awakened`＋`event_completed living_chain_confirmed`＋对应关系 |
 | 效果 | `spillover_channel_add` 与 `preparation_delta`（账本）已实现（engine/preparation.go）；投递已落地（spillover.go）：三受限信道（it_line／cross_signal／physical），接收方独立核验后再复制；暴露走组织怀疑度与 Silo1.Exposure，不进 Attention |
 | 完成键 | `player_actions:escape_spillover_*`（player_actions 内容事件自动键） |
-| 依赖 | Layer 1（账本）与 Layer 3（投递/独立接收）已落地；剩余缺口为实体交接×逃出群体耦合与 Attention 承载（roadmap） |
+| 依赖 | Layer 1（账本）与 Layer 3（投递/独立接收）已落地；剩余缺口为实体交接×逃出群体耦合（roadmap）；`Attention` 累积承载已裁决不做 |
 | 胜负 | 明确不进资格；评分只计本堡实际接收（`PlayerPerSpilloverSilo`，weighted_endings.go） |
 
 ## 2. 清单1：可直接写的节点
@@ -142,7 +142,7 @@
 | L-3 再流通／淡忘预警 | 淡忘机制本体已实现并接线月度派发；仍缺覆盖读数／衰减触发器的内容可读性 | 节点未写；禁止硬写一个读不到衰减的版本 |
 | C-1 暴露管理（E 口径） | E／部门信念层的内容可读性（ctx 扩展或机制桥接） | 以叛乱阈值＋整肃/侦察键代理 |
 | L-2 的"熄灭"语义 | 完成键可逆／状态撤销能力 | 熄灭表达为后续节点不再读取＋L-3 失效 |
-| S-1 外溢簇 | 已落地：Layer 1 账本（`spillover_channel_add`、`preparation_delta`，engine/preparation.go）＋Layer 3 投递与独立接收（spillover.go），内容见 `escape_spillover_*`（37 分册） | 剩余缺口：实体交接×逃出群体耦合、Attention 承载 |
+| S-1 外溢簇 | 已落地：Layer 1 账本（`spillover_channel_add`、`preparation_delta`，engine/preparation.go）＋Layer 3 投递与独立接收（spillover.go），内容见 `escape_spillover_*`（37 分册） | 剩余缺口：实体交接×逃出群体耦合；`Attention` 累积承载已裁决不做 |
 
 ## 4. 缺口汇总（给机制批次）
 
