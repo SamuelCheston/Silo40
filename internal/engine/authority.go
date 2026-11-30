@@ -73,8 +73,7 @@ func DefaultAuthorityConfig() AuthorityConfig {
 	}
 }
 
-// AuthorityInputs are the observable v8 sources. OrderDeviation is reserved
-// for a later Order batch and intentionally has no effect on W yet.
+// AuthorityInputs are the observable v8 sources.
 type AuthorityInputs struct {
 	BailiffLoyalty    float64
 	ITInternalLoyalty float64
@@ -82,7 +81,6 @@ type AuthorityInputs struct {
 	Delivery          float64
 	Personnel         float64
 	ExternalSignal    float64
-	OrderDeviation    float64
 }
 
 // InitializeAuthorityState initializes a new game or a migrated v7 silo.
@@ -202,7 +200,6 @@ func AdvanceAuthorityWithConfig(silo *model.Silo, inputs AuthorityInputs, cfg Au
 	a.D = clampSigned(inputs.Delivery)
 	a.P = clampSigned(inputs.Personnel)
 	a.X = clampSigned(inputs.ExternalSignal)
-	a.OrderDeviation = clampSigned(inputs.OrderDeviation) // Reserved; not used below.
 
 	wEq := clamp(cfg.BaseW+cfg.KWeight*a.K+cfg.DWeight*a.D+cfg.PWeight*a.P+cfg.XWeight*a.X-cfg.EWeight*a.E, 0, 100)
 	alpha := 1 - math.Pow(2, -1/cfg.WHalfLifeMonths)

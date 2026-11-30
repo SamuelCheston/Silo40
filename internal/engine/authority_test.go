@@ -41,7 +41,7 @@ func TestPoliceObedienceRespondsOnlyToMayorPersonalLegitimacy(t *testing.T) {
 	}
 }
 
-func TestShadowAuthorityFormulaAndReservedOrderInput(t *testing.T) {
+func TestShadowAuthorityFormula(t *testing.T) {
 	silo := CreateInitialSilo("W Fixture", 122, nil)
 	inputs := AuthorityInputs{BailiffLoyalty: 0.8, ITInternalLoyalty: 0.8, Exposure: 0.25, Delivery: 0.5, Personnel: -0.2, ExternalSignal: 0.1}
 	AdvanceAuthority(silo, inputs)
@@ -50,14 +50,6 @@ func TestShadowAuthorityFormulaAndReservedOrderInput(t *testing.T) {
 	want := 70 + alpha*(wEq-70)
 	if math.Abs(silo.Authority.W-want) > 1e-12 {
 		t.Fatalf("W = %.15f, want %.15f", silo.Authority.W, want)
-	}
-
-	inputs.OrderDeviation = 1
-	before := silo.Authority.W
-	AdvanceAuthority(silo, inputs)
-	want = before + alpha*(wEq-before)
-	if math.Abs(silo.Authority.W-want) > 1e-12 || silo.Authority.OrderDeviation != 1 {
-		t.Fatalf("reserved Order input changed the W formula: W=%v want=%v", silo.Authority.W, want)
 	}
 }
 

@@ -714,8 +714,7 @@ type DecisiveShock struct {
 	Month  int     `json:"month"`
 }
 
-// ShadowAuthority is the independent IT authority state. OrderDeviation is a
-// reserved input interface and is deliberately absent from the v8 W formula.
+// ShadowAuthority is the independent IT authority state.
 type ShadowAuthority struct {
 	Initialized          bool    `json:"initialized"`
 	InitializationSource string  `json:"initialization_source"`
@@ -725,7 +724,6 @@ type ShadowAuthority struct {
 	D                    float64 `json:"d"`
 	P                    float64 `json:"p"`
 	X                    float64 `json:"x"`
-	OrderDeviation       float64 `json:"order_deviation"`
 	// Shocks 待消费的 W 冲击队列 (§3.2 的 Σδe)：Protocol 偏离等写入，下一次
 	// 月度权威更新消费一次 (单月合计 cap ±12)。
 	Shocks []float64 `json:"shocks,omitempty"`
