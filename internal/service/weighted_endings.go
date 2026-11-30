@@ -465,14 +465,12 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 		return nil
 	}
 	trigger := ""
-	normalcyConvergence := s.contentFactTriggered(station.ID, normalcyFactKey) &&
-		s.world != nil && s.world.ProgressStage == "arrival"
 	if station.VictoryStatus != nil {
 		trigger = strings.ToUpper(station.VictoryStatus.Type)
-	} else if !s.contentFactTriggered(station.ID, resetFactKey) && !normalcyConvergence {
+	} else if !s.contentFactTriggered(station.ID, resetFactKey) {
 		// Most endings still require a legacy victory_check request. RESET is a
-		// content-only hard failure. EXCLUSIONIST may converge from normalcy only
-		// while no other chain has left arrival; an active chain is a crawl-out.
+		// content-only hard failure. 实验分支：撤掉 normalcyConvergence 短路，
+		// 常态硬化只作为压力与阶段推进，不再自行进入结算。
 		return nil
 	}
 	config := defaultEndingWeightConfig

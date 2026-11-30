@@ -608,11 +608,17 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 		{"famine", math.NaN(), engine.ArchetypeFamine},
 	}
 	type row struct {
-		route string
-		seed  int64
-		month int
-		typ   string
-		nar   int
+		route      string
+		seed       int64
+		month      int
+		typ        string
+		nar        int
+		selected   string
+		pool       []string
+		exclInPool bool
+		exclScore  float64
+		resetScore float64
+		normalcy   bool
 	}
 	var rows []row
 	for _, r := range routes {
@@ -642,13 +648,27 @@ func TestLongHorizonEndingCensus(t *testing.T) {
 					rec.nar = len(tick.EndingNarrative)
 					if target.VictoryStatus != nil {
 						rec.typ = target.VictoryStatus.Type
+						if d := target.VictoryStatus.Decision; d != nil {
+							rec.selected = d.Selected
+							rec.pool = append([]string(nil), d.Pool...)
+							for _, outcome := range d.Pool {
+								if outcome == endingExclusionist {
+									rec.exclInPool = true
+								}
+							}
+							rec.exclScore = d.Scores[endingExclusionist]
+							rec.resetScore = d.Scores[endingReset]
+						}
 					}
 					break
 				}
 			}
+			rec.normalcy = contentTriggered(svc, normalcyFactKey)
 			rows = append(rows, rec)
-			t.Logf("census: route=%-16s seed=%d ending_month=%d type=%q narrative_len=%d",
-				rec.route, rec.seed, rec.month, rec.typ, rec.nar)
+			t.Logf("census: route=%-16s seed=%d ending_month=%d type=%q narrative_len=%d "+
+				"selected=%q pool=%v excl_in_pool=%v scores{EXCLUSIONIST:%.2f RESET:%.2f} normalcy_fired=%v",
+				rec.route, rec.seed, rec.month, rec.typ, rec.nar,
+				rec.selected, rec.pool, rec.exclInPool, rec.exclScore, rec.resetScore, rec.normalcy)
 		}
 	}
 	// 汇总：整体月份分布 + 类型分布 + 各路线中位数。
