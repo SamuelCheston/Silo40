@@ -719,128 +719,37 @@ func playPersonalRuleAcceptance(t *testing.T, seed int64, archetype string) *acc
 				}
 			}
 		}
-		// Everyday pressure publishes ONLY Judicial_1: one qualifying fact, no
-		// decisive shock — W must retreat on daily pressure alone. Publishing is
-		// also the cover: the alliance erosion it causes keeps IT busy with
-		// maintenance instead of hunting the player (counter_investigate_player
-		// is +0.08 suspicion per hit; without maintenance demand the hunt
-		// compounds to AGENT_COMPROMISED within ~3 years).
+		// 28-player-as-shadow / 人治解耦：这条路线不再 publish，expose 也不再
+		// 向全部门铺核心事实。压 W 完全靠 expose 的 W 冲击 + 法警/IT 忠诚与
+		// 司法可用性侵蚀；W ≤ 30 仍是真门槛，不放宽。AP 放开后不再受旧的
+		// 3 AP/月节奏约束，每月可同时维持证据链确信与曝光节律。
 		//
-		// Once W retreats toward the MayorOpenW bar (or the expose budget is
-		// spent), the window phase races the belief gate: circulation spreads
-		// the QE-weighted facts through the departments, which keeps pushing
-		// W_eq down — the window sustains itself — and expose only tops W back
-		// up near the exit bar. Circulation must not be postponed until the
-		// expose budget is empty: the AP budget funds either pressure or
-		// circulation, and the gate needs ~25 gathers + ~10 shares.
-		windowOpen := svc.silo.Authority.W <= 33 || exposes >= 6
-		// Horizon phase: the forced settlement at Silo 1's destruction (Y130M1)
-		// is the personal-rule settlement point. From Y129 on, hoard everything
-		// for expose top-ups timed so W sits under the 30 bar at settlement —
-		// IT maintenance outpaces affordable erosion, so the bar is only held
-		// transiently and the timing is the play.
-		horizon := svc.silo.CurrentYear >= 129
+		// 调查不耗怀疑度，只把玩家自己的确信推回 0.9，保证 expose 的 canTrigger
+		// (B ≥ 0.60) 不会因淡忘失效；曝光本身不涨怀疑，靠它持续侵蚀 IT 的
+		// 维护需求，避免 IT 转为 counter_investigate_player 把痕迹推过除名线。
 		if svc.silo.Rebellion < 0.7 {
-			r.evidenceRoute(false, false, false, 0)
-			switch {
-			case horizon:
-				// Expose timing outranks the supply buffer in the final months
-				// (rationing is a Supply-profession action anyway — a Judicial
-				// agent cannot ration, so it must never shadow the top-up).
-				if svc.agent.ActionPoints >= 20 {
-					// Time the top-ups to the forced settlement (Y130M1): one
-					// expose ~6 months out drops W toward the bar, the second
-					// ~2 months out lands W under 30 and the post-shock drift
-					// keeps it there through settlement (W_eq ~43 drifts back
-					// only ~2 points over the last 2 months).
-					// Rift retune (19 §6.3): the top-up cap carries the same
-					// hunt margin as the cover cycle below, and the cover
-					// cycle itself keeps running until the top-up window
-					// opens — year 129 without cover lets the hunt build up
-					// straight into 除名 before the settlement date. The
-					// window opens earlier and carries one extra burst than
-					// baseline: with the amplified volatility calmed, exposure
-					// forgets faster late-game, W_eq climbs, and the final
-					// top-up must land on the settlement tick itself or the
-					// last-month drift carries W back over the 30 bar.
-					cal := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
-					if 130*12+1-cal <= 12 ||
-						(m-lastExpose >= 8 && svc.agent.SuspicionLevel < 0.88) {
-						r.exposeBurst(m, &exposes, &lastExpose, 15, 0.88)
+			bestJudicial := func() float64 {
+				best := 0.0
+				for _, fact := range []string{"Judicial_1", "Judicial_2"} {
+					if belief := engine.BeliefFor(svc.agent, fact); belief != nil && belief.B > best {
+						best = belief.B
 					}
 				}
-				if resourceAmount(svc.silo, "Supplies") < 500 && svc.agent.ActionPoints >= 15 {
-					r.execute("supply_ration", model.AgentAction{
-						Type: model.ActionProfession, ProfessionAction: "SUPPLY_RATION", ResourceTarget: "Supplies",
-					})
-				}
-			case windowOpen:
-				// Keep IT busy while hoarding: without ongoing alliance
-				// erosion IT's maintenance demand collapses and it turns to
-				// counter_investigate_player (+0.08 suspicion per hit), which
-				// compounds to AGENT_COMPROMISED before the horizon. One
-				// expose every ~9 months sustains the maintenance cycle; the
-				// rest of the income is saved for the timed top-ups. The
-				// settlement request comes from Silo 1's destruction at
-				// Y130M1, so circulation buys nothing this line needs.
-				// Rationing stays a survival duty throughout — letting supplies
-				// collapse here would make the horizon rationing spiral eat
-				// every AP before the top-up fund reaches 20. But the cover
-				// expose outranks the supply buffer: when an expose is due,
-				// hoard for it unless supplies are already critical.
-				// Rift retune (19 §6.3): the cover cycle must outlast hunt
-				// hits — capping it at 0.6 lets counter-investigate strikes
-				// shut the cycle forever (decay is 0.05/year, a hunt hit is
-				// +0.08), after which the hoard phase compounds to 除名. The
-				// expose itself carries no suspicion, so the cap can sit one
-				// hunt hit under the 1.0 hard line and keep eroding the
-				// alliance while the suspicion decays back down. The cycle
-				// runs one month tighter than baseline so the horizon top-ups
-				// start from a lower W.
-				exposeDueWindow := m-lastExpose >= 8 && svc.agent.SuspicionLevel < 0.88 &&
-					svc.silo.CurrentYear < 129 // keep the last interval slot for the horizon top-ups
-				supplies := resourceAmount(svc.silo, "Supplies")
-				switch {
-				case exposeDueWindow && svc.agent.ActionPoints >= 25:
-					// Rift retune (19 §6.3): two extra window-phase exposures
-					// grind W further before the horizon — the settlement bar
-					// (W ≤ 30) is held against the post-shock drift only when
-					// the top-ups start from a lower W.
-					r.exposeBurst(m, &exposes, &lastExpose, 12, 0.88)
-				case supplies < 1000 && svc.agent.ActionPoints >= 15:
-					r.execute("supply_ration", model.AgentAction{
-						Type: model.ActionProfession, ProfessionAction: "SUPPLY_RATION", ResourceTarget: "Supplies",
-					})
-				case supplies < 2500 && svc.agent.ActionPoints >= 15 && !exposeDueWindow:
-					r.execute("supply_ration", model.AgentAction{
-						Type: model.ActionProfession, ProfessionAction: "SUPPLY_RATION", ResourceTarget: "Supplies",
-					})
-				}
-			default:
-				// Austere pressure phase: expose first (E growth + alliance
-				// erosion + W shocks), survival rationing second, investigate
-				// third. No circulation here — at 3 AP/month it would stretch
-				// the expose cycle past the horizon; department beliefs for E
-				// come from the publication broadcast and the exposes. Once the
-				// first fact is verified, finish its publish-floor investigation
-				// before another expose so its alliance erosion delays IT's hunt.
-				exposeDue := exposes < 6 && m-lastExpose >= 3 && svc.agent.SuspicionLevel < 0.6
-				firstBelief := engine.BeliefFor(svc.agent, "Judicial_1")
-				finishFirstPublication := factVerified(svc.silo, "Judicial_1") && !factPublished(svc.silo, "Judicial_1") &&
-					firstBelief != nil && firstBelief.B < engine.DefaultInformationConfig().QualPublish
-				switch {
-				case finishFirstPublication && svc.agent.ActionPoints >= 15:
-					r.investigateLagging()
-				case exposeDue && svc.agent.ActionPoints >= 20:
-					r.exposeBurst(m, &exposes, &lastExpose, 6, 0.6)
-				case resourceAmount(svc.silo, "Supplies") < 2500 && svc.agent.ActionPoints >= 15:
-					r.execute("supply_ration", model.AgentAction{
-						Type: model.ActionProfession, ProfessionAction: "SUPPLY_RATION", ResourceTarget: "Supplies",
-					})
-				case !exposeDue || svc.agent.ActionPoints >= 35:
-					// Never let investigate eat the expose fund.
-					r.investigateLagging()
-				}
+				return best
+			}
+			if b := bestJudicial(); b >= 0.6 && b < 0.9 && svc.agent.ActionPoints >= 15 {
+				r.execute("investigate_dispatch", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "investigate_dispatch"})
+			}
+			// AP 放开后，曝光与配给不再争同一笔预算：曝光不吃供给，先按
+			// 3 个月节律尝试，再由配给兜底。这样 96 个月里能积累足够多次
+			// 忠诚/可用性侵蚀，把 W_eq 压到 30 以下；W ≤ 30 的门槛不变。
+			if svc.agent.SuspicionLevel < 0.88 && svc.agent.ActionPoints >= 20 {
+				r.exposeBurst(m, &exposes, &lastExpose, 999, 0.88)
+			}
+			if resourceAmount(svc.silo, "Supplies") < 2500 && svc.agent.ActionPoints >= 15 {
+				r.execute("supply_ration", model.AgentAction{
+					Type: model.ActionProfession, ProfessionAction: "SUPPLY_RATION", ResourceTarget: "Supplies",
+				})
 			}
 		}
 		if m%12 == 0 {
