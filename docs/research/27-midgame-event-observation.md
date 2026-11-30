@@ -222,3 +222,71 @@ go test ./internal/service -run '^TestMidgameEventLedger$' -v -timeout 45m
 | `volunteers_stop_asking` | 筹备暴露 | ≥0.60 |
 
 不抽 RNG；同种子同操作的点火月逐字节一致。`share_meets_closed_door` 与 `archive_access_trail` 仍由 T3-2 监视窗口与分享动作决定，不另设日历门。
+
+## 10. 2026-11-30 `info_fact_fading` 可达性修复
+
+> 本节取代 §9.4 第一条（“仍 0/12，另有任务处理”）。只改事件前置门与观测账模型，不动
+> `ApplyBeliefForgetting` / `ApplyPermeation` / `ForgetRateMonthly` / `PermeationMonths`，
+> 不新增阈值、系数或随机源，部门成熟计数语义不变。
+
+### 10.1 B 轨迹证据（官方职业映射，固定种子 2401/2402）
+
+| 策略 | 代表信念 | 峰值 | 成熟月 | 跌破 0.30 | 第 91 月 B |
+| --- | --- | --- | --- | --- | --- |
+| info / info-pinned / pact-lock | 广播接收部门（Police/Medical/Mechanical/Agricultural/Supply/Mines）× `Judicial_2` | 0.717 | 38 | 未到（约 92–93） | 0.307–0.312 |
+| pact-open | IT × `Judicial_2` | 0.511 | 34 | **50** | 0.091 |
+| rebellion | Mayor × `Judicial_2` | 0.435 | 48 | **58** | 0.135 |
+| rebellion | Mayor × `Judicial_1` | 0.572 | 64 | 90（窗口外） | 0.292 |
+| covert | Mayor × `Judicial_2` | 0.549 | 34 | **59** | 0.139 |
+
+被持续喂的 IT/Judicial/Mayor 事实终点在 0.30–0.97：例如 info 的 `IT/Judicial_1` 0.927、
+`Judicial/Judicial_1` 0.803；这些事实到观测结束都没有跌破地板。
+
+### 10.2 机制推导
+
+- 恒定淡忘 `r=0.005/月`：从峰值 P 跌破 0.30 需要 `⌈(P-0.30)/0.005⌉` 月。
+  - P=0.717（一次广播）→ 84 月；广播约在第 8 月，穿越点落在 92 前后。
+  - P≈0.90（持续喂出来的峰值）→ 120 月。
+  - P≈0.51（早期只分享过一次）→ 42 月，这是唯一能在 90 月账本内走完的路径。
+- 成熟要求连续 30 月 B≥0.30。按月喂时分享增量约为 `(1-B)·s/denom`，与 0.005 的平衡点
+  在 B≈0.96；喂 10 次也能到 ≈0.92。所以“喂到成熟”通常意味着高起点，淡忘要 100+ 月。
+  只有“早期喂过一次、此后放弃”的事实峰值低、能成熟、也会较快回落。
+- T3-2 联系人监视只封 3 个月：`3×0.005=0.015`，远小于现实峰值到地板所需的 ≥0.21。
+  它不能作为“跌破地板”的充分前置；把 T3-2 写成门槛属于伪耦合，还会排除 rebellion/covert
+  里真正发生淡忘的 Mayor（T3-2 只覆盖 IT/Judicial）。T3-2 的真实作用是改变玩家放弃哪个部门。
+- 真正的挡点是与淡忘无关的 `public_fact_cross_dept` 门（需 ≥3 条公开证据）：pact-open
+  只发布 1 条，恰好是 IT 事实已跌破地板的局，却被整段挡掉；info/pact-lock 播出量够，
+  但它们的接收部门到第 85 月仍有 0.337，未进窗口。
+
+### 10.3 改动
+
+- `events/special/info_fact_fading.js`：前置由
+  `eventTriggered("special","public_fact_cross_dept")` 改为
+  `eventTriggered("player_action","action_share_info")`。分享一次保证事实先在部门层站住、
+  再自行淡忘，是淡忘预警的最小真实前置；不改 `canTrigger` 的 `matured && 0<B<0.30`。
+- `internal/service/midgame_event_ledger_test.go`：观测模型的 `eventReady` / `blockers`
+  同步改为“已分享 + matured 且 B<0.30 + 时间门”，不再要求公开事实门。
+
+### 10.4 点火分布（同 12 局、同种子）
+
+| 策略/种子 | 触发月 | 次数 |
+| --- | --- | --- |
+| pact-open 2401 / 2402 | 50、59、68、77 | 4 / 4 |
+| rebellion 2401 / 2402 | 58、67、76、85 | 4 / 4 |
+| covert 2401 / 2402 | 59、68、77 | 3 / 3 |
+| info、info-pinned、pact-lock 共 6 局 | — | 0 |
+
+**6/12 局点亮，共 22 次**；不是每局必触发。重复次数来自既有 `cooldown_months: 9` 与
+B 持续下滑，账本按局去重计“一局几个事件”。一局平均中期事件由 5.33 升至 5.83。
+
+### 10.5 验证与遗留
+
+- 同种子连跑两次，账本报告逐字节一致（`diff -q` 无差异）。
+- `go build ./...`、`go vet ./...`、`TestContentGuard*`、information/信念/渗透/淡忘相关、
+  Covenant 与账本用例全绿。`internal/service` 全量唯一失败为
+  `TestRuleOfLawLinePlayableFromNewGame/bedrock`（`charter_lock_day` 未点火、第二条合格事实
+  未发布）；该失败在未改动的 main 基线上同样复现（W=42.26、Q=0.4994、facts=1），与本改动无关。
+- 遗留：纯 info / pact-lock 在 90 月观测窗内仍不点火，它们的广播接收部门约在第 92–93 月
+  才跌破地板；更长的真实对局会看到，但账本窗口 25–85 看不到。若要让信息线本身在窗口内
+  点亮，需要延长观测窗或新增“接近地板”的预警带阈值，两者都超出本次最小改动范围，未做。
+
