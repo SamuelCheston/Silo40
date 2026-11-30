@@ -35,19 +35,17 @@ func TestBuildAgentStatsMatchesEngineFormula(t *testing.T) {
 	// 威望全层派生：50×(0.8+0.6) = 70。
 	assertClose(t, "political prestige", stats.PoliticalPrestige, 70)
 	assertClose(t, "ap prestige bonus", stats.APPrestigeBonus, 3.5)
-	// 修复2：展示口径必须与实际恢复公式一致 (年 36 + 威望*0.05)，
-	// 不再是旧经济的 10 + 威望*0.05。
-	assertClose(t, "ap base recovery", stats.APBaseRecovery, 36)
-	assertClose(t, "ap total recovery", stats.APTotalRecovery, 39.5)
+	// ADR-0023 开发期放开：玩家展示口径同用开发值 (年 120000、上限 10000)。
+	assertClose(t, "ap base recovery", stats.APBaseRecovery, DevPlayerAPPerYear)
+	assertClose(t, "ap total recovery", stats.APTotalRecovery, DevPlayerAPPerYear+3.5)
 	assertClose(t, "propaganda multiplier", stats.PropagandaMultiplier, 1.4)
 	assertClose(t, "rebellion base effect", stats.RebellionBaseEffect, 0.19)
 }
 
 // TestDisplayedAPRecoveryMatchesActualRecovery locks 修复2 against drift: the
 // recovery the UI explains (agent_stats formula) must equal, to the digit,
-// what agent_update actually grants. The old display (10/yr) survived the
-// economy re-anchor (36/yr) and told players to plan around a budget four
-// times larger than the real one.
+// what agent_update actually grants. ADR-0023 放开后年恢复高于上限，按
+// 月恢复 (年/12) 与实际月度增量对齐。
 func TestDisplayedAPRecoveryMatchesActualRecovery(t *testing.T) {
 	eng := NewGameEngine()
 	if eng.MechanicEngine == nil {
@@ -57,22 +55,22 @@ func TestDisplayedAPRecoveryMatchesActualRecovery(t *testing.T) {
 		t.Fatal("agent_update mechanic not loaded from events/mechanics")
 	}
 	silo := &model.Silo{
+		ID: 1, // 玩家堡 (ActiveSiloID)
 		Professions: []model.Profession{
 			{ID: 1, Name: "Mayor", ClassType: "ELITE", PowerLevel: 10},
 		},
 	}
 	agent := &model.Agent{
 		Profession:   "Mayor",
-		ActionPoints: 20,
+		ActionPoints: 0,
 		Connections:  []model.Connection{{ProfessionID: 1, Value: 0.5}},
 	}
 	stats := eng.BuildAgentStats(agent, silo)
 
-	before := agent.ActionPoints
-	eng.UpdateAgentState(agent, 1.0, silo, nil)
-	actual := agent.ActionPoints - before
-
-	assertClose(t, "displayed yearly recovery vs actual agent_update recovery", stats.APTotalRecovery, actual)
+	eng.UpdateAgentState(agent, 1.0/12.0, silo, nil)
+	actual := agent.ActionPoints
+	assertClose(t, "displayed monthly recovery vs actual agent_update recovery", stats.APTotalRecovery/12, actual)
+	assertClose(t, "displayed AP max", stats.APMax, DevPlayerAPMax)
 }
 
 func assertClose(t *testing.T, label string, got, want float64) {

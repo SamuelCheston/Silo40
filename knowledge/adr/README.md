@@ -39,6 +39,7 @@
 | [0020](0020-pre-release-consumables-no-retune-obligation.md) | 上线前种子调优等消耗品不承担即时重调义务（漂移落欠账，重调须所有者裁决） | 已接受 | 2026-11-19 |
 | [0021](0021-forgetting-rate-adjudication.md) | 恒定淡忘速率定标 0.005/月（同种子双速率对照 47 项验收裁决，0.01 落选并清理对应分支与 worktree） | 已接受 | 2026-11-26 |
 | [0022](0022-no-duration-window-settle-on-terminal-event.md) | 游戏不设时长窗口：终局事件发生即结算（96 月不是标准窗口，也不以别的月数顶替） | 已接受 | 2026-11-29 |
+| [0023](0023-dev-stage-mechanics-must-not-block-content.md) | 开发阶段机制不得成为内容进度的阻碍（平衡门槛先放开，玩家 AP 拉到开发值） | 已接受 | 2026-12-01 |
 
 ## 维护约定
 

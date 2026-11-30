@@ -547,11 +547,15 @@ func (e *GameEngine) UpdateActorState(view *ActorView, silo *model.Silo, deltaYe
 		}
 	}
 
-	// 5. 给予行动点数 (AP)：基础恢复 10 点/年，受威望加成
+	// 5. 给予行动点数 (AP)：基础恢复 10 点/年，受威望加成。
+	// ADR-0023 开发期放开：玩家堡 (ActiveSiloID=1) 走开发值，NPC 不变。
 	apGainRate := 10 + (prestige * 0.05)
-	view.SetActionPoints(view.ActionPoints() + apGainRate*deltaYears)
-	// 设置 AP 上限
 	maxAP := 100.0
+	if view.IsPlayer() && silo != nil && silo.ID == 1 {
+		apGainRate = DevPlayerAPPerYear
+		maxAP = DevPlayerAPMax
+	}
+	view.SetActionPoints(view.ActionPoints() + apGainRate*deltaYears)
 	if view.ActionPoints() > maxAP {
 		view.SetActionPoints(maxAP)
 	}

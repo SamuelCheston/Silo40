@@ -594,6 +594,7 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 	}
 	if ctx.Silo != nil {
 		siloPayload := map[string]interface{}{
+			"id":               ctx.Silo.ID,
 			"current_year":     ctx.Silo.CurrentYear,
 			"current_month":    ctx.Silo.CurrentMonth,
 			"total_population": ctx.Silo.TotalPopulation,

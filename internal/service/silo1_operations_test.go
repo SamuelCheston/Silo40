@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"silo40/internal/engine"
 	"silo40/internal/model"
 )
 
@@ -57,7 +58,7 @@ func TestSilo1OperationUsesDelayedLiveTargetPath(t *testing.T) {
 	if step.ActionResult == nil || !step.ActionResult.Executed {
 		t.Fatalf("cross-silo action was not executed: %+v", step.ActionResult)
 	}
-	if svc.agent.ActionPoints != 30 {
+	if svc.agent.ActionPoints != engine.DevPlayerInitialAP-20 {
 		t.Fatalf("expected server-authoritative cost 20 AP, remaining=%v", svc.agent.ActionPoints)
 	}
 	if target.Rebellion != before || len(svc.world.Silo1.Operations) != 1 || svc.world.Silo1.Operations[0].Status != "PENDING" {

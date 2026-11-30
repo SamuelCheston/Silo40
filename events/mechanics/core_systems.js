@@ -50,8 +50,14 @@ defineMechanics([
       // 合并裁决：取信息线的 36/年——FRACTURE / RULE_OF_LAW / 共证等可玩线
       // 的日历节奏都按该值标定 (拆台线在 84/年 下会把 FRACTURE 崩塌链打到
       // 124 年闸之前)。拆台日历目标 (§7.4 首档 4–6 月) 需在 36/年 下重新测量。
-      const apGainRate = 36 + prestige * 0.05;
-      const nextAP = clamp(ctx.actor.action_points + apGainRate * deltaYears, 0, 100);
+      // 开发期 AP 放开 (ADR-0023)：内容封版前玩家不被 AP 经济挡住。只放开
+      // 玩家堡 (ActiveSiloID=1)；邻堡代理与部门 AP 保持原经济。开发值见
+      // engine.DevPlayerInitialAP/DevPlayerAPPerYear/DevPlayerAPMax。
+      // TODO(balance): 开发期放开值，非最终平衡；内容封版后统一回收。
+      const isDevPlayer = ctx.silo && ctx.silo.id === 1;
+      const apCap = isDevPlayer ? 10000 : 100;
+      const apGainRate = isDevPlayer ? 120000 : 36 + prestige * 0.05;
+      const nextAP = clamp(ctx.actor.action_points + apGainRate * deltaYears, 0, apCap);
       mutations.push({ type: "actor_metric_set", field: "action_points", value: nextAP });
 
       const nextSuspicion = Math.max(0, ctx.actor.suspicion_level - 0.05 * deltaYears);

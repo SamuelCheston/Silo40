@@ -24,11 +24,12 @@ defineMechanics([
           influence: influence,
           political_prestige: prestige,
           // 与 core_systems.js agent_update 的实际恢复公式逐位一致
-          // (年恢复 36 + 威望*0.05，TODO(balance))；这是展示值，不是另一套经济。
-          ap_base_recovery: 36,
+          // (ADR-0023 开发期放开：玩家年恢复 120000、上限 10000)；
+          // TODO(balance): 开发期放开值，非最终平衡。
+          ap_base_recovery: 120000,
           ap_prestige_bonus: prestige * 0.05,
-          ap_total_recovery: 36 + prestige * 0.05,
-          ap_max: 100,
+          ap_total_recovery: 120000 + prestige * 0.05,
+          ap_max: 10000,
           propaganda_level: ctx.actor.propaganda_level || 0,
           propaganda_multiplier: 1 + (ctx.actor.propaganda_level || 0) * 0.2,
           rebellion_base_effect: 0.05 + prestige * 0.002,
