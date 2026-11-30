@@ -408,6 +408,12 @@ func parseSiloRef(ref string) uint {
 
 // runSilo1StateMachine 一号地堡最小状态机 (多堡研究 §5 方案 A)：观测各堡信号
 // (叛乱值) 更新注意力，按 Order 规则发出一次性通牒。全部经跨堡事件表达，确定性。
+//
+// 注意力语义 (Silo1.Attention)：1 号当月对每堡的关注度 / 威胁评估读数，由本函数
+// 每月整体重算覆盖，不是累积量。功能关闭时直读该堡真实叛乱值；功能开启时读
+// 22-02 §3.7 的分档翻转噪声观测 (稳定报告)。消费方 (escape_settlement.go /
+// escape_outside.go) 取的是当月现值。00 卷裁决 14：跨月累积的暴露不写本字段
+// (写进来也会被下月覆写)，外溢暴露走 Silo1.Exposure 与组织怀疑度 (16 §2.3)。
 func (s *GameService) runSilo1StateMachine(logs *[]string, stories *[]model.StoryEvent) {
 	if s.fullSilo1() != nil {
 		s.syncSilo1Peer()
@@ -423,9 +429,10 @@ func (s *GameService) runSilo1StateMachine(logs *[]string, stories *[]model.Stor
 		w.Silo1.Attention = map[uint]float64{}
 	}
 	// 观测信号：各堡叛乱值 (阶段 1 后状态) 作为威胁评估。
-	// 00 卷裁决 6：功能开启时 Attention=Rebellion 特权直读 (无噪无延迟、且对
-	// 中段 Θ 结构性失明) 替换为 22-02 §3.7 分档翻转噪声观测 (稳定报告)；
-	// 功能关闭保持现状，逐位不变。逐堡按 SiloID 升序消耗 RNG (确定性纪律)。
+	// 00 卷裁决 6 / 14：Attention 是当月观测读数，每次进入本相位整体覆写；
+	// 功能开启时 Attention=Rebellion 特权直读 (无噪无延迟、且对中段 Θ 结构性
+	// 失明) 替换为 22-02 §3.7 分档翻转噪声观测 (稳定报告)；功能关闭保持现状，
+	// 逐位不变。逐堡按 SiloID 升序消耗 RNG (确定性纪律)。
 	for _, silo := range s.silos {
 		if w.Silo1BlackBoxEnabled {
 			w.Silo1.Attention[silo.ID] = blackBoxAttentionReading(silo)
