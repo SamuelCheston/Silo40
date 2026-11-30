@@ -242,6 +242,12 @@ func (NpcBrain) scoreCandidates(view *ActorView, silo *model.Silo, pick func(n i
 	ap := view.ActionPoints()
 	ownID := view.Ref.ProfessionID
 	depts := silo.Professions
+	// 28 篇 P1：部门被玩家塑造越深，越倾向沿玩家打开的方向继续行动。
+	// 只对部门 actor 生效（居民印记留 P2）；印记为 0 时乘子为 1，行为不变。
+	imprintMult := 1.0
+	if view.prof != nil {
+		imprintMult += playerImprintDecisionGain * view.prof.PlayerImprint
+	}
 
 	// add builds a candidate whose action carries targetDept: the execution
 	// handlers (events/mechanics/common_actions.js) require the target on
@@ -311,7 +317,7 @@ func (NpcBrain) scoreCandidates(view *ActorView, silo *model.Silo, pick func(n i
 					Message:   "confidentially shared " + frag + " secrets with " + target.Name + ".",
 					LogChance: 0.8,
 				},
-				weight: 1.2,
+				weight: 1.2 * imprintMult,
 			})
 		}
 	}
@@ -332,7 +338,7 @@ func (NpcBrain) scoreCandidates(view *ActorView, silo *model.Silo, pick func(n i
 			}
 		}
 		deficit := 0.8 - view.GetConnection(weakest.ID)
-		add(model.ActionBuildConnection, 1.0+deficit*2.0, "strengthened ties with "+weakest.Name+".", 0.5, weakest.Name)
+		add(model.ActionBuildConnection, (1.0+deficit*2.0)*imprintMult, "strengthened ties with "+weakest.Name+".", 0.5, weakest.Name)
 	}
 
 	// --- CONDUCT_PROPAGANDA：宣传力度不足时宣传 ---

@@ -17,6 +17,10 @@ const (
 	playerImprintPerShare      = 0.35
 	playerImprintPerConnection = 1.0
 	playerImprintPerPanic      = 0.5
+	// TODO(balance): 印记对部门行为的斜率。imprint=1 时分享/建联权重 ×2.5，
+	// 让"被玩家塑造过"的部门更愿意沿同一方向继续行动；印记为 0 时乘子为 1，
+	// 旧档与空配置行为逐位不变。
+	playerImprintDecisionGain = 1.5
 )
 
 // addPlayerImprint 抬高一个部门的影子印记并夹到 [0,1]。nil 或非正增量为无操作。
@@ -25,4 +29,19 @@ func addPlayerImprint(prof *model.Profession, delta float64) {
 		return
 	}
 	prof.PlayerImprint = clampUnit(prof.PlayerImprint + delta)
+}
+
+// addProfessionKnownFragment 把一条事实接进部门的可再传播层 (28 篇 P1)。
+// 只有玩家分享且部门吸收后自身信念达到传播地板的事实在调用侧写入；这里只
+// 负责去重追加，顺序稳定 (先到先得)，不消耗随机源。
+func addProfessionKnownFragment(prof *model.Profession, fragment string) {
+	if prof == nil || fragment == "" {
+		return
+	}
+	for _, known := range prof.KnownFragments {
+		if known == fragment {
+			return
+		}
+	}
+	prof.KnownFragments = append(prof.KnownFragments, fragment)
 }
