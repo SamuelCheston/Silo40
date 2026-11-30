@@ -85,23 +85,34 @@ func TestCirculationOutpacesForgetting(t *testing.T) {
 	}
 }
 
-// TestForgettingWindowAtDesignRate 锁定 0.005 下的渗透窗口：B₀=0.4525 时，
-// 无干预滑行第 30 月仍在地板上，第 31 月跌破，成熟前存在明确补流通压力。
+// TestForgettingWindowAtDesignRate 锁定 0.005 下的淡忘窗口与当前渗透窗口的关系。
+//
+// 旧断言把 B₀ 硬编码为 0.4525，对应 PermeationMonths=30 的旧口径。开发期可达性
+// 调参已把 PermeationMonths 降到 12（information.go 的 TODO(balance)），旧的
+// 30 月窗口随之作废，硬编码的 B₀ 不再代表“刚够滑完一个渗透窗口”的起点。
+// 这里按当前窗口与速率反推 B₀：
+//
+//	B₀ = floor + PermeationMonths*r + r/2
+//
+// 于是无干预滑行正好覆盖当前渗透窗口，再滑一个月才跌破地板。r/2 的半步余量
+// 只为避开浮点边界，不改变“窗口内可滑行、窗口外必须补流通”的断言强度。
 func TestForgettingWindowAtDesignRate(t *testing.T) {
 	cfg := DefaultInformationConfig()
 	if cfg.ForgetRateMonthly != 0.005 {
 		t.Fatalf("ForgetRateMonthly = %v, want the calibrated value 0.005", cfg.ForgetRateMonthly)
 	}
-	silo := permeationTestSilo(model.FactBelief{FactID: "IT_1", B: 0.4525})
+	window := cfg.PermeationMonths
+	b0 := cfg.QualRumor + float64(window)*cfg.ForgetRateMonthly + cfg.ForgetRateMonthly/2
+	silo := permeationTestSilo(model.FactBelief{FactID: "IT_1", B: b0})
 
-	for month := 1; month <= cfg.PermeationMonths; month++ {
+	for month := 1; month <= window; month++ {
 		ApplyBeliefForgetting(silo, cfg)
 		if b := silo.Professions[0].Beliefs[0].B; b < cfg.QualRumor {
-			t.Fatalf("month %d: B=%v fell below the floor before the %d-month coast ended", month, b, cfg.PermeationMonths)
+			t.Fatalf("month %d: B=%v fell below the floor before the %d-month coast ended (B0=%v)", month, b, window, b0)
 		}
 	}
 	ApplyBeliefForgetting(silo, cfg)
 	if b := silo.Professions[0].Beliefs[0].B; b >= cfg.QualRumor {
-		t.Fatalf("the coast must end once (B0-floor)/r months pass: B=%v still above the floor", b)
+		t.Fatalf("the coast must end one month after the %d-month window: B=%v still above the floor", window, b)
 	}
 }
