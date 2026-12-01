@@ -604,6 +604,9 @@ func mechanicScriptContext(ctx MechanicContext) map[string]interface{} {
 			"safeguard_risk":   ctx.Silo.SafeguardRisk,
 			"silo1_destroyed":  ctx.Silo.Silo1Destroyed,
 			"pact_locked":      ctx.Silo.Authority.Judicial.PactLocked,
+			// EXCLUSIONIST 自足入口：玩家已放弃公开秩序承接（内容链事实），
+			// 是否请求由封闭秩序是否主导决定，不读日历。
+			"public_order_vacuum": ctx.Silo.PublicOrderVacuum,
 			// PERSONAL_RULE 自足入口 (结局体系 12 §6.2)：与 Go
 			// personalRuleEligible 同口径，供 JS victory_check 请求。
 			"authority_w":              ctx.Silo.Authority.W,

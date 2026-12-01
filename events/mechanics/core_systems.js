@@ -451,6 +451,36 @@ defineMechanics([
         };
       }
 
+      // EXCLUSIONIST 自足入口 (结局体系 12 §6.3)：玩家已用 MAYOR_ALLY_BYPASS
+      // 主动放弃公开秩序承接，内容链 mayor_bypass_drift 已点火；若封闭秩序
+      // 仍主导，就请求一次加权评估。条件与 Go 兜底 closedOrderDominant 同口径：
+      // 人口加权 loyalty > pro_foreign。不读任何日历。
+      if (silo.public_order_vacuum) {
+        let loyalty = 0;
+        let proForeign = 0;
+        let weight = 0;
+        for (const cohort of silo.cohorts || []) {
+          const count = Number(cohort.count) || 0;
+          if (count <= 0) continue;
+          const ideologies = cohort.ideologies || {};
+          const l = Math.max(0, Math.min(1, Number(ideologies.loyalty) || 0));
+          const p = Math.max(0, Math.min(1, Number(ideologies.pro_foreign) || 0));
+          loyalty += l * count;
+          proForeign += p * count;
+          weight += count;
+        }
+        if (weight > 0 && loyalty / weight > proForeign / weight) {
+          return {
+            mutations: [{
+              type: "victory_status_set",
+              field: "EXCLUSIONIST",
+              bool_value: true,
+              text: "终局评估请求：公开秩序无人承接，常态硬化已成事实。是否成立《深闭》须经统一资格与加权仲裁。",
+            }],
+          };
+        }
+      }
+
       return {};
     },
   },

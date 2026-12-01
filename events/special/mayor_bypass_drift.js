@@ -7,6 +7,8 @@ defineEvent({
   // 延迟回访（绕过键 +6 月，TODO(balance)）：世界明确引用这次绕过。
   // 纯秘密路线的漂移代价——历史包袱与叛乱边缘被常态磨钝，驻地滑向
   // 排斥主义惯性（与 normalcy_hardens 同向，但这一笔归因于选择本身）。
+  // 点火后由 GameService.maybeRequestClosedInertiaEvaluation 读取本事实，
+  // 在封闭秩序仍主导时请求一次《深闭》加权评估；不使用任何日历窗口。
   trigger: all(
     eventTriggered("player_action", "MAYOR_ALLY_BYPASS"),
     monthsSinceEventGte("player_action", "MAYOR_ALLY_BYPASS", 6)

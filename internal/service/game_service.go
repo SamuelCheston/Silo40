@@ -2411,6 +2411,12 @@ func (s *GameService) runOneMonth(source string) ([]string, []model.StoryEvent) 
 	// rebellion 到 1.0 或一号地堡覆灭才顺带进入仲裁。请求仍交给统一加权
 	// 仲裁，谁分数高谁结算；EvaluationRequested 保证一个窗口只请求一次。
 	s.maybeRequestEscapeEvaluation()
+	// 《深闭》自足入口的状态事实：玩家主动放弃公开秩序承接、内容链
+	// mayor_bypass_drift 已点火。只写状态，不下结论；是否请求由 JS/Go
+	// victory_check 同口径读取 public_order_vacuum + 封闭秩序是否主导。
+	if s.silo != nil && s.contentFactTriggered(s.silo.ID, "special:mayor_bypass_drift") {
+		s.silo.PublicOrderVacuum = true
+	}
 	var logs []string
 	var stories []model.StoryEvent
 	if s.multiSilo() {
