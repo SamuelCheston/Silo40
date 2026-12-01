@@ -66,7 +66,6 @@ function App() {
   const [agendaChange, setAgendaChange] = useState<AgendaChangeView | null>(null);
   const [historyCursor, setHistoryCursor] = useState(0);
   const [historyHasMore, setHistoryHasMore] = useState(false);
-  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | null>(null);
@@ -264,7 +263,6 @@ function App() {
       setHistory(h?.events || []);
       setHistoryCursor(Number(h?.next_before_event_id || 0));
       setHistoryHasMore(Boolean(h?.has_more));
-      setHistoryExpanded(false);
     } catch {
       // 记录是审计增强，读取失败不打断对局。
     }
@@ -284,24 +282,6 @@ function App() {
       setHistoryLoading(false);
     }
   }, [client, historyHasMore, historyCursor, historyLoading, showToast]);
-
-  // 兼容兜底：若引擎在同一进程里还没给事件日志分配游标（has_more 恒 false），
-  // 允许一次取回较长的历史，避免“最近发生”完全无法回溯。
-  const loadAllHistory = useCallback(async () => {
-    if (!client || historyLoading) return;
-    setHistoryLoading(true);
-    try {
-      const h = await client.getEventHistory(200);
-      setHistory(h?.events || []);
-      setHistoryCursor(Number(h?.next_before_event_id || 0));
-      setHistoryHasMore(Boolean(h?.has_more));
-      setHistoryExpanded(true);
-    } catch {
-      showToast('更早的记录没有读取成功');
-    } finally {
-      setHistoryLoading(false);
-    }
-  }, [client, historyLoading, showToast]);
 
   useEffect(() => {
     if (!client || !state) return;
@@ -559,10 +539,8 @@ function App() {
           history={history}
           monthKey={monthKey(state)}
           historyHasMore={historyHasMore}
-          historyExpanded={historyExpanded}
           historyLoading={historyLoading}
           onLoadMoreHistory={loadMoreHistory}
-          onLoadAllHistory={loadAllHistory}
           suspicion={Number(state?.agent?.suspicion_level || 0)}
           busy={busy}
           clientKind={client?.kind || 'debug'}
