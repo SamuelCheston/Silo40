@@ -3782,12 +3782,16 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			if belief.B >= progress.BeliefFloor {
 				above++
 			}
-			// 渗透进度只报正在渗透的事实 (已过地板、尚未成熟)；跌破地板
-			// 的计数已清零，与"断了就要重新渗透"的口径一致。
-			if !belief.Matured && belief.PermeationCounter > 0 {
+			// 未成熟且已过地板的事实都报：包括刚过地板、计数尚未起步的那一档。
+			// 只报 Matured/计数>0 会让玩家看不到"哪条正在维持、哪条即将掉出"，
+			// 也就无从知道同一条事实需要反复讲。泄漏/派系事实不进证据门，同上
+			// MaturedFactCount 口径一并排除。
+			if !belief.Matured && belief.B >= progress.BeliefFloor &&
+				!engine.IsLeakFact(belief.FactID) && !engine.IsFactionFact(belief.FactID) {
 				permeating = append(permeating, model.PermeationProgress{
 					FactID:     belief.FactID,
 					MonthsLeft: engine.PermeationMonthsLeft(belief, infoCfg),
+					Belief:     belief.B,
 				})
 			}
 		}
