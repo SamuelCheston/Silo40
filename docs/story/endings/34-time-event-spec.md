@@ -2,6 +2,8 @@
 
 > [返回总索引](../silo40-endings.md) · [节点设计](./33-time-nodes.md) · [作者手册](../../research/07-content-authoring-guide.md)
 > 性质：**实装规格**。沿用 [27《公议》](./27-rule-of-law-event-spec.md)／[31《人治》](./31-personal-rule-event-spec.md) 的格式与纪律：数值一律 `TODO(balance)`；依赖未落地机制的节点只留注释；功能位、无人名。
+>
+> **2026-12-02 更新：Y130 终局锚点已移除。** 本节 T-1/T-2（`pre_fall_choice` 与三选一/回声）已标记为 **dead content**：触发条件不再含写死年份/截止月，`canTrigger` 恒 false，文件与分支结算保留为档案。`silo1_fallout` 不是 dead content，它仍可随 1 号全模拟本地 DEATH（`silo1_destroyed` 的偶发来路）触发。下文涉及"Y8M1 结算时钟 / N9 覆灭锚点"的表述均为移除前历史口径。
 
 ## 0. 通用约定
 
@@ -26,7 +28,7 @@
 | DSL 能力 | 全部现有（`profession_ideology_gte_count` 读 cohort 派生视图） |
 | 依赖 | 无 |
 
-### T-1 pre_fall_choice（覆灭前夕抉择时刻）
+### T-1 pre_fall_choice（覆灭前夕抉择时刻）——**dead content（2026-12-02）**
 
 | 字段 | 规格 |
 | --- | --- |
@@ -98,10 +100,10 @@
 | 终止来路的反制绑定 | 已落地：`termination_release` 读 `network_jammed` 守卫，玩家动作 `TERMINATION_CHANNEL_JAM` 调度 `termination_channel_disrupted` | — |
 | 整肃来路的反制绑定 | 已落地：名册调换动作 `PURGE_ROSTER_TAMPER` → `silo1_purge_softened`；执行节点按名册是否被动过分档（人口/历史包袱/凝聚/恐慌） | — |
 | 三选一兄弟选择隐藏 | 门控否定谓词——**已实现**（`not`＋`hide_when_unavailable`） | 已接线，下游仍只读各键事实 |
-| 覆灭的更早来路（1 号正典链提前覆灭） | Silo 18 正典链 N1–N9 **已落地**（`silo18_chain.go`，按时间戳强制推进）；"警长上任"独立节点仍是实现缺口 | 本线只消费 `silo1_destroyed` 事实，不关心其来路时序 |
+| 覆灭的更早来路（1 号正典链提前覆灭） | Silo 18 正典链 **N1–N8 已落地**（`silo18_chain.go`，按时间戳强制推进）；N9 已随 Y130 锚点移除；"警长上任"独立节点仍是实现缺口 | 本线只消费 `silo1_destroyed` 事实，不关心其来路时序 |
 
 ## 4. 缺口汇总（给机制批次）
 
 1. 反制绑定（终止／整肃两路）：**已落地**（`termination_channel_jam.js`／`silo1_purge_countermeasure.js`，执行节点按反制分档）。
 2. 门控否定谓词：**已实现**，三选一互斥呈现已接线。
-3. 覆灭来路的提前化：正典链 N1–N9 已落地，但 N9 与结算时钟合流（覆灭锚点：相对 Y8M1），覆灭并未提前；终止/物理来路以 DEATH 事实形式存在（威胁成立，先于结算）。"警长上任"独立节点仍缺。
+3. 覆灭来路的提前化：正典链 N1–N8 已落地；N9 与 Y8M1 结算时钟已移除，不再有日历覆灭。终止/物理来路以 DEATH 事实形式存在（威胁成立，先于结算）。"警长上任"独立节点仍缺。**当前 TIME 只剩 1 号全模拟本地 DEATH 的偶发来路，可玩新局不可达；见 31 号研究 §11.4。**

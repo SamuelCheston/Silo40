@@ -10,7 +10,7 @@
 | relic catalog JSON | `events/relics.json` | 遗物定义与位置词表，开局实例化，不定义事件 |
 | Order 条款 JSON | `events/protocol/` | Order 条款定义（类别/严重度/动作），服务层 `LoadProtocolDir` 单独加载，不是内容事件、不进存档 |
 
-Silo 18 N1–N9 不是普通 `defineEvent`，而是 Go 中的强制正典节点表；跨堡 operation 也是 Go 固定定义。不要用新增 JS 事件冒充这两类能力。
+Silo 18 N1–N8 不是普通 `defineEvent`，而是 Go 中的强制正典节点表；跨堡 operation 也是 Go 固定定义。不要用新增 JS 事件冒充这两类能力。
 
 ## 2. 加载与发布约束
 
@@ -57,7 +57,7 @@ CrossEvent 包含 SourceSilo、TargetScope、EventID、DueYear/DueMonth 和单�
 - CrossQueue 是堡间消息，不等同于普通 delayTask。
 - Silo 18 节点按世界绝对时间在阶段 0c 强制生效，不评估普通条件，不消耗 RNG。
 
-N1 从 Y122 M2 开始，N8 在 Y128 M6 终止 18 号，N9 在 Y130 M1 设置 Silo 1 覆灭事实。N8 的 DEATH 和具名人物状态由 Go 权威覆写；玩家行动和加权结局不能改写 18 号正典。
+N1 从 Y122 M2 开始，N8 在 Y128 M6 终止 18 号。原 N9（Y130 M1 设置 Silo 1 覆灭事实）已随 Y130 终局锚点移除；现在只有 1 号全模拟本地 DEATH 才会设置该世界事实。N8 的 DEATH 和具名人物状态由 Go 权威覆写；玩家行动和加权结局不能改写 18 号正典。
 
 ## 6. 行动完成节点如何连接门控
 

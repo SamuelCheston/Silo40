@@ -44,6 +44,12 @@
 - **《无人裁决》TIME**：其资格仍读 `Silo1Destroyed` + 覆灭前夕开放快照。移除后不再有按日历制造该事实的来源；只有 1 号在全模拟中自己走到本地 DEATH 并被 peer-sync 镜像时才可能成立，因此从可玩新局看已不可达。该结论由 `TestTimeLineUnreachableAfterAnchorRemoval` 钉住；仲裁/加权语义仍由 fixture 级测试覆盖。
 - 本裁决不改变上文「不设时长窗口 / 不以任何月数替换 96」的口径：移除锚点不是把窗口调长，而是取消固定收局时钟。
 
+### 2026-12-02 第二轮：两条线的合法来路与孤儿处置
+
+- **《深闭》EXCLUSIONIST 已获非日历来路**：`MAYOR_ALLY_BYPASS` → 6 月后 `mayor_bypass_drift` 点火 → `Silo.PublicOrderVacuum` + 人口加权封闭秩序主导 → JS/Go `victory_check` 同口径请求一次统一加权仲裁。真实新局 seed 4611 于 122-12 结算。它不是零输入默认收束，而是玩家主动放弃公开秩序承接的失败线；`public_order_vacuum` 是状态事实，不是年份。
+- **《无人裁决》TIME 仍不可达，明确登记**：唯一剩余来源是 1 号全模拟本地 DEATH（黑箱封顶 0.95、玩家无损伤通道）；资格与叙事保留，但可玩新局无稳定来路。不得用 fixture 冒充可达。恢复须满足：非日历的 1 号覆灭/失能事实源 + 同一 `PreFallSnapshot` 思潮闸 + JS/Go 同步 + 真实新局验收；不得新增年份窗口/锚点。
+- **语义孤儿**：`pre_fall_choice` / `pre_fall_echo` 标记 dead content（去掉写死年份/截止月，`canTrigger` 恒 false，内容留档）；`silo1_fallout` 保留，随 1 号本地 DEATH 的 `silo1_destroyed` 偶发触发。
+
 ## 参考
 
 - [06 事件计划 · 游戏历与固定锚点](../../docs/research/06-silo40-event-plan/01-time-window-and-game-calendar.md)

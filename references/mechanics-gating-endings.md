@@ -88,5 +88,5 @@ score(O) = 玩家贡献
 - 生产启动在 `BootstrapContent` 加载 `action_gates.json`；事件扫描把该文件识别为配置而非剧情事件。已有 events 目录也会同步嵌入的注册表；缺文件时显式报错并 fail-closed，启动脚本同时检查包完整性。
 - JS 结局 trigger 使用小写类型，仲裁入口统一转为大写；硬失败保持原状。
 - 前端灰项允许选中以展示 `disabled_reason`，Execute 仍禁用；结局卡显示四类候选总分。
-- Silo 1 的 N9 覆灭事实在 peer 同步中具有权威性；Silo 18 的节点、人物与触发时间未改。
+- Y130 锚点移除后不再有 N9 覆灭事实；Silo 1 的本地 DEATH（或旧双堡世界事实）在 peer 同步中仍具权威性。Silo 18 的节点、人物与触发时间未改。
 - 旧 agent/LLM 机制测试不加载门控配置；专门集成测试显式启用正式 JSON，避免用删除断言适应新机制。

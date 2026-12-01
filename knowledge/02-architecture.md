@@ -25,7 +25,7 @@ Wails UI 使用 Begin/ProcessNext 队列接口；普通 debug HTTP 与 sim 使�
 | `internal/service/world.go` | 多堡月度分相、AI 代操作、跨堡队列、operation 顺序 |
 | `internal/service/station.go` | 驻地派生、玩家知识裁剪、身份校验与行动目标 |
 | `internal/service/silo1.go` | 完整 Silo 1、Archives、世界事实同步与情报产品 |
-| `internal/service/silo18*.go` | 正典实体、N1–N9、具名人物和跨界信号 |
+| `internal/service/silo18*.go` | 正典实体、N1–N8、具名人物和跨界信号 |
 | `internal/service/action_gates.go` | 配置编译、阶段推进、三态求值、执行旁路拒绝 |
 | `internal/service/weighted_endings.go` | 多主体贡献、候选分数与确定性仲裁 |
 | `internal/service/agent_game.go` | Agent 会话状态机、停车/选择、执行记录和导出 |
@@ -69,7 +69,7 @@ Wails UI 使用 Begin/ProcessNext 队列接口；普通 debug HTTP 与 sim 使�
 9. **阶段 4 各堡后置相**：按 SiloID 升序执行旧规则/随机事件兼容路径和 TIME_CONTENT。
 10. 清空本月 receivedSignals 与逐堡上下文，LLM 只观察玩家驻地本月日志。
 
-单堡测试场景走 `runOneMonthSingle`，不进入跨堡阶段。每堡本地 VICTORY_CHECK 后，service 的 WeightedEndingResolver 只处理玩家驻地；Silo 18 不接入，Silo 1 的 N9 覆灭事实也不能被 peer 同步复活。
+单堡测试场景走 `runOneMonthSingle`，不进入跨堡阶段。每堡本地 VICTORY_CHECK 后，service 的 WeightedEndingResolver 只处理玩家驻地；Silo 18 不接入。Y130 锚点移除后，Silo 1 的覆灭事实只来自其全模拟本地 DEATH（或旧双堡世界事实），且不能被 peer 同步复活。
 
 ## 5. 队列、保存与接口一致性
 
