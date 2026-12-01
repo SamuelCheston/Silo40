@@ -22,6 +22,8 @@ const defaultDebugHTTPAddr = "127.0.0.1:18080"
 type GameAPI interface {
 	CreateGame(req model.CreateGameRequest) (*model.GameState, error)
 	GetGameState() (*model.GameState, error)
+	GetPendingConsequences() (*model.PendingConsequences, error)
+	GetAgendaView() (*model.AgendaView, error)
 	GetEventHistory(limit int) (*model.EventHistoryResult, error)
 	PassTime(months int) (*model.TickResult, error)
 	ExecuteAction(action model.AgentAction) (*model.ActionOutcome, error)
@@ -100,6 +102,8 @@ func NewDebugHTTPServer(addr string, api GameAPI) *DebugHTTPServer {
 	mux.HandleFunc("/debug/health", s.handleHealth)
 	mux.HandleFunc("/debug/game/active", s.handleHasActiveGame)
 	mux.HandleFunc("/debug/game/state", s.handleGetGameState)
+	mux.HandleFunc("/debug/game/pending-consequences", s.handleGetPendingConsequences)
+	mux.HandleFunc("/debug/game/agenda", s.handleGetAgendaView)
 	mux.HandleFunc("/debug/game/create", s.handleCreateGame)
 	mux.HandleFunc("/debug/game/pass-time", s.handlePassTime)
 	mux.HandleFunc("/debug/game/action", s.handleExecuteAction)
@@ -187,6 +191,30 @@ func (s *DebugHTTPServer) handleGetGameState(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *DebugHTTPServer) handleGetPendingConsequences(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	result, err := s.api.GetPendingConsequences()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *DebugHTTPServer) handleGetAgendaView(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	result, err := s.api.GetAgendaView()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (s *DebugHTTPServer) handleCreateGame(w http.ResponseWriter, r *http.Request) {

@@ -26,6 +26,14 @@ func (stubGameAPI) GetGameState() (*model.GameState, error) {
 	}, nil
 }
 
+func (stubGameAPI) GetPendingConsequences() (*model.PendingConsequences, error) {
+	return &model.PendingConsequences{Year: 122, Month: 1}, nil
+}
+
+func (stubGameAPI) GetAgendaView() (*model.AgendaView, error) {
+	return &model.AgendaView{Year: 122, Month: 1}, nil
+}
+
 func (stubGameAPI) GetEventHistory(limit int) (*model.EventHistoryResult, error) {
 	return &model.EventHistoryResult{
 		Events: []model.StoryEventLog{{Title: "Story", Month: 1, Year: 122}},

@@ -67,6 +67,9 @@ type GameService struct {
 	delayCounter        int
 	delayTasks          map[string]*delayTask
 	pendingOperation    *pendingOperation
+	// 本月议事指令账本 (L3 产品壳 P1)。默认关闭；只影响发放校验，不改结算。
+	directiveBudgetEnabled bool
+	directive              directiveLedger
 	// lastActionResult 缓存最近一次完成操作的结果。完成键会发布总线事件唤醒
 	// 后续链，排空可能延续到 pendingOperation 清空之后；最终步仍要带上结果。
 	lastActionResult *model.ActionResult
@@ -130,6 +133,13 @@ type delayTask struct {
 	// 开始前集中发布到期任务；单堡恒为玩家堡，行为不变。
 	TargetSiloID uint
 	Event        *engine.GameEvent
+	// 以下字段只服务只读后果投影 (L3 3b)，不参与排期/结算，不落档。
+	SourceType   string
+	SourceAction string
+	// AppliedYear/AppliedMonth 记录实际触发月份 (player-visible 月，
+	// 即触发结算完成后的日历月)，供时间轴显示"已结算"。
+	AppliedYear  int
+	AppliedMonth int
 }
 
 func NewGameService(db *gorm.DB) *GameService {
@@ -147,6 +157,8 @@ func NewGameService(db *gorm.DB) *GameService {
 			log.Printf("ignoring invalid SILO40_SEED %q: %v", seedStr, err)
 		}
 	}
+	// 进程级指令预算开关（产品壳可用开局请求字段逐局覆盖）。
+	svc.initDirectiveBudget(false)
 	svc.setupLlmAdvisor()
 	svc.bindEngineRuntime()
 	return svc
@@ -687,6 +699,21 @@ func (s *GameService) siloByID(id uint) *model.Silo {
 		}
 	}
 	return nil
+}
+
+// siloClock 返回指定堡当前的日历 (年/月)。用于只读投影记录"到期/结算"
+// 的日历位置；找不到目标堡时回退玩家堡/世界钟。纯读取。
+func (s *GameService) siloClock(siloID uint) (int, int) {
+	if silo := s.siloByID(siloID); silo != nil {
+		return silo.CurrentYear, silo.CurrentMonth
+	}
+	if s.silo != nil {
+		return s.silo.CurrentYear, s.silo.CurrentMonth
+	}
+	if s.world != nil {
+		return s.world.CurrentYear, s.world.CurrentMonth
+	}
+	return 0, 0
 }
 
 // statesMapFor 返回指定堡的内容状态子表 (惰性创建)。
@@ -1271,6 +1298,7 @@ func (s *GameService) Resume() error {
 	} else if len(agents) > 0 {
 		s.agent = &agents[0]
 	}
+	s.initDirectiveBudget(world.DirectiveBudgetEnforced)
 	s.eventLogs = eventLogs
 	s.contentStates = map[uint]map[string]model.ContentEventState{}
 	for _, state := range contentStates {
@@ -1529,6 +1557,9 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 		}
 	}
 
+	// 指令预算门槛随局持久化，读档/重启不静默降级。
+	world.DirectiveBudgetEnforced = req.EnforceDirectiveBudget || directiveBudgetEnvEnabled()
+
 	// 初始化引擎 (清空旧调度器状态)
 	s.engine = engine.NewGameEngine()
 	s.bindEngineRuntime()
@@ -1537,6 +1568,7 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 	s.agents = agents
 	s.silo = silo
 	s.agent = agent
+	s.initDirectiveBudget(req.EnforceDirectiveBudget)
 	s.currentSilo = nil
 	s.currentAgent = nil
 	s.receivedSignals = map[uint][]string{}
@@ -2058,8 +2090,20 @@ func (s *GameService) scheduleDelayedEvent(event *engine.GameEvent, delayMonths 
 	cloned.Data["delay_task_id"] = taskID
 
 	startEventID := ""
+	sourceType := ""
+	sourceAction := ""
 	if source != nil {
 		startEventID = source.ID
+		sourceType = source.Type
+		if action, ok := source.Data["action"].(*model.AgentAction); ok && action != nil {
+			sourceAction = string(action.Type)
+			if action.ActionID != "" {
+				sourceAction = action.ActionID
+			}
+		}
+		if sourceAction == "" && strings.HasPrefix(source.Type, "ACTION:") {
+			sourceAction = strings.TrimPrefix(source.Type, "ACTION:")
+		}
 	}
 	s.delayTasks[taskID] = &delayTask{
 		ID:           taskID,
@@ -2069,6 +2113,8 @@ func (s *GameService) scheduleDelayedEvent(event *engine.GameEvent, delayMonths 
 		Status:       "scheduled",
 		TargetSiloID: s.simSiloID(),
 		Event:        cloned,
+		SourceType:   sourceType,
+		SourceAction: sourceAction,
 	}
 
 	// 如果延迟为 0，立即触发
@@ -2112,6 +2158,12 @@ func (s *GameService) checkDelayedEventsStaged() map[uint][]*engine.GameEvent {
 			target := task.TargetSiloID
 			if target == 0 {
 				target = ActiveSiloID
+			}
+			// 实际触发发生在本次月度结算中，结算完成后日历前进一月；
+			// 记录玩家可见的结算月份，供时间轴显示"已结算"。
+			if year, month := s.siloClock(target); year > 0 {
+				applied := engine.AdvanceTime(engine.GameTime{Year: year, Month: month}, 1)
+				task.AppliedYear, task.AppliedMonth = applied.Year, applied.Month
 			}
 			staged[target] = append(staged[target], task.Event)
 		}
@@ -2180,6 +2232,10 @@ func (s *GameService) BeginAction(action model.AgentAction) (*model.EventQueueSt
 	if s.gameOver() {
 		return nil, fmt.Errorf("the game has ended; no further actions can be taken")
 	}
+	// 服务端指令预算：队列路径同样在扣 AP / 校验门控之前拒绝。
+	if err := s.checkDirectiveBudget(action); err != nil {
+		return nil, err
+	}
 	if err := s.resolveActionCost(&action); err != nil {
 		return nil, err
 	}
@@ -2215,6 +2271,8 @@ func (s *GameService) BeginAction(action model.AgentAction) (*model.EventQueueSt
 	} else {
 		op.Phase = phaseActionRoot
 	}
+	// 队列路径在动作被接受时记一条指令；预算校验已在扣费前完成。
+	s.recordDirectiveUse(action)
 	s.pendingOperation = op
 	s.lastActionResult = nil
 	s.seedPendingOperation()
@@ -2509,6 +2567,10 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 	if s.gameOver() {
 		return nil, fmt.Errorf("the game has ended; no further actions can be taken")
 	}
+	// 服务端指令预算：在扣 AP / 校验门控之前拒绝，避免为被拒绝的指令付费。
+	if err := s.checkDirectiveBudget(action); err != nil {
+		return nil, err
+	}
 	if err := s.resolveActionCost(&action); err != nil {
 		return nil, err
 	}
@@ -2538,6 +2600,7 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 
 	if result.Executed {
 		s.recordActionType(action.Type)
+		s.recordDirectiveUse(action)
 		// 筹备动作刚改了账本：立即刷新容量，供发射前检查与审计读取。
 		s.refreshEscapeCapacity()
 		duration := s.actionDurationMonths(action)
@@ -3734,6 +3797,7 @@ func (s *GameService) buildState() *model.GameState {
 		InformationProgress: s.informationProgress(),
 		LinesProgress:       s.linesProgress(),
 		WitnessTree:         s.witnessTree(),
+		DirectiveBudget:     s.directiveBudgetView(),
 	}
 }
 
@@ -3845,7 +3909,10 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 	for _, profession := range s.silo.Professions {
 		above := 0
 		permeating := []model.PermeationProgress{}
+		facts := make([]model.DepartmentFactDetail, 0, len(profession.Beliefs))
 		for _, belief := range profession.Beliefs {
+			leak := engine.IsLeakFact(belief.FactID)
+			faction := engine.IsFactionFact(belief.FactID)
 			if belief.B >= progress.BeliefFloor {
 				above++
 			}
@@ -3853,14 +3920,30 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			// 只报 Matured/计数>0 会让玩家看不到"哪条正在维持、哪条即将掉出"，
 			// 也就无从知道同一条事实需要反复讲。泄漏/派系事实不进证据门，同上
 			// MaturedFactCount 口径一并排除。
-			if !belief.Matured && belief.B >= progress.BeliefFloor &&
-				!engine.IsLeakFact(belief.FactID) && !engine.IsFactionFact(belief.FactID) {
+			if !belief.Matured && belief.B >= progress.BeliefFloor && !leak && !faction {
 				permeating = append(permeating, model.PermeationProgress{
 					FactID:     belief.FactID,
 					MonthsLeft: engine.PermeationMonthsLeft(belief, infoCfg),
 					Belief:     belief.B,
 				})
 			}
+			// 逐条明细：标题来自碎片内容库；未加载时留空，不臆造。
+			monthsLeft := -1
+			if belief.Matured {
+				monthsLeft = 0
+			} else if belief.B >= progress.BeliefFloor && !leak && !faction {
+				monthsLeft = engine.PermeationMonthsLeft(belief, infoCfg)
+			}
+			facts = append(facts, model.DepartmentFactDetail{
+				FactID:     belief.FactID,
+				Title:      engine.FragmentTitle(belief.FactID),
+				Belief:     belief.B,
+				Matured:    belief.Matured,
+				Shareable:  belief.B >= progress.BeliefFloor,
+				MonthsLeft: monthsLeft,
+				Leak:       leak,
+				Faction:    faction,
+			})
 		}
 		sort.SliceStable(permeating, func(i, j int) bool {
 			if permeating[i].MonthsLeft != permeating[j].MonthsLeft {
@@ -3868,11 +3951,18 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			}
 			return permeating[i].FactID < permeating[j].FactID
 		})
+		sort.SliceStable(facts, func(i, j int) bool {
+			if facts[i].Belief != facts[j].Belief {
+				return facts[i].Belief > facts[j].Belief
+			}
+			return facts[i].FactID < facts[j].FactID
+		})
 		progress.Departments = append(progress.Departments, model.DepartmentFactCoverage{
 			Name:       profession.Name,
 			AboveFloor: above,
 			Matured:    engine.MaturedFactCount(&profession),
 			Permeating: permeating,
+			Facts:      facts,
 		})
 	}
 	// 终止链读数：先兆 (crisis:reset_omen_requisition) 与反制成立

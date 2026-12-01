@@ -175,6 +175,16 @@ func (a *App) GetGameState() (*model.GameState, error) {
 	return a.gameService.GetState()
 }
 
+// GetPendingConsequences 只读下发后果时间轴（排期来源、到期、状态、是否被改写）。
+func (a *App) GetPendingConsequences() (*model.PendingConsequences, error) {
+	return a.gameService.GetPendingConsequences()
+}
+
+// GetAgendaView 只读下发由引擎策展的本月局势议程。
+func (a *App) GetAgendaView() (*model.AgendaView, error) {
+	return a.gameService.GetAgendaView()
+}
+
 // SaveGame persists the current settled turn so it can be resumed after restart.
 func (a *App) SaveGame() error {
 	return a.gameService.SaveGame()

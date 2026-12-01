@@ -43,6 +43,12 @@ func (a serviceAPI) CreateGame(req model.CreateGameRequest) (*model.GameState, e
 	return a.svc.CreateGame(req)
 }
 func (a serviceAPI) GetGameState() (*model.GameState, error) { return a.svc.GetState() }
+func (a serviceAPI) GetPendingConsequences() (*model.PendingConsequences, error) {
+	return a.svc.GetPendingConsequences()
+}
+func (a serviceAPI) GetAgendaView() (*model.AgendaView, error) {
+	return a.svc.GetAgendaView()
+}
 func (a serviceAPI) GetEventHistory(limit int) (*model.EventHistoryResult, error) {
 	return a.svc.GetEventHistory(limit)
 }
