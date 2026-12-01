@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -472,10 +473,132 @@ func TestEndingHorizonUsesRealCountdownsNotFixedAnchor(t *testing.T) {
 	if horizon.Year != 122 || horizon.Month != 6 || !horizon.Estimated {
 		t.Fatalf("expected 122/6 estimated horizon, got %+v", horizon)
 	}
+	if horizon.Confidence != "estimated" || horizon.Overdue {
+		t.Fatalf("a positive projection is estimated, not overdue: %+v", horizon)
+	}
 
+	// 已见底：months 归零时不能再报"还有 0 个月"的倒计时，必须改成
+	// "已越过阈值、等待结算"，否则顶栏会连续多年重复同一条提示。
+	svc.silo.Resources[0].Amount = 0
+	overdue := svc.endingHorizon()
+	if overdue == nil || overdue.Source != "resource_depletion" || overdue.MonthsToHorizon != -1 || !overdue.Overdue {
+		t.Fatalf("expected overdue depletion state instead of a 0-month countdown, got %+v", overdue)
+	}
+	if overdue.Confidence != "estimated" {
+		t.Fatalf("resource depletion is an estimate, got %+v", overdue)
+	}
+	if strings.Contains(overdue.Label, "0 个月") {
+		t.Fatalf("overdue label must not read as a 0-month countdown: %q", overdue.Label)
+	}
+
+	// 净变化归零：引擎没有已知收束约束，不是倒计时。
 	svc.silo.Resources[0].NetBalance = 0
 	none := svc.endingHorizon()
-	if none == nil || none.Source != "none" || none.MonthsToHorizon != -1 {
+	if none == nil || none.Source != "none" || none.MonthsToHorizon != -1 || none.Overdue {
 		t.Fatalf("expected explicit no-known-horizon state, got %+v", none)
+	}
+	if none.Confidence != "none" {
+		t.Fatalf("expected confidence none, got %+v", none)
+	}
+}
+
+// TestEventHistoryNewGamePagination 锁住新局分页回归：append 时必须分配稳定
+// 递增 ID，否则内存日志全是 0，before_event_id 游标会直接失效 (limit=8 只回
+// 7 条、has_more=false、next_before_event_id=0)。
+func TestEventHistoryNewGamePagination(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "history.db"))
+	if _, err := svc.CreateGame(model.CreateGameRequest{
+		SiloName: "Silo 40", AgentName: "Player", Profession: "IT", Seed: 41,
+	}); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	before := len(svc.eventLogs)
+	for i := 0; i < 43; i++ {
+		svc.recordStories([]*model.StoryEvent{{
+			ID: fmt.Sprintf("story-%d", i), Category: "test", Title: "记录", Type: "SOCIAL",
+		}}, "TEST:NEW_GAME")
+	}
+	if len(svc.eventLogs) != before+43 {
+		t.Fatalf("expected 43 appended logs, got %d -> %d", before, len(svc.eventLogs))
+	}
+	for i, entry := range svc.eventLogs {
+		if entry.ID == 0 {
+			t.Fatalf("new game log %d has zero id; cursor would fail", i)
+		}
+		if i > 0 && entry.ID <= svc.eventLogs[i-1].ID {
+			t.Fatalf("log ids must strictly increase: %d then %d", svc.eventLogs[i-1].ID, entry.ID)
+		}
+	}
+
+	page := svc.eventHistoryPage(8, 0)
+	if len(page.Events) != 8 {
+		t.Fatalf("expected 8 events, got %d (%+v)", len(page.Events), page.Events)
+	}
+	if !page.HasMore || page.NextBeforeEventID == 0 {
+		t.Fatalf("expected a valid cursor for a new game, got %+v", page)
+	}
+
+	// 继续翻页：不重复、不丢条，最后一部 has_more=false。
+	seen := map[uint]bool{}
+	total := 0
+	cursor := uint(0)
+	for {
+		batch := svc.eventHistoryPage(8, cursor)
+		for _, entry := range batch.Events {
+			if seen[entry.ID] {
+				t.Fatalf("duplicate event id %d across pages", entry.ID)
+			}
+			seen[entry.ID] = true
+			total++
+		}
+		if !batch.HasMore {
+			break
+		}
+		if batch.NextBeforeEventID == 0 {
+			t.Fatalf("has_more=true but cursor is 0")
+		}
+		if cursor != 0 && batch.NextBeforeEventID >= cursor {
+			t.Fatalf("cursor did not move backwards: %d -> %d", cursor, batch.NextBeforeEventID)
+		}
+		cursor = batch.NextBeforeEventID
+	}
+	if total != len(svc.eventLogs) {
+		t.Fatalf("pagination lost events: saw %d of %d", total, len(svc.eventLogs))
+	}
+}
+
+// TestPlayerActionScheduleKeepsSourceAction 用真实内容定义验证：玩家动作触发
+// 的排期后果 (PURGE_PLOT_LEAK → silo1_purge_exposed) 的 source_action 没有在
+// 内容事件路径上丢失。分享动作本身没有 schedule_event，空 spawned_consequence
+// 是内容缺口而不是传播 bug (见回复中的夹具说明)。
+func TestPlayerActionScheduleKeepsSourceAction(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "schedule-source.db"))
+	if _, err := svc.CreateGame(model.CreateGameRequest{
+		SiloName: "Silo 40", AgentName: "Player", Profession: "IT", Seed: 41,
+	}); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+
+	def := findContentDefinitionByKey(t, svc, "player_actions:silo1_purge_plot_leak")
+	action := model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "PURGE_PLOT_LEAK"}
+	stories := []model.StoryEvent{}
+	logs := []string{}
+	if !svc.emitContentEvent(def, "TEST:ACTION", engine.NewEventContext(), &action, actionSourceID(&action), &stories, &logs) {
+		t.Fatal("player action content event did not emit")
+	}
+	// emitContentEvent 只入队；真实路径随后会排空队列，这里照做。
+	svc.drainQueuedEvents()
+
+	var task *delayTask
+	for _, candidate := range svc.delayTasks {
+		if strings.Contains(candidate.EndEventID, "silo1_purge_exposed") {
+			task = candidate
+		}
+	}
+	if task == nil {
+		t.Fatalf("expected PURGE_PLOT_LEAK to schedule silo1_purge_exposed, got %+v", svc.delayTasks)
+	}
+	if task.SourceAction != "PURGE_PLOT_LEAK" {
+		t.Fatalf("expected scheduled consequence to carry source_action, got %+v", task)
 	}
 }
