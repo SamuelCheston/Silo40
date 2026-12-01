@@ -60,3 +60,15 @@
 
 L4 释放 verify-all 后，L6 在空闲机补做：①首个动作实跑 + 截图；②15 年一局空闲复测（目标 ≤20s）；
 ③58 局 sweep（≤15min）；④整仓 `verify-all`。四项到位后 L6 完成判据 1/3/4/5 才齐，再申请合并。
+
+## 发布漂移补记（2026-12-02 05:22，Asia/Shanghai）
+
+- 范围澄清：上次“无漂移”仅指**包内二进制 / README / PLAYTEST 与 L6 自身一致**，不是与 L3 产品壳一致。
+- 只读核对 L3 `466e682`：其已接入议事桌三栏新壳及引擎只读投影；当前 L6/现有发布包缺少对应新前端与
+  `GetAgendaView`、`GetPendingConsequences`、`GetPendingConsequencesFiltered`、`GetEventHistoryBefore`
+  等只读绑定及服务端能力，不能仅靠同步文档作为新壳发布物。
+- 包内 PLAYTEST 仍是旧 UI 口径，须在 L3+L6 整合树中随新壳更新；当前 L6 代码仍是旧壳，本次不提前修改
+  README/PLAYTEST，避免文档与代码不一致。包内 `events/` 与 `start-playable.sh` 相对 L6、L3 均无漂移。
+- `/tmp/silo40-perf-l6.log` 的既有构建、冷启动与 tick 数据属于旧二进制，不能作为 L3 新壳的验收证据。
+- 后续顺序：先由协调方准备 **L3+L6 干净整合树**，再等待资源窗口重新构建 frontend/Wails、重打包并执行
+  整仓与桌面包验收；完整只读核对见 `/tmp/silo40-l6-readonly-audit.md`。
