@@ -327,3 +327,39 @@ B 持续下滑，账本按局去重计“一局几个事件”。一局平均中
   链点火后 **+3 个月**点火。代价体现在部门恐慌、张力、凝聚、历史包袱、组织怀疑度这些
   既有可见指标上；同种子双跑账本仍逐字节一致。
 
+
+## 12. L2 复跑与修复（2026-12-02）
+
+> 本节数据来自 `SILO40_MIDGAME_LEDGER=1 go test ./internal/service -run '^TestMidgameEventLedger$'` 的 12 局全量账本（运行集合见 §9）。§9/§10 是按旧账本口径记录的，**不可与本节逐条直接对比**。
+
+### 12.1 口径修正：动作预算
+
+开发期 AP=10000（ADR-0023）下，原策略的 `for AP 未耗尽` 循环会让单局在一个月内把数千点 AP 全灌进同一个部门：账本跑不完，事实永远高位、反制永远不冷却，两个事件因此被伪判为“不可达”。现账本按月截断 **60 AP**（≈ 旧版开局 50 + 一个月恢复量），并只分享目标部门**尚未成熟**的事实，避免用重复灌输掩盖淡忘；实测 pact-open 的 0.30 越线月未因这条策略修正而改变（仍是 88 月），说明真正卡点是阈值/时序而非重复灌输。预算常数见 `midgameMonthlyAPBudget`，报告首段会标注口径。
+
+### 12.2 `archive_access_trail`：接通，但自然时点早于窗口
+
+- 诊断：内容已接通。covert 在 16 月经 T3-2 联系监视窗口点火，`elapsed=0` 路径让 `ONCE` 节点在中期窗口前就用掉；12 局窗口内 0/12 是时序错位，不是内容没接上。
+- 修法：节点加 **Y124M1（第 25 月）** 内容下限；T3-2 键存在（同源去重后值归零、键保留）即按“问话把档案线带出”取消怀疑度门槛。这是内容自身的时序，不是放宽观测窗。
+- 结果：covert/2401、2402 均在 **25 月** 点火（2/12），窗口内可达。
+
+### 12.3 `info_fact_fading`：接通，但绝对地板越线晚于窗口
+
+- 诊断：内容已接通。`ApplyBeliefForgetting` 0.005/月、成熟 18 月的组合下，pact-open 的 Mayor/Judicial_1 在 **88 月**才跌破 0.30，covert 最低 0.32 从未越线；而观测窗在 85 月结束。旧 §10 的 6/12 来自旧口径（不同动作预算/种子集），当前不能复现。
+- 修法：预警阈值取 **0.35**（接近分享地板 0.30，仍高于地板），把“快要没人愿意再复述”提前到窗口内；跌破绝对地板仍是同一条事实的更深一档，9 月冷却会再次预警。`TODO(balance)`。
+- 结果：info/2401 **85 月**、pact-open/2401 **78 月**、rebellion 2401/2402 **48/57/66/75/84 月**、covert 2401/2402 **85 月**，共 6/12；窗口内可达。
+
+### 12.4 同源死锁：`clause_copies_circulate` 与 `verification_receipt`
+
+- 诊断：T1-3 关系冷却在真实对局里近乎常驻（泄漏事实站住后周期性重触发），“任何部门冷却即抑制正常节点”让这两个 `ONCE` 正常版永远抢不到同月窗口；12 局分别 0/12、0/12，只有改写作在点火。
+- 修法：改为**先后关系**——正常版只看起草/分享/核验门槛（`verification_receipt` 另加 Y124M1 内容下限），冷却出现后由 `copies_stall_at_one_floor` / `receipt_comes_unsigned` 续写，两个变体都要求正常版已点火。其余正常节点的 T1-3 抑制规则不变。
+- 结果：`clause_copies_circulate` 4/12（pact 四局均 **39 月**），`verification_receipt` 8/12（共证线 **25 月**）；两个改写作仍在各自局中点火。
+
+### 12.5 12 事件窗口内覆盖（最终账本）
+
+`archive_access_trail` 2/12、`clause_copies_circulate` 4/12、`fact_cited_absent` 8/12、`first_receiver_verifies` 2/12、`info_fact_fading` 6/12、`judicial_crosscheck` 12/12、`line_routine_checksum` 12/12、`procedural_wall` 4/12、`retelling_distortion` 12/12、`verification_receipt` 8/12、`charter_supporter_accused` 4/12、`evidence_custody_delay` 12/12。**12/12 均有至少一次 25–85 月由真实动作点火**；`TestMidgameEventLedger` 现在在跑满 12 局时对此置硬断言，缺任一事件即失败，不再只输出。
+
+### 12.6 G3/G4/G7 同批落地
+
+- **G3**：`TestSilentProbeInformationEndingMatrix` 扩到三原型 × 两枚种子（bedrock 2401/2402、famine 2404/2405、rift 2424/2425），六局全部在 125-03 结算 INFORMATION；`TestSilentProbeInformationRouteDeterministic` 同种子双跑逐字段一致。荒年那条约 400 行的“逐字复刻无声探查路线”已删除，统一由矩阵覆盖，不再有第二份实现。
+- **G4**：T1-3 新开关系冷却给“往来变慢”，T3-1b 地点/档案复核给“旧门禁”“职务复核”；同月同部门命中 T3-2 时让位，同源不重复。见 `TestT13RelationCoolingHasDirectStory`、`TestT31bIdentityBindingHasDirectStories`。
+- **G7**：出发结算把既有实体交接信道上的包裹交给逃出群体——`EscapeGroup.CarriedPackage`、一条已送达实体交接账、信道使用 +1、组织侧暴露 +一次；不追加 `OutboundSignals`（不自动双算外溢触达），堡内包裹归零。零值安全、不升存档版本、同状态双跑一致。见 `TestEscapeGroupCarriesSpilloverPackage`。

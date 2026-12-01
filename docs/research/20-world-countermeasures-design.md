@@ -146,10 +146,12 @@
 
 | 反制状态 | 不出现（正常节点被抑制） | 改写（同一触发改走变体） | 更容易出现 / 新增 |
 | --- | --- | --- | --- |
-| **T1-3 关系冷却**（部门 X，12 月） | `first_receiver_verifies`（达标部门正在冷却时）、`clause_copies_circulate`、`verification_receipt` | `receiver_backs_off`（接收者把手缩回去，核验不再落地）、`copies_stall_at_one_floor`（抄本停在某一层，不再形成公共争辩）、`receipt_comes_unsigned`（回执来了，但没有署名与旁证） | `intermediary_turns_away`（中间人改口）、`requisition_held_at_desk`（领用单被压住）、`roster_checked_again`（名册又被核一遍）、`shift_ledger_discrepancy`（班次账被翻出来对） |
+| **T1-3 关系冷却**（部门 X，12 月） | `first_receiver_verifies`（达标部门正在冷却时） | `receiver_backs_off`（接收者把手缩回去，核验不再落地）、`copies_stall_at_one_floor`（抄本停在某一层，不再形成公共争辩）、`receipt_comes_unsigned`（回执来了，但没有署名与旁证） | `intermediary_turns_away`（中间人改口）、`requisition_held_at_desk`（领用单被压住）、`roster_checked_again`（名册又被核一遍）、`shift_ledger_discrepancy`（班次账被翻出来对） |
 | **T3-2 联系人监视**（部门 X，3 月） | 对被监视部门的分享/建联仍走既有门控（不变）；本地只要有联系人被调离过或关系在冷却，`first_receiver_verifies` 不再落地 | `share_meets_closed_door`（你按老地方递东西，接的人换了，材料被推回来）；`receiver_backs_off`（核验的接收者把手缩回去，不再留旁证） | `archive_access_trail` 的怀疑度门在监视窗口内取消（联系人被问话带出档案线） |
 | **T3-1b 地点/职务灰置**（各 1 月） | 依赖该地点/职务动作的内容节点自然不点火（既有门控） | — | `desk_temporarily_handed_over`（职务被暂时交接）、`home_checked_while_out`（你不在的时候有人来看过住处） |
 | **T2-4 保障侵蚀**（一次性） | — | — | `terms_thin_out`（条款回来时少了几个名字）、`volunteers_stop_asking`（想走的人不再来问） |
+
+> **先后关系修订（2026-12-02）**：T1-3 关系冷却在真实对局里近乎常驻（一条泄漏事实站住后会周期性重新触发），"任何部门冷却即抑制正常节点"会让 `clause_copies_circulate` 与 `verification_receipt` 在 12 局账本里 0/12 点火。改为先后关系：正常节点先落，冷却出现后由 `copies_stall_at_one_floor` / `receipt_comes_unsigned` 续写；两个变体都要求正常版已点火。其余正常节点的抑制规则不变。`first_receiver_verifies` 仍按部门冷却抑制。
 
 **数量与密度**：第一批共 12 条新事件（T1-3 四条 + 三条改写变体，T3-2 一条，T3-1b 两条，T2-4 两条），另对 4 条既有节点加状态门。可重复事件冷却 ≥6 月；`ONCE` 事件每条线至多出现一次。本条对 §6.4"新增事件条目预算 ≤8"作**一次性放宽**：第一批需要覆盖 25–85 月的持续体感，后续批次恢复 ≤8/批。
 
@@ -163,10 +165,11 @@
 | 身份痕迹累计（`identity_trace_accumulates`） | ≥6 / ≥8 | `desk_temporarily_handed_over` / `home_checked_while_out` |
 | 筹备暴露（`escape_prep.prep_exposure`） | ≥0.40 / ≥0.60 | `terms_thin_out` / `volunteers_stop_asking` |
 | 联系人监视 / 关系冷却窗口 | 既有窗口 | `share_meets_closed_door`、`archive_access_trail` |
+| 档案复查 / 核验完成 | 内容下限 Y124M1（第 25 月） | `archive_access_trail`、`verification_receipt`（2026-12-02：避免 ONCE 节点在开局 5–16 月被提前用掉） |
 
 以上全部是确定性状态读数，不抽 RNG；同种子同操作仍逐字节一致。12 局复跑中，同一事件最早与最晚点火月相差 2–20 个月不等，整体出现 20 个以上不同月值，不再是一张可背的日历。仅有 2 个种子的专线（covert 的 17/23、rebellion 的 36/39 与 41/44）自然只有 2 个取值，但取值仍由玩家侧状态决定，不是固定日历。
 
-**验收（写入 G2 观测账）**：信息/约章局在 25–85 月内平均可见中期事件由 7.17 降到 5.33，同时平均看到 6.25 条反制耦合事件；T3-2 窗口内分享月的复制心跳出现断档（`replication_progress` 被抑制）；所有新事件在同种子双跑中点火月一致。注意：`archive_access_trail` 在 T3-2 监视窗口内会提前到约 19 月点火，25–85 窗口账显示 0 是窗口过滤，不是未点火（复跑日志中可看到该月 `档案复查开始` 后紧接 `调阅留痕`）。
+**验收（写入 G2 观测账）**：信息/约章局在 25–85 月内平均可见中期事件由 7.17 降到 5.33，同时平均看到 6.25 条反制耦合事件；T3-2 窗口内分享月的复制心跳出现断档（`replication_progress` 被抑制）；所有新事件在同种子双跑中点火月一致。注意：`archive_access_trail` 曾在 T3-2 监视窗口内提前到 16 月点火，25–85 窗口账显示 0 是窗口过滤而非未点火；2026-12-02 起该节点加了 Y124M1（第 25 月）的内容下限，身份入口的调阅留痕落到中期窗口内点火（复跑 covert/2401 = 25 月）。
 
 ### 4.6 第二批：中期事件的反制余波（2026-11-30）
 
@@ -187,7 +190,7 @@
 
 1. **窗口与痕迹的区别**：T1-3/T2-4 读"当前仍在生效"（关系冷却 >0、`guarantee_eroded`）；T3-2 的监视窗口只有 3 个月，远早于这些中期事件，后续链读的是"该部门被问过话"这一历史痕迹（`contact_watch` 键保留、月数已归零），不声称当前仍在监视。第一批的 `first_receiver_verifies`／`receiver_backs_off` 仍按"当前生效"判定，窗口归零后恢复正常分支。
 2. **确定性**：后续链读既有 `CountermeasureState` 与内容完成键，不新增字段、不抽 RNG；同种子同操作逐字节一致。
-3. **不耦合 `info_fact_fading`**：淡忘由 `0.005/月` 与成熟计数决定，T3-2 只封 3 个月（0.015 的 B 变化），把它写成淡忘的前置属于伪耦合（[27 §10.2](./27-midgame-event-observation.md)）。该事件保持原样，不新增余波。
+3. **不耦合 `info_fact_fading`**：淡忘由 `0.005/月` 与成熟计数决定，T3-2 只封 3 个月（0.015 的 B 变化），把它写成淡忘的前置属于伪耦合（[27 §10.2](./27-midgame-event-observation.md)）。该事件仍不接反制后续链；2026-12-02 只把预警阈值从绝对地板 0.30 调到接近地板的 0.35（见 [27 §12](./27-midgame-event-observation.md)），不改变淡忘本体。
 4. **错峰**：后续链相对前序事件分别延迟 1–3 个月（`monthsSinceEventGte`），把同一批前序事件在 37–39 月集中点火的情况摊开，避免同月叠出三条同类故事。
 5. **玩家可见形式**：8 条后续链各配一张 `ONCE` 回应动作卡（`events/player_actions/`），按 `events/action_gates.json` 里的 `special:<链>` 完成键解锁；链点火后出现在动作面板，执行回执复述事件标题与叙事，用过即隐藏。动作只做小幅抵消并附带代价（历史包袱／部门张力／凝聚／组织怀疑度），不写资格、不写公共证据、不抽 RNG；观测账（[27 §11](./27-midgame-event-observation.md)）逐局记录“链点火当刻动作卡是否可见”。
 
@@ -239,6 +242,8 @@
 - 第一档（T1-2 生效）：回执"Supply 的人接过材料时多问了一句'谁让你来的'。这次沟通花的时间比往常长。"（建联 AP 4→5 已在选定目标后显示）
 - 第二档（T2-1b 生效）：月度故事"后勤进行了一次库存例行盘点。封存区的一部分补给以'账实不符'的名义被重新登记进了公共配额。"
 - 第三档（T3-2 生效）：月度故事"Medical 那边你常找的那个人调去了夜班。接替她的人礼貌、客气，问你有没有登记过的预约。"
+
+补充（2026-12-02）：G4 缺的两条直接故事已补齐。T1-3 新开关系冷却窗口时给一条"往来变慢"（同月同部门命中 T3-2 时让位给联系人调离，避免同一事实讲两遍）；T3-1b 地点/档案复核节点首次绑住动作时分别给"旧门禁""职务复核"。两者都只在首次触发月出现，同源不重复，文案仍遵守 §5.2 的不指认、不给数值、不点结局。回归测试见 [countermeasures_remaining_test.go](../../internal/service/countermeasures_remaining_test.go) 的 `TestT13RelationCoolingHasDirectStory` 与 `TestT31bIdentityBindingHasDirectStories`。
 
 ## 6. 数值推导：概率、强度、冷却的锚点
 
