@@ -376,6 +376,10 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
    `decision.excluded` 的原因里仍有 `Mayor=1 IT=0 ...` 这类计数式表达；界面原样展示，
    可读但生硬。最小改动：引擎侧输出完整中文句，或提供 `reason_code + params`
    让界面本地化。
+8. **结局时点不可预告。**
+   从 122 年 1 月起算的 96 个月走到 130 年 1 月仍未结算，130 年 2 月才触发 TIME；
+   界面无法显示“还有几个月到结局/已进入结算窗口”。最小改动：state 暴露
+   `ending_horizon_year/month` 或 `months_to_horizon`，让底栏能提前提示。
 
 ### 10.4 验证与截图
 
