@@ -59,18 +59,18 @@ Silo 18 正典节点、action gate 求值和情报观察不消耗 RNG。Agent �
 
 - 种子 7–12，随机驻地（2–17）+ Silo 1 + Silo 18，全 service 路径；按旧机制
   fixture 不加载生产 action gate。
-- 构建版本 `2e25119`（2026-12-02 重建；自 `c4e161e` 后合入约 450 个提交，
-  含 ADR-0023 开发期 AP=10000、能源回路、信息桥/居民层、结局仲裁等机制线）；
+- 构建版本 `877db83`（2026-12-02 重建；该合并已移除 Y130 终局锚点，见
+  [ADR-0022](adr/0022-no-duration-window-settle-on-terminal-event.md)）；
   harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
-  第 100 月存读档分支保留，但当前 6 种子均于 93–95 月以 EXCLUSIONIST 收束，
-  该分支未被到达。
+  第 100 月存读档分支保留，当前 6 种子全部跑到 harness 的 200 月上限，
+  记为 `NO_ENDING(max_months)`（这是 harness 防死循环护栏，不是游戏时长）。
 - 双跑逐字节一致。
-- SHA-256：`95b4afeff298ada2a5e5ab2c4e3ca4d58c4cb3023dd59b10c493e0f55d8442cb`。
+- SHA-256：`1aac499c1bd85da3adc6edb0dcbfe9ead784cd3dd7eb39c1a789525a950f6f48`。
 
 注意：parity 按旧机制 fixture 不加载生产 action gate。它证明当前服务路径的
-确定性，不证明生产行动树或结局分布已平衡。harness 固定策略不做 reset 反制，
-新基线 6 种子全部 EXCLUSIONIST 收束是当前行为的确定性事实，不是分布验收；
-分布问题由结局平衡工作另行处理。
+确定性，不证明生产行动树或结局分布已平衡。锚点移除后固定策略不再自行收束，
+「撞 200 月护栏」是当前行为的确定性事实，不是分布验收；分布问题由结局平衡
+工作另行处理。
 
 比对模式（CI `acceptance` job 默认跑）：
 

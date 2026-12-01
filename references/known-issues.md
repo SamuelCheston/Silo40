@@ -155,6 +155,18 @@ legitimacy 轨迹改变（旧：6 种子恒为 1.000；新：0.9623–0.9698，�
 - 比对断言：`SILO40_PARITY_COMPARE=1 go test ./internal/service -run '^TestParityHarnessCompare$'`；
   漂移时打印 seed/字段/期望/实际并失败，CI `acceptance` job 默认执行。
 
+**2026-12-02 锚点移除后再基线（L1，`877db83`）**：`2e25119` 基线（`95b4af…`）
+在 Y130 终局锚点被移除后再次失效。锚点移除改变了终局收束，固定策略的 6 个种子
+不再于 93–95 月收束，而是全部跑到 harness 的 200 月上限并记为
+`NO_ENDING(max_months)`（year 139, month 2–4）。这是 ADR-0022「不设时长窗口」
+下 harness 的确定性事实；200 月是防死循环护栏，不是游戏长度。
+
+- 构建版本：`877db83`（2026-12-02，含 Y130 锚点移除合并）。
+- 新 SHA-256：`1aac499c1bd85da3adc6edb0dcbfe9ead784cd3dd7eb39c1a789525a950f6f48`
+  （转储 19505 字节，双跑 `cmp` 逐字节一致）。
+- 旧快照 `95b4afeff298ada2a5e5ab2c4e3ca4d58c4cb3023dd59b10c493e0f55d8442cb`
+  （19172 字节）已作废，不作为任何验收依据。
+
 **基线口径（[ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)）**：
 正式上线前 parity/轨迹基线不承担兼容义务——机制变化时旧基线可直接作废，
 重建是求当前正确的手段而非义务；「不保留两份都宣称有效的基准」与台账失效
