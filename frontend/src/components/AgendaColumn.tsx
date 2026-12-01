@@ -1,0 +1,328 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AgendaCardView, FragmentChoice, OptionView, Receipt } from '../game/types';
+import { SHARE_FLOOR, fmtOne } from '../game/derive';
+
+interface Props {
+  cards: AgendaCardView[];
+  slotsUsed: number;
+  slotLimit: number;
+  busy: boolean;
+  receipts: Record<string, Receipt>;
+  executedKeys: Set<string>;
+  onExecute: (
+    option: OptionView,
+    target: string | undefined,
+    fragments: string[],
+    usedFake: boolean,
+  ) => void;
+}
+
+export function AgendaColumn({
+  cards,
+  slotsUsed,
+  slotLimit,
+  busy,
+  receipts,
+  executedKeys,
+  onExecute,
+}: Props) {
+  const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
+  const [selected, setSelected] = useState<string>('');
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [fragments, setFragments] = useState<Record<string, string[]>>({});
+  const [fakeOpen, setFakeOpen] = useState<Record<string, boolean>>({});
+  const lastReceiptRef = useRef<HTMLDivElement | null>(null);
+  const newestReceiptKey = Object.keys(receipts).slice(-1)[0];
+
+  // 回执在动作卡内部；执行后把它滚进视野，避免玩家以为点击没反应。
+  useEffect(() => {
+    if (!newestReceiptKey) return;
+    lastReceiptRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [newestReceiptKey]);
+
+  // 默认展开第一张卡的第一项：玩家一进来就看见「谁去做」，而不是一张标题墙。
+  useEffect(() => {
+    if (allOptions.length === 0) return;
+    if (!allOptions.some((o) => o.key === selected)) {
+      setSelected(allOptions[0].key);
+    }
+  }, [allOptions, selected]);
+
+  const slotsExhausted = slotsUsed >= slotLimit;
+
+  const executeReason = (option: OptionView): string | null => {
+    if (busy) return '正在结算上一条指令';
+    if (executedKeys.has(option.key)) return '本月已写入这条指令';
+    if (slotsExhausted) return '本月指令已用尽——结束本月，或保留给下个月';
+    if (!option.enabled) return option.disabledReason || '当前状态不可执行';
+    if (option.targetType === 'DEPT' && !targets[option.key]) return '先选择一个部门';
+    if (option.targetType === 'RESOURCE' && !targets[option.key]) return '先选择一项资源';
+    if (option.action.action_type === 'SHARE_INFO' && (fragments[option.key] || []).length === 0) {
+      return '先选择至少一份要交出去的材料';
+    }
+    return null;
+  };
+
+  const toggleFragment = (key: string, id: string) => {
+    setFragments((prev) => {
+      const cur = prev[key] || [];
+      return { ...prev, [key]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
+    });
+  };
+
+  return (
+    <section className="panel agenda" aria-label="本月议程">
+      <div className="section-head">
+        <h2>本月议程</h2>
+        <span>
+          已写入 {slotsUsed}/{slotLimit} 条 · 未指派的议题不会自动办好
+        </span>
+      </div>
+
+      {cards.length === 0 && (
+        <div className="card">
+          <h3>这个月没有可提上桌的事</h3>
+          <p>结束本月，让世界自己走一步；下个月会有新的材料与风声进来。</p>
+        </div>
+      )}
+
+      {cards.map((card) => (
+        <div className="card" key={card.id} data-testid={`card-${card.id}`}>
+          <div className="card-kicker">{card.kicker}</div>
+          <h3>{card.title}</h3>
+          <p>{card.note}</p>
+          {card.options.map((option) => {
+            const isSelected = selected === option.key;
+            const receipt = receipts[option.key];
+            const isExecuted = executedKeys.has(option.key);
+            const reason = executeReason(option);
+            const target = targets[option.key];
+            const picked = fragments[option.key] || [];
+            return (
+              <div
+                key={option.key}
+                className={`opt-wrap ${isSelected ? 'open' : ''} ${isExecuted ? 'done' : ''}`}
+              >
+                <button
+                  className={`opt ${isSelected ? 'selected' : ''}`}
+                  onClick={() => setSelected(isSelected ? '' : option.key)}
+                  disabled={busy}
+                  data-testid={`option-${option.action.action_type}-${option.action.id}`}
+                >
+                  <span className="line1">
+                    <span className="label">{option.label}</span>
+                    <span className="band">
+                      {option.apCost} 行动点
+                      {option.durationMonths > 0 ? ` · 耗时 ${option.durationMonths} 月` : ' · 本月结算'}
+                      {isExecuted ? ' · 已写入' : ''}
+                    </span>
+                  </span>
+                  <span className="who">
+                    {option.enabled
+                      ? '交给部门执行；行动点由你承担。'
+                      : `当前不可执行：${option.disabledReason || '条件未满足'}`}
+                  </span>
+                </button>
+
+                {isSelected && (
+                  <div className="opt-body">
+                    {option.description && <p className="desc">{option.description}</p>}
+
+                    {option.targetType === 'DEPT' && (
+                      <div className="targets">
+                        <div className="targets-head">交给谁</div>
+                        <div className="chips">
+                          {option.targets.map((t) => (
+                            <button
+                              key={t.value}
+                              className={`choice ${target === t.value ? 'on' : ''} ${t.tone || ''}`}
+                              disabled={busy || t.disabled}
+                              title={t.disabledReason}
+                              onClick={() =>
+                                setTargets((prev) => ({ ...prev, [option.key]: t.value }))
+                              }
+                              data-testid={`target-${option.action.id}-${t.value}`}
+                            >
+                              <b>{t.label}</b>
+                              {t.note && <span>{t.note}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {option.targetType === 'RESOURCE' && (
+                      <div className="targets">
+                        <div className="targets-head">调拨哪一项</div>
+                        <div className="chips">
+                          {option.targets.map((t) => (
+                            <button
+                              key={t.value}
+                              className={`choice ${target === t.value ? 'on' : ''} ${t.tone || ''}`}
+                              disabled={busy}
+                              onClick={() =>
+                                setTargets((prev) => ({ ...prev, [option.key]: t.value }))
+                              }
+                              data-testid={`target-${option.action.id}-${t.value}`}
+                            >
+                              <b>{t.label}</b>
+                              {t.note && <span>{t.note}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {option.action.action_type === 'SHARE_INFO' && (
+                      <div className="targets">
+                        <div className="targets-head">
+                          交出去的材料 · 确信 ≥ {SHARE_FLOOR.toFixed(2)} 才够格
+                        </div>
+                        {option.fragments.length === 0 && (
+                          <div className="empty">
+                            你还没有可离手的材料。先用「探查」把同一份传闻问到确信 ≥{' '}
+                            {fmtOne(SHARE_FLOOR)}。
+                          </div>
+                        )}
+                        <div className="chips">
+                          {option.fragments.map((f) => (
+                            <FragmentChip
+                              key={f.id}
+                              f={f}
+                              on={picked.includes(f.id)}
+                              disabled={busy}
+                              onToggle={() => toggleFragment(option.key, f.id)}
+                              testId={`frag-${option.action.id}-${f.id}`}
+                            />
+                          ))}
+                        </div>
+                        {option.fakeFragments.length > 0 && (
+                          <>
+                            <button
+                              className="fake-toggle"
+                              onClick={() =>
+                                setFakeOpen((prev) => ({ ...prev, [option.key]: !prev[option.key] }))
+                              }
+                              data-testid={`fake-toggle-${option.action.id}`}
+                            >
+                              {fakeOpen[option.key] ? '收起未核实的传闻' : '把未核实的传闻也放进去（有风险）'}
+                            </button>
+                            {fakeOpen[option.key] && (
+                              <div className="chips">
+                                {option.fakeFragments.map((f) => (
+                                  <FragmentChip
+                                    key={f.id}
+                                    f={f}
+                                    on={picked.includes(f.id)}
+                                    disabled={busy}
+                                    onToggle={() => toggleFragment(option.key, f.id)}
+                                    testId={`frag-${option.action.id}-${f.id}`}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {reason && <div className="why">{reason}</div>}
+
+                    <div className="exec-row">
+                      <button
+                        className="exec"
+                        disabled={Boolean(reason)}
+                        onClick={() => {
+                          onExecute(
+                            option,
+                            target,
+                            picked,
+                            (option.fakeFragments || []).some((f) => picked.includes(f.id)),
+                          );
+                          // 交出去的材料立即清空，避免下一轮误指向上一批目标。
+                          setFragments((prev) => ({ ...prev, [option.key]: [] }));
+                        }}
+                        data-testid={`exec-${option.action.id}`}
+                      >
+                        {busy ? '结算中…' : isExecuted ? '已写入本月' : '写入本月指令'}
+                      </button>
+                      <span className="exec-note">执行后不可撤回</span>
+                    </div>
+
+                    {receipt && (
+                      <div ref={option.key === newestReceiptKey ? lastReceiptRef : undefined}>
+                        <ReceiptBlock receipt={receipt} />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function FragmentChip({
+  f,
+  on,
+  disabled,
+  onToggle,
+  testId,
+}: {
+  f: FragmentChoice;
+  on: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+  testId: string;
+}) {
+  const label =
+    typeof f.b === 'number'
+      ? `${f.label} · 确信 ${f.b.toFixed(2)}`
+      : `${f.label}${f.fake ? '（未核实）' : ''}`;
+  const tone = f.fake ? 'bad' : f.shareable ? 'ok' : 'warn';
+  return (
+    <button
+      className={`choice frag ${on ? 'on' : ''} ${tone}`}
+      onClick={onToggle}
+      disabled={disabled}
+      title={f.fake ? '不在你手里：投递会大幅抬高怀疑并降低接收率' : f.shareable ? '确信够格，可以作为事实交出去' : '仍是私人猜测，未达到 0.30'}
+      data-testid={testId}
+    >
+      {label}
+    </button>
+  );
+}
+
+function ReceiptBlock({ receipt }: { receipt: Receipt }) {
+  return (
+    <div className={`receipt ${receipt.kind}`} data-testid="receipt">
+      <div className="receipt-head">
+        <b>{receipt.title}</b>
+        {receipt.timeAdvanced && <span>时间已推进至 {receipt.timeAdvanced}</span>}
+      </div>
+      <div className="receipt-msg">{receipt.message}</div>
+      {receipt.deltas.length > 0 && (
+        <div className="deltas">
+          {receipt.deltas.map((d) => (
+            <span key={d.label} className={`delta ${d.tone}`}>
+              {d.label} {d.from} → <b>{d.to}</b>
+            </span>
+          ))}
+        </div>
+      )}
+      {receipt.stories.length > 0 && (
+        <div className="receipt-stories">
+          {receipt.stories.slice(0, 3).map((s, i) => (
+            <span key={`${s.title}-${i}`}>
+              {s.silo ? `[${s.silo}] ` : ''}
+              {s.title}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
