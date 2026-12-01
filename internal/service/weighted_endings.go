@@ -78,8 +78,11 @@ type endingWeightConfig struct {
 	PlayerBase                  endingOutcomeWeights
 	PlayerPerPrestige           endingOutcomeWeights
 	PlayerPerFragment           endingOutcomeWeights
-	PlayerPerPropaganda         endingOutcomeWeights
-	PlayerPerSpilloverSilo      endingOutcomeWeights
+	// DepartmentPerPropaganda：宣传贡献改由平民部门承载。玩家动作只把
+	// PropagandaLevel/恐慌/印记写进部门，分数按部门逐条计，不再读玩家自身
+	// 的 PropagandaLevel (28-player-as-shadow P2 修正)。
+	DepartmentPerPropaganda endingOutcomeWeights
+	PlayerPerSpilloverSilo  endingOutcomeWeights
 	// PlayerEscapeGroupQuality (16 Layer 2)：逃出群体质量作为玩家贡献项。
 	// 只对合格候选计分 (pool 过滤)——资格仍只读群体存续，质量不是第二道资格门。
 	PlayerEscapeGroupQuality endingOutcomeWeights
@@ -120,7 +123,7 @@ var defaultEndingWeightConfig = endingWeightConfig{
 	// 值，是因为 beliefCoverageFactCount 是期末快照 (零输入的初始信念往往
 	// 仍在板上)，不能当成累计努力；宣传/外溢/群体质量是累计或事件事实。
 	PlayerPerFragment:        endingOutcomeWeights{Information: 0.05, Exclusionist: 0.02},
-	PlayerPerPropaganda:      endingOutcomeWeights{Rebellion: 0.4, Exclusionist: 0.3},
+	DepartmentPerPropaganda:  endingOutcomeWeights{Rebellion: 0.4, Exclusionist: 0.3},   // 与旧玩家项同斜率，但按部门 PropagandaLevel 计。
 	PlayerPerSpilloverSilo:   endingOutcomeWeights{Information: 0.5, Exclusionist: 0.5}, // G7: each distinct silo reached by station-originated signals.
 	PlayerEscapeGroupQuality: endingOutcomeWeights{Rebellion: 2.0, Exclusionist: 1.5},   // TODO(balance): 群体质量 (组合事实 0-1) 的 REBELLION 加权。
 	FactionPerInfluence: endingOutcomeWeights{
@@ -618,6 +621,23 @@ func personalRuleEligible(station *model.Silo) (bool, string) {
 //	weighting restricted to the pool; P3 fixed tie-break order. A nil result
 //	keeps the engine's status untouched; Selected == "" means "no qualified
 //	candidate — continue simulating" and the engine clears the request.
+//
+// commonerPropagandaDepartments 返回"正在替玩家说话"的平民部门：它们被宣传
+// 写入了思潮 (PropagandaLevel>0)，结局分按部门逐条计入。
+func commonerPropagandaDepartments(station *model.Silo) []*model.Profession {
+	var out []*model.Profession
+	if station == nil {
+		return out
+	}
+	for i := range station.Professions {
+		prof := &station.Professions[i]
+		if prof.ClassType == "COMMONER" && prof.PropagandaLevel > 0 {
+			out = append(out, prof)
+		}
+	}
+	return out
+}
+
 func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Agent) *model.EndingDecision {
 	if station == nil || agent == nil {
 		return nil
@@ -795,7 +815,6 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	// 信念门后贡献仍只有零点几分，会被 Silo 1 存续期的 EXCLUSIONIST 固定贡献
 	// 以毫厘压过 (职业横评 Mechanical-40：3.985 vs 3.996)。
 	accumulator.add("player", playerID, agent.Name, config.PlayerPerFragment, float64(beliefCoverageFactCount(station)))
-	accumulator.add("player", playerID, agent.Name, config.PlayerPerPropaganda, agent.PropagandaLevel)
 	accumulator.add("player", playerID, agent.Name, config.PlayerPerSpilloverSilo, float64(s.spilloverSiloCount(station.ID)))
 	// 16 Layer 2：群体质量 (老人/伤者/工匠/领头人的组合事实) 作为玩家贡献项。
 	// add() 只对 pool 内候选计分——无存续群体时 REBELLION 不在 pool，质量
@@ -833,6 +852,13 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 		openIdeology := resident.Ideologies[model.IdeologyProForeign]
 		accumulator.add("resident", id, resident.Name, config.ResidentPerOpenIdeology, resident.Influence*openIdeology)
 		accumulator.add("resident", id, resident.Name, config.ResidentPerAmbition, resident.Influence*resident.Ambition)
+	}
+
+	// 28 篇 P2 修正：宣传分按平民部门逐条计。贡献列表直接点名是哪个部门在
+	// 替玩家说话；玩家自己的 PropagandaLevel 不再进入分数。
+	for _, prof := range commonerPropagandaDepartments(station) {
+		id := fmt.Sprintf("profession:%d", prof.ID)
+		accumulator.add("department", id, prof.Name, config.DepartmentPerPropaganda, prof.PropagandaLevel)
 	}
 
 	// Silo 1 contributes external structural conditions. Its TIME weight only

@@ -800,6 +800,8 @@ export namespace model {
 	    ambition: number;
 	    influence: number;
 	    propaganda_level: number;
+	    player_imprint: number;
+	    channel_imprint: number;
 	    traits?: string[];
 	    relics?: Relic[];
 	    // Go type: time
@@ -828,6 +830,8 @@ export namespace model {
 	        this.ambition = source["ambition"];
 	        this.influence = source["influence"];
 	        this.propaganda_level = source["propaganda_level"];
+	        this.player_imprint = source["player_imprint"];
+	        this.channel_imprint = source["channel_imprint"];
 	        this.traits = source["traits"];
 	        this.relics = this.convertValues(source["relics"], Relic);
 	        this.updated_at = this.convertValues(source["updated_at"], null);

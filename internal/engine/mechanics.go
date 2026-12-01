@@ -939,6 +939,7 @@ func (e *GameEngine) ApplyMutation(silo *model.Silo, agent *model.Agent, actorRe
 		if actorRef.Kind == ActorPlayer && connectionTarget != nil && actor != nil {
 			if applied := actor.GetConnection(connectionTarget.ID) - connectionBefore; applied > 0 {
 				addPlayerImprint(connectionTarget, applied*playerImprintPerConnection)
+				addChannelImprint(connectionTarget, applied*playerImprintPerConnection)
 			}
 		}
 	case "actor_fragment_add":
@@ -1014,6 +1015,12 @@ func (e *GameEngine) ApplyMutation(silo *model.Silo, agent *model.Agent, actorRe
 		e.applyResourceNetBalanceSet(silo, mutation.Resource, mutation.Value)
 	case "cohort_ideology_delta_all":
 		e.applyCohortIdeologyDeltaAll(silo, mutation)
+	case "player_propaganda_spread":
+		// 28 篇 P2 修正：宣传不再只写玩家自己的 propaganda_level，而是把
+		// 力度/恐慌/印记落到平民部门；结局分从这些部门读，玩家不再直接投票。
+		if actorRef.Kind == ActorPlayer {
+			applyPlayerPropagandaSpread(silo, mutation.Value)
+		}
 	case "cohort_ideology_delta":
 		e.applyCohortIdeologyDelta(silo, mutation)
 	case "sync_profession_ideologies_from_cohorts":

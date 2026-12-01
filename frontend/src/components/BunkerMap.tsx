@@ -188,6 +188,18 @@ export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMa
                                     </HStack>
                                 </VStack>
 
+                                <VStack align="stretch" gap={1}>
+                                    <Text fontSize="2xs" color="gray.500" textTransform="uppercase" fontWeight="bold">Your Influence</Text>
+                                    <HStack>
+                                        <Text fontSize="xs" fontWeight="bold" w="40px" color={(selectedDept.channel_imprint || 0) > 0.5 ? "purple.600" : "gray.700"}>
+                                            {((selectedDept.channel_imprint || 0) * 100).toFixed(1)}%
+                                        </Text>
+                                        <ProgressRoot value={(selectedDept.channel_imprint || 0) * 100} max={100} w="full" size="xs" colorPalette="purple">
+                                            <ProgressBar />
+                                        </ProgressRoot>
+                                    </HStack>
+                                </VStack>
+
                                 <Box bg="gray.50" p={3} borderRadius="md" border="1px solid" borderColor="gray.100">
                                     <Text fontSize="xs" fontWeight="bold" mb={3} color="gray.700" borderBottom="1px solid" borderColor="gray.200" pb={1}>IDEOLOGIES</Text>
                                     <VStack align="stretch" gap={3}>

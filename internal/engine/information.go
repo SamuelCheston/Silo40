@@ -638,6 +638,48 @@ func ApplyPermeation(silo *model.Silo, cfg InformationConfig) {
 		residentPermeationRate = 0.12
 		residentPermeationCap  = 0.80
 	)
+	// 部门→居民：关键居民会从自己所属部门的成熟事实里获知真相。这是《共证》
+	// 居民接受层的结构性入口——此前居民只能靠发布证据/熟人链拿信念，部门
+	// 灌满完全不影响居民，INFORMATION 因此结构性不可达。只让 Matured 事实
+	// 下沉，且目标浓度取部门 B 的 0.9 倍，弱事实不会瞬移到居民层。
+	deptByID := make(map[uint]*model.Profession, len(silo.Professions))
+	deptByName := make(map[string]*model.Profession, len(silo.Professions))
+	for i := range silo.Professions {
+		prof := &silo.Professions[i]
+		deptByID[prof.ID] = prof
+		deptByName[prof.Name] = prof
+	}
+	for i := range silo.Residents {
+		resident := &silo.Residents[i]
+		if !resident.Alive || resident.Influence <= 0 {
+			continue
+		}
+		dept := deptByID[resident.ProfessionID]
+		if dept == nil {
+			dept = deptByName[resident.Profession]
+		}
+		if dept == nil {
+			continue
+		}
+		for j := range dept.Beliefs {
+			src := dept.Beliefs[j]
+			if !src.Matured || IsLeakFact(src.FactID) || IsFactionFact(src.FactID) {
+				continue
+			}
+			target := src.B * 0.9
+			if target > residentPermeationCap {
+				target = residentPermeationCap
+			}
+			belief := EnsureBeliefIn(&resident.Beliefs, src.FactID)
+			if belief == nil || belief.B >= target {
+				continue
+			}
+			belief.B += (target - belief.B) * residentPermeationRate
+			if belief.B > residentPermeationCap {
+				belief.B = residentPermeationCap
+			}
+		}
+	}
 	if len(silo.PublicEvidence) == 0 {
 		return
 	}

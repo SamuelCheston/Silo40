@@ -43,6 +43,7 @@
 | [10-it-control-credibility.md](./10-it-control-credibility.md) | 幕后威势、二元关键联盟、处置规程、三方附着、分层确信、检测分类与可打穿平衡目标（已拆分为同名子目录，本文件为索引） | IT/Judicial/Mayor、信息、隐蔽维护与介入机制设计 |
 | [12-ending-system-design.md](./12-ending-system-design.md) | 三条胜利路线、好／中性／坏结局谱系、资格闸、互斥排序与四类主体仲裁 | 结局定名、结局判定与多实体加权设计 |
 | [28-player-as-shadow-design.md](./28-player-as-shadow-design.md) | 玩家即影子：以 NPC 承载玩家影响、取消玩家独立计分、五类 NPC 的渗透路径与分期落地 | 结局归因改造、NPC 决策渗透与"存在感"表达设计 |
+| [30-shadow-contract-verification.md](./30-shadow-contract-verification.md) | 「玩家即影子」契约的同种子 A/B 实测：动作影响表、界面可察觉性、死动作清单、印记通道的实际效果与可修点 | 判断影子契约成立范围；改印记/宣传/事实传播前的证据基线 |
 | [13-ideology-axes-design.md](./13-ideology-axes-design.md) | 五条二元思潮轴、复合族命名、开放联盟、玩家推动与自然漂移、TIME 资格映射 | 思潮系统、派系聚类、行动影响与结局资格设计 |
 | [14-faction-power-design.md](./14-faction-power-design.md) | 群星派系机制拆解、无代议机构的影响形态、本作派系生成规则与七个权力挂载节点 | 派系生成、满意/积怨计量、议程与街头压力设计 |
 | [16-preparation-outcome-design.md](./16-preparation-outcome-design.md) | 逃跑与外溢的准备度账本、容量门＋侧面结算换算、失败与部分成功分级、与仲裁的接口和分层落地 | 逃离模型与外溢模型的准备侧输入、防护服/补给/信道等准备状态设计 |
