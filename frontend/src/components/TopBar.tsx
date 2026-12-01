@@ -29,11 +29,19 @@ export function TopBar({
   const archetype = state?.silo?.archetype;
   const horizon = state?.ending_horizon;
   const horizonMonths = Number(horizon?.months_to_horizon ?? -1);
+  const horizonSource = String(horizon?.ending_horizon_source || 'none');
+  // confidence: hard | estimated | none；旧快照没有该字段时按 estimated 兼容。
+  const horizonConfidence = String(
+    horizon?.ending_horizon_confidence ||
+      (horizon?.ending_horizon_estimated ? 'estimated' : 'hard'),
+  );
+  const horizonOverdue = Boolean(horizon?.ending_horizon_overdue);
+  // 已越过阈值时 months_to_horizon=-1，但仍要提示"等待结算"，不能视为无收束。
   const showHorizon =
     Boolean(horizon) &&
-    String(horizon.ending_horizon_source || 'none') !== 'none' &&
-    String(horizon.ending_horizon_source || '') !== 'resolved' &&
-    horizonMonths >= 0 &&
+    horizonSource !== 'none' &&
+    horizonSource !== 'resolved' &&
+    (horizonOverdue || horizonMonths > 0) &&
     !state?.silo?.victory_status;
   return (
     <header className="topbar">
@@ -44,14 +52,16 @@ export function TopBar({
         {typeof seed === 'number' ? <span className="seed">种子 {seed}</span> : null}
         {showHorizon ? (
           <span
-            className={`horizon ${horizon.ending_horizon_source || 'warn'}`}
+            className={`horizon ${horizon.ending_horizon_source || 'warn'}${
+              horizonOverdue ? ' overdue' : ''
+            }`}
             title={String(horizon.ending_horizon_label || '')}
             data-testid="ending-horizon"
           >
-            {horizonMonths > 0
-              ? `还剩 ${horizonMonths} 月自然收束`
-              : '本月可能自然收束'}
-            {horizon.ending_horizon_estimated ? '（估算）' : ''}
+            {horizonOverdue
+              ? '已越过收束阈值，等待结算'
+              : `还剩 ${horizonMonths} 月自然收束`}
+            {!horizonOverdue && horizonConfidence === 'estimated' ? '（估算）' : ''}
           </span>
         ) : null}
       </div>

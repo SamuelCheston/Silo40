@@ -520,3 +520,50 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
 
 - 未改 Go、未跑全量 Go 测试；Wails 绑定为手工补齐，桌面壳重打包仍未验证。
 - 所有新展示都来自引擎只读投影；没有在前端生成局势、后果或结局原因。
+
+## 12. 接引擎第三次只读补丁（9176b1e）
+
+### 12.1 合并与范围
+
+- `git merge origin/feat/l3-engine-readonly`（`9176b1e`），合并提交 `b4faec9`。
+- 只改 `frontend/` 与本文档，未改 Go、未跑全量 Go 测试。
+
+### 12.2 结局地平线：confidence / overdue
+
+`EndingHorizon` 新增两个字段：
+
+- `ending_horizon_confidence`：`hard` | `estimated` | `none`。
+- `ending_horizon_overdue`：阈值已越过但引擎尚未结算；此时
+  `months_to_horizon=-1`，不再把 0 当倒计时。
+
+顶栏（`data-testid="ending-horizon"`）改为：
+
+- `overdue=true` → 「已越过收束阈值，等待结算」，不显示任何月份。
+- `months_to_horizon>0` → 「还剩 N 月自然收束」；仅
+  `confidence=estimated` 追加「（估算）」，`hard` 不追加。
+- `source=none/resolved`、`months_to_horizon<=0` 且非 overdue 时隐藏。
+- 旧快照缺 `confidence` 时回退到 `ending_horizon_estimated`。
+
+### 12.3 事件历史：恢复真实翻页
+
+新局事件 ID 现在由引擎在 append 时分配、严格递增，`has_more` 与
+`next_before_event_id` 可用。前端已删除「一次取回更多记录」兜底按钮与
+`loadAllHistory`，只保留「再往前看 12 条」的正常游标翻页。
+
+### 12.4 浏览器验收
+
+- 正数：`months_to_horizon=1`、`confidence=estimated` →
+  「还剩 1 月自然收束（估算）」。
+- 越过阈值：`months_to_horizon=-1`、`overdue=true` →
+  「已越过收束阈值，等待结算」；不再出现「本月可能自然收束」。
+- 分页：首屏 8 条（`has_more=true`、`next_before_event_id=7`），点击后
+  8 → 16 条；接口侧 `before_event_id=7&limit=12` 返回 6 条且
+  `has_more=false`，无重复、无丢条。
+- 页面无 `load-all-history` 按钮，翻页过程无报错 toast。
+
+### 12.5 对 11.4 问题单的收敛
+
+- 11.4 第 1 条（事件 ID=0 / 游标失效）与第 2 条（0 月倒计时噪音）已由
+  `9176b1e` 修复，本节验收通过。
+- 11.4 第 3 条（分享→延迟排期的真实夹具与 `source_action` 传播）仍待
+  引擎侧补样本；界面侧接入代码已就位，不再用前端推算替代。

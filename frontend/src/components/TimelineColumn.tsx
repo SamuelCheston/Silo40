@@ -22,10 +22,8 @@ interface Props {
   history: Raw[];
   monthKey: string;
   historyHasMore: boolean;
-  historyExpanded: boolean;
   historyLoading: boolean;
   onLoadMoreHistory: () => void;
-  onLoadAllHistory: () => void;
   suspicion: number;
   busy: boolean;
   clientKind: 'engine' | 'debug';
@@ -48,10 +46,8 @@ export function TimelineColumn({
   history,
   monthKey,
   historyHasMore,
-  historyExpanded,
   historyLoading,
   onLoadMoreHistory,
-  onLoadAllHistory,
   suspicion,
   busy,
   clientKind,
@@ -316,15 +312,6 @@ export function TimelineColumn({
             data-testid="load-more-history"
           >
             {historyLoading ? '读取中…' : '再往前看 12 条'}
-          </button>
-        ) : !historyExpanded && recentEvents.length > 0 ? (
-          <button
-            className="tl-more"
-            onClick={onLoadAllHistory}
-            disabled={historyLoading}
-            data-testid="load-all-history"
-          >
-            {historyLoading ? '读取中…' : '一次取回更多记录'}
           </button>
         ) : null}
       </div>
