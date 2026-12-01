@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2140 1300" role="img" aria-label="Silo 40">
+  <title>Silo 40 stacked lockup</title>
+  <path d="M 800 40 V 720 H 960 V 580 H 1080 V 440 H 1200 V 300 H 1360 V 40" fill="none" stroke="#B87333" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1080" cy="160" r="40" fill="#16181B"/>
+  <path d="M 260 940 C 200 940, 80 940, 40 960 C 20 1000, 80 1060, 140 1080 C 200 1100, 260 1160, 240 1220 C 220 1260, 100 1260, 40 1260" fill="none" stroke="#16181B" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 420 940 V 1260" fill="none" stroke="#16181B" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 580 940 V 1260 H 780" fill="none" stroke="#16181B" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="1060" cy="1100" rx="120" ry="160" fill="none" stroke="#16181B" stroke-width="64"/>
+  <path d="M 1680 940 L 1540 1120 H 1740 M 1680 940 V 1260" fill="none" stroke="#16181B" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="2000" cy="1100" rx="100" ry="160" fill="none" stroke="#16181B" stroke-width="64"/>
+</svg>
