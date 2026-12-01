@@ -58,12 +58,22 @@ type escapeRecord struct {
 	Reason       string             `json:"reason,omitempty"`
 
 	// Chain milestones (calendar months from game start).
-	WillingnessMonth int `json:"willingness_month,omitempty"`
-	UndergroundMonth int `json:"underground_month,omitempty"`
-	WindowMonth      int `json:"window_month,omitempty"`
-	AdvanceDispatch  int `json:"advance_dispatch_month,omitempty"`
-	AdvanceReport    int `json:"advance_report_month,omitempty"`
-	LaunchMonth      int `json:"launch_month,omitempty"`
+	WillingnessMonth int     `json:"willingness_month,omitempty"`
+	UndergroundMonth int     `json:"underground_month,omitempty"`
+	WindowMonth      int     `json:"window_month,omitempty"`
+	WindowCapacity   int     `json:"window_capacity,omitempty"`
+	WindowSurvivable int     `json:"window_survivable_capacity,omitempty"`
+	WindowSupplies   float64 `json:"window_supplies,omitempty"`
+	WindowPlan       float64 `json:"window_plan,omitempty"`
+	WindowRouteCap   float64 `json:"window_route_cap,omitempty"`
+	WindowOrgCap     float64 `json:"window_org_cap,omitempty"`
+	WindowSuitCap    float64 `json:"window_suit_cap,omitempty"`
+	LaunchRouteCap   float64 `json:"launch_route_cap,omitempty"`
+	LaunchOrgCap     float64 `json:"launch_org_cap,omitempty"`
+	LaunchSuitCap    float64 `json:"launch_suit_cap,omitempty"`
+	AdvanceDispatch  int     `json:"advance_dispatch_month,omitempty"`
+	AdvanceReport    int     `json:"advance_report_month,omitempty"`
+	LaunchMonth      int     `json:"launch_month,omitempty"`
 
 	// Stance history: every re-evaluation with its draw.
 	Stances            []escapeStanceBeat `json:"stances"`
@@ -212,6 +222,15 @@ func (r *escapeRunner) snapshot() {
 		case "special:escape_window_open":
 			r.window = true
 			r.rec.WindowMonth = r.month()
+			prep := silo.EscapePrep
+			r.rec.WindowCapacity = prep.Capacity
+			r.rec.WindowSurvivable = prep.SurvivableCapacity
+			r.rec.WindowSupplies = prep.SuppliesPacked
+			r.rec.WindowPlan = prep.PlanCompleteness
+			parts := computeEscapeCapacity(silo, "", "")
+			r.rec.WindowRouteCap = parts.RouteCap
+			r.rec.WindowOrgCap = parts.OrgCap
+			r.rec.WindowSuitCap = parts.SuitCap
 		case "player_actions:advance_party_dispatch":
 			r.rec.AdvanceDispatch = r.month()
 		case "crisis:advance_party_report":
@@ -620,8 +639,12 @@ func (r *escapeRunner) settle() {
 		var capacity, departed, survivors int
 		var surviving, fragile bool
 		var mayorStance, itStance, notes string
-		if _, err := fmt.Sscanf(r.rec.SettlementLog,
-			"%*s %*s [EscapeSettlement] 容量=%d 出发=%d 幸存=%d 存续=%t 脆弱=%t 立场(市长/IT)=%s 备注=%s",
+		log := r.rec.SettlementLog
+		if idx := strings.Index(log, "[EscapeSettlement] "); idx >= 0 {
+			log = log[idx+len("[EscapeSettlement] "):]
+		}
+		if _, err := fmt.Sscanf(log,
+			"容量=%d 出发=%d 幸存=%d 存续=%t 脆弱=%t 立场(市长/IT)=%s 备注=%s",
 			&capacity, &departed, &survivors, &surviving, &fragile, &mayorStance, &itStance, &notes); err == nil {
 			r.rec.Capacity = capacity
 			if notes != "" && notes != "[]" {
@@ -692,6 +715,25 @@ func (r *escapeRunner) playLine(level string) {
 			break
 		}
 
+		// 内容层开窗与 runner 缓存可能差一个月：先同步，避免把开窗月
+		// 误判成准备期而在窗口里执行保障动作（会先落终局）。
+		if !r.window && contentTriggered(svc, "special:escape_window_open") {
+			r.window = true
+			r.rec.WindowMonth = r.month()
+		}
+
+		// 保障动作已在准备期解锁：bedrock/rift 必须在开窗前谈下保障，
+		// 否则窗口内再做会被终局仲裁抢先落下《深闭》/《断层》。荒年线
+		// 保持原有窗口内路径（famineTermsSettled）。
+		if !r.window && svc.silo.Archetype != engine.ArchetypeFamine &&
+			!r.guaranteeDone && r.cardEnabled("ESCAPE_NEGOTIATION_GUARANTEE") &&
+			svc.agent.ActionPoints >= 6 {
+			r.stanceTrigger = "guarantee"
+			if r.execute("negotiation_guarantee", r.playerEvent("ESCAPE_NEGOTIATION_GUARANTEE")) {
+				r.guaranteeDone = true
+			}
+		}
+
 		// Survival duty, endgame form: with energy at 0 the silo limps on for
 		// years, but the fracture point of no return reads Energy <= 0 AND
 		// rebellion >= 0.9 — and crises evaluate during passTime, BEFORE that
@@ -708,15 +750,32 @@ func (r *escapeRunner) playLine(level string) {
 		// 危机在 passTime 内先评估，等到 0.85 再补已经来不及。rebellion
 		// 0.60–0.72 这一段是窗口前唯一不挤占发射月的空档，用它把 Energy
 		// 垫到 1500 以上；裂隙档同样享受这段缓冲（它在发射前，不是窗口月）。
-		preWindowBuffer := !r.launched && !r.window && svc.silo.Rebellion >= 0.60 && svc.silo.Rebellion < 0.72
-		riftPreLaunch := svc.silo.Archetype == engine.ArchetypeRift && !r.launched
-		// 窗口月不再跑生存值班：overhaul 的 duration 会吃掉整个窗口月，把满筹备
-		// 的发射推到断裂带之后 (实测 full 在 126-10 窗口月只做了 overhaul，
-		// 126-11 rebellion=1 直接 FRACTURE)。发射优先级高于补能，窗口前的
-		// 缓冲负责把 Energy 垫高，窗口月交给发射。
-		needsEnergy := !r.window &&
-			(preWindowBuffer || (!riftPreLaunch && svc.silo.Rebellion >= 0.85)) &&
-			resourceAmount(svc.silo, "Energy") < 1500
+		// 窗口前缓冲：按"距窗口还有多少个月 + 能量缺口"触发机械大修，
+		// 不再挂在 rebellion 0.85 的断裂带上（那已经是断裂之后）。
+		// 每次大修 +500 Energy 且 duration>0 吃掉一个月，所以按
+		// ceil(gap/500)+2 的提前量开修；窗口月本身不修，留给发射。
+		energyNow := resourceAmount(svc.silo, "Energy")
+		windowMonth := 126*12 + 1
+		nowMonth := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
+		monthsToWindow := windowMonth - nowMonth
+		if monthsToWindow < 0 {
+			monthsToWindow = 0
+		}
+		gap := 1500 - energyNow
+		overhaulsNeeded := 0
+		if gap > 0 {
+			overhaulsNeeded = int((gap + 499) / 500)
+		}
+		needsEnergy := false
+		if svc.silo.Archetype == engine.ArchetypeFamine {
+			// 荒年线保持原有窗口前缓冲口径，避免改坏已验收的荒年局。
+			preWindowBuffer := !r.launched && !r.window && svc.silo.Rebellion >= 0.60 && svc.silo.Rebellion < 0.72
+			needsEnergy = !r.window && preWindowBuffer && energyNow < 1500
+		} else {
+			// 裂隙不再显式跳过发射前补能：只要窗口临近且有缺口，就按
+			// 真实大修把 Energy 垫过断裂线。
+			needsEnergy = !r.window && energyNow < 1500 && monthsToWindow <= overhaulsNeeded+2
+		}
 		if needsEnergy && svc.agent.ActionPoints >= 18 {
 			r.execute("mechanical_overhaul", model.AgentAction{Type: model.ActionProfession, ProfessionAction: "MECHANICAL_OVERHAUL"})
 		}
@@ -774,6 +833,12 @@ func (r *escapeRunner) playLine(level string) {
 					minimumLaunchSuits = 20
 				}
 				ready := false
+				// 可存活容量是发射门 (机制侧 available 门)；门一开就走，
+				// 不再用防护服件数/原型分支二次卡发射。荒年仍保留下方
+				// 20 套的最低成规模约束。
+				if r.cardEnabled("ESCAPE_DEPARTURE_LAUNCH") && prep.SurvivableCapacity >= outsideMinGroupSize {
+					ready = true
+				}
 				// 裂隙 (19 §6.2)：波动放大让叛乱在窗口开启当月就冲进断裂带
 				// (>=0.85)，下一个月 passTime 即越过 0.9。服库蓄积 (+4/月)
 				// 跑不赢断裂时钟，所以裂隙满筹备在断裂带内出发，不再囤积：
@@ -813,6 +878,10 @@ func (r *escapeRunner) playLine(level string) {
 				if ready && prep.SuppliesPacked >= 50 && prep.PlanCompleteness >= 0.5 {
 					r.stanceTrigger = "launch"
 					r.rec.LedgerAtLaunch = svc.silo.EscapePrep
+					launchParts := computeEscapeCapacity(svc.silo, "", "")
+					r.rec.LaunchRouteCap = launchParts.RouteCap
+					r.rec.LaunchOrgCap = launchParts.OrgCap
+					r.rec.LaunchSuitCap = launchParts.SuitCap
 					if r.execute("departure_launch", r.playerEvent("ESCAPE_DEPARTURE_LAUNCH")) {
 						r.launched = true
 						r.rec.LaunchMonth = r.month()

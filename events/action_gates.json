@@ -437,9 +437,9 @@
     },
     {
       "id": "ESCAPE_NEGOTIATION_GUARANTEE",
-      "unlock": { "event_completed": "special:escape_window_open" },
+      "unlock": { "event_completed": "special:route_confirmed" },
       "available": {},
-      "reason": "需要撤离窗口打开（开窗后顶层才开始重新掂量立场）"
+      "reason": "需要已确认撤离路线（准备期即可向顶层递出保障清单）"
     },
     {
       "id": "ESCAPE_DEPARTURE_LAUNCH",
@@ -454,8 +454,8 @@
           }
         ]
       },
-      "available": {},
-      "reason": "需要撤离窗口打开并已选定开窗方式（R-D）"
+      "available": { "metric": "escape_survivable_capacity", "min": 5 },
+      "reason": "需要撤离窗口打开、已选定开窗方式（R-D），且当前班底是可存活容量（capacity 过最小规模、人均补给与组织阈值）"
     },
     {
       "id": "ESCAPE_PREP_SUIT_REPAIR",

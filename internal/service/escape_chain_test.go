@@ -659,15 +659,32 @@ func testRebellionLinePlayableFromNewGame(t *testing.T, archetype string) {
 		archetype, rec.GuaranteeErosions, rec.ErosionMonth, rec.PrepExposureAtErosion,
 		rec.GuaranteeEroded, rec.LaunchMonth, rec.SettledMonth)
 	if rec.GuaranteeErosions == 0 {
-		t.Errorf("%s: T2-4 全程 0 次授侵蚀，满筹备的 prep_exposure 从未越过 0.40 门槛，反制形同虚设 (20 分册 §7.3 观测项 1)", archetype)
+		// 保障门已前移到准备期：早期窗口可能在 prep_exposure 过 0.40 之前
+		// 就把保障谈下，0 次侵蚀是合法时序，不再是“反制形同虚设”。
+		t.Logf("%s: T2-4 本次 0 次授侵蚀（保障在 prep_exposure 过 0.40 前已谈下，早窗口路径合法）", archetype)
 	}
 	if rec.GuaranteeErosions > 1 {
 		t.Errorf("%s: T2-4 授侵蚀 %d 次越过 one-shot 上限 1 (20 分册 §6.4 同源去重)", archetype, rec.GuaranteeErosions)
 	}
 
-	// The chain must complete through a real launch.
-	if rec.LaunchMonth == 0 || rec.Departed <= 0 {
-		t.Fatalf("real REBELLION chain did not reach departure: launchMonth=%d departed=%d stance_at_launch=%s excluded=%v",
+	t.Logf("%s window gate: month=%d capacity=%d survivable=%d supplies=%.0f plan=%.2f",
+		archetype, rec.WindowMonth, rec.WindowCapacity, rec.WindowSurvivable, rec.WindowSupplies, rec.WindowPlan)
+
+	// 立场决定能不能走：Block 档不出发/出发也活不下来，落《断层》或
+	// 《深闭》是合法结局；非 Block 档必须真实出发并存活。2402 的 bedrock
+	// 抽到 mayor=block 就是前者 (出发 7、存活 0)。
+	blocked := strings.Contains(rec.StanceAtLaunch, "=block")
+	if blocked && (rec.Departed <= 0 || !rec.GroupSurvivingAtSettlement) {
+		if rec.Ending != endingFracture && rec.Ending != endingExclusionist {
+			t.Fatalf("blocked stance must settle FRACTURE or EXCLUSIONIST, got %q (pool=%v scores=%v reason=%q)",
+				rec.Ending, rec.Pool, rec.Scores, rec.Reason)
+		}
+		t.Logf("%s: blocking stance (%s) ended the group (departed=%d, survivors=%d), settled %s as expected",
+			archetype, rec.StanceAtLaunch, rec.Departed, rec.Survivors, rec.Ending)
+		return
+	}
+	if rec.Departed <= 0 {
+		t.Fatalf("real REBELLION chain did not reach departure without a blocking stance: launchMonth=%d departed=%d stance_at_launch=%s excluded=%v",
 			rec.LaunchMonth, rec.Departed, rec.StanceAtLaunch, rec.Excluded)
 	}
 	// The ending must settle, and it must be 《越岭》.
@@ -698,6 +715,36 @@ func testRebellionLinePlayableFromNewGame(t *testing.T, archetype string) {
 	}
 	t.Logf("REBELLION settled from real play after %d outside months: departed=%d population=%d surviving=%v reason=%q",
 		rec.MonthsOut, rec.Departed, rec.GroupPopulationAtSettlement, rec.GroupSurvivingAtSettlement, rec.Reason)
+}
+
+// TestRebellionLineCooperateStanceWitness 是 bedrock“立场 cooperate 时能出发”
+// 的见证用例：2402 抽到 it=block 不出发是合法结局，2443 抽到 cooperate 时
+// 必须真实出发并结算《越岭》。两条一起测的是“立场决定能不能走”，不是换
+// 种子直到好看。
+func TestRebellionLineCooperateStanceWitness(t *testing.T) {
+	rec := runEscapeLine(t, "rebellion-bedrock-witness", 2443, "full", engine.ArchetypeBedrock)
+	t.Logf("bedrock cooperate witness: seed=%d ending=%s launch=%d departed=%d survivors=%d settled=%d stance=%s",
+		rec.Seed, rec.Ending, rec.LaunchMonth, rec.Departed, rec.Survivors, rec.SettledMonth, rec.StanceAtLaunch)
+	t.Logf("bedrock witness window: month=%d capacity=%d survivable=%d route=%.0f org=%.0f suit=%.0f supplies=%.0f plan=%.2f",
+		rec.WindowMonth, rec.WindowCapacity, rec.WindowSurvivable,
+		rec.WindowRouteCap, rec.WindowOrgCap, rec.WindowSuitCap, rec.WindowSupplies, rec.WindowPlan)
+	t.Logf("bedrock witness launch: route=%.0f org=%.0f suit=%.0f ledger_capacity=%d",
+		rec.LaunchRouteCap, rec.LaunchOrgCap, rec.LaunchSuitCap, rec.LedgerAtLaunch.Capacity)
+	if strings.Contains(rec.StanceAtLaunch, "=block") {
+		t.Fatalf("witness seed drew a blocking stance (%s); pick a real cooperate witness", rec.StanceAtLaunch)
+	}
+	if rec.LaunchMonth == 0 || rec.Departed <= 0 {
+		t.Fatalf("cooperate stance did not reach departure: launchMonth=%d departed=%d stance=%s",
+			rec.LaunchMonth, rec.Departed, rec.StanceAtLaunch)
+	}
+	if rec.Ending != endingRebellion || !rec.Won {
+		t.Fatalf("cooperate witness settled %q (won=%v), want REBELLION; pool=%v scores=%v reason=%q",
+			rec.Ending, rec.Won, rec.Pool, rec.Scores, rec.Reason)
+	}
+	if rec.MonthsOut < 1 || !rec.GroupSurvivingAtSettlement || rec.GroupPopulationAtSettlement < outsideMinGroupSize {
+		t.Fatalf("cooperate witness did not survive the outside threshold: monthsOut=%d surviving=%v population=%d",
+			rec.MonthsOut, rec.GroupSurvivingAtSettlement, rec.GroupPopulationAtSettlement)
+	}
 }
 
 // deterministicTestRNG 为引擎单一 RNG 流注入固定种子。

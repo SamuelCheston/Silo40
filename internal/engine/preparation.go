@@ -254,6 +254,12 @@ func readPreparationMetric(silo *model.Silo, field string) (float64, bool) {
 		return prep.PrepExposure, true
 	case "plan_completeness":
 		return prep.PlanCompleteness, true
+	case "capacity":
+		// 纯准备容量：由服务端按与出发结算同源的公式每月刷新。
+		return float64(prep.Capacity), true
+	case "survivable_capacity":
+		// 可存活容量：capacity 同时过 P0 维存三项时等于 capacity，否则 0。
+		return float64(prep.SurvivableCapacity), true
 	case "package_quality":
 		return silo.SpilloverPrep.PackageQuality, true
 	}

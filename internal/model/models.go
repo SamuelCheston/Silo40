@@ -107,24 +107,24 @@ type User struct {
 
 // Agent 特工模型 (玩家角色)
 type Agent struct {
-	ID                uint         `gorm:"primarykey" json:"id"`
-	UserID            uint         `gorm:"index" json:"user_id"`
-	SiloID            uint         `gorm:"index" json:"silo_id"`                   // Current simulated silo; the player belongs to the assigned station.
-	StationSiloID     uint         `gorm:"index" json:"station_silo_id,omitempty"` // Player's assigned station; zero marks an incompatible pre-v6 save.
-	Name              string       `gorm:"size:64" json:"name"`
-	Profession        string       `gorm:"size:50" json:"profession"`               // 职业 (如: Mayor, IT, Mechanical)
-	Traits            []string     `gorm:"type:text;serializer:json" json:"traits"` // 特质 (如: "地堡土著", "一号地堡密使")
-	Ambition          float64      `gorm:"default:0.0" json:"ambition"`             // 野心 (开局定死，仅事件可改)
-	Influence         float64      `gorm:"default:0.0" json:"influence"`            // 个人影响力
-	ActionPoints      float64      `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
-	PropagandaLevel   float64      `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
-	SuspicionLevel    float64      `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数
+	ID              uint     `gorm:"primarykey" json:"id"`
+	UserID          uint     `gorm:"index" json:"user_id"`
+	SiloID          uint     `gorm:"index" json:"silo_id"`                   // Current simulated silo; the player belongs to the assigned station.
+	StationSiloID   uint     `gorm:"index" json:"station_silo_id,omitempty"` // Player's assigned station; zero marks an incompatible pre-v6 save.
+	Name            string   `gorm:"size:64" json:"name"`
+	Profession      string   `gorm:"size:50" json:"profession"`               // 职业 (如: Mayor, IT, Mechanical)
+	Traits          []string `gorm:"type:text;serializer:json" json:"traits"` // 特质 (如: "地堡土著", "一号地堡密使")
+	Ambition        float64  `gorm:"default:0.0" json:"ambition"`             // 野心 (开局定死，仅事件可改)
+	Influence       float64  `gorm:"default:0.0" json:"influence"`            // 个人影响力
+	ActionPoints    float64  `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
+	PropagandaLevel float64  `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
+	SuspicionLevel  float64  `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数
 	// FactionID 玩家成员资格 (24 篇 C9, ADR-0018)：玩家 JOIN_FACTION 加入的派系。
 	// 与"任代表"(RepresentativeKind=PLAYER) 区分：发起/领导走代表引用，加入走
 	// 本字段。零值 (nil) = 无成员资格，旧档语义不变，存档版本不升。
-	FactionID         *uint        `gorm:"index" json:"faction_id,omitempty"`
-	Connections       []Connection `gorm:"foreignKey:AgentID" json:"connections"`
-	KnownFragments    []string     `gorm:"type:text;serializer:json" json:"known_fragments"` // 特工个人掌握的信息碎片
+	FactionID      *uint        `gorm:"index" json:"faction_id,omitempty"`
+	Connections    []Connection `gorm:"foreignKey:AgentID" json:"connections"`
+	KnownFragments []string     `gorm:"type:text;serializer:json" json:"known_fragments"` // 特工个人掌握的信息碎片
 	// Beliefs 分层信念层 (10-it-control-credibility §3.3/§3.5)：每个事实的连续
 	// 确信 B、解释版本分布 π 与去重观察记录。旧档没有该字段时为空，读取时按
 	// KnownFragments 保守补种 (engine.SeedLegacyBeliefs)，不升存档版本。
@@ -788,27 +788,27 @@ type Silo struct {
 	// 与主任认知 G。真实条款由加载器持有，不持久化、不可伪造。
 	Protocol ProtocolState `gorm:"type:text;serializer:json" json:"protocol"`
 	// ItAuthority 本地 IT 权威的二元联盟与隐蔽维护状态 (子项 5)。
-	ItAuthority        ItAuthorityState   `gorm:"type:text;serializer:json" json:"it_authority"`
-	Cohesion           float64            `gorm:"default:1.0" json:"cohesion"`                               // 凝聚力值
-	Rebellion          float64            `gorm:"default:0.0" json:"rebellion"`                              // 地堡叛乱值
-	DeptTension        float64            `gorm:"default:0.0" json:"dept_tension"`                           // 部门间紧张程度 (0-1)
-	HistoryBurden      float64            `gorm:"default:0.0" json:"history_burden"`                         // 历史包袱值 (罪恶/荣誉)
-	EventTrigger       float64            `gorm:"default:0.0" json:"event_trigger"`                          // 外部事件触发值
-	CurrentYear        int                `gorm:"default:122" json:"current_year"`                           // 当前年份
-	CurrentMonth       int                `gorm:"default:1" json:"current_month"`                            // 当前月份 (1-12)
-	Silo1Destroyed     bool               `gorm:"default:false" json:"silo1_destroyed"`                      // 1号地堡是否已覆灭
-	RNGSeed            int64              `gorm:"default:0" json:"-"`                                        // 本局 RNG 种子 (读档时重建随机源，保证同种子复现)
-	VictoryStatus      *VictoryStatus     `gorm:"type:text;serializer:json" json:"victory_status,omitempty"` // 胜利判定结果
-	Resources          []Resource         `gorm:"foreignKey:SiloID" json:"resources"`
-	Professions        []Profession       `gorm:"foreignKey:SiloID" json:"professions"`
-	Floors             []Floor            `gorm:"foreignKey:SiloID" json:"floors"`
-	Cohorts            []PopulationCohort `gorm:"foreignKey:SiloID" json:"cohorts,omitempty"`
-	Residents          []Resident         `gorm:"foreignKey:SiloID" json:"residents,omitempty"`
-	Factions           []Faction          `gorm:"foreignKey:SiloID" json:"factions,omitempty"`
-	Relics             []Relic            `gorm:"foreignKey:SiloID" json:"relics,omitempty"` // 地堡中存在的所有遗物
-	CreatedAt          time.Time          `json:"created_at"`
-	UpdatedAt          time.Time          `json:"updated_at"`
-	DeletedAt          gorm.DeletedAt     `gorm:"index" json:"-"`
+	ItAuthority    ItAuthorityState   `gorm:"type:text;serializer:json" json:"it_authority"`
+	Cohesion       float64            `gorm:"default:1.0" json:"cohesion"`                               // 凝聚力值
+	Rebellion      float64            `gorm:"default:0.0" json:"rebellion"`                              // 地堡叛乱值
+	DeptTension    float64            `gorm:"default:0.0" json:"dept_tension"`                           // 部门间紧张程度 (0-1)
+	HistoryBurden  float64            `gorm:"default:0.0" json:"history_burden"`                         // 历史包袱值 (罪恶/荣誉)
+	EventTrigger   float64            `gorm:"default:0.0" json:"event_trigger"`                          // 外部事件触发值
+	CurrentYear    int                `gorm:"default:122" json:"current_year"`                           // 当前年份
+	CurrentMonth   int                `gorm:"default:1" json:"current_month"`                            // 当前月份 (1-12)
+	Silo1Destroyed bool               `gorm:"default:false" json:"silo1_destroyed"`                      // 1号地堡是否已覆灭
+	RNGSeed        int64              `gorm:"default:0" json:"-"`                                        // 本局 RNG 种子 (读档时重建随机源，保证同种子复现)
+	VictoryStatus  *VictoryStatus     `gorm:"type:text;serializer:json" json:"victory_status,omitempty"` // 胜利判定结果
+	Resources      []Resource         `gorm:"foreignKey:SiloID" json:"resources"`
+	Professions    []Profession       `gorm:"foreignKey:SiloID" json:"professions"`
+	Floors         []Floor            `gorm:"foreignKey:SiloID" json:"floors"`
+	Cohorts        []PopulationCohort `gorm:"foreignKey:SiloID" json:"cohorts,omitempty"`
+	Residents      []Resident         `gorm:"foreignKey:SiloID" json:"residents,omitempty"`
+	Factions       []Faction          `gorm:"foreignKey:SiloID" json:"factions,omitempty"`
+	Relics         []Relic            `gorm:"foreignKey:SiloID" json:"relics,omitempty"` // 地堡中存在的所有遗物
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	DeletedAt      gorm.DeletedAt     `gorm:"index" json:"-"`
 }
 
 // MayorLegitimacy is the sole legitimacy read used by simulation settlement.
@@ -1096,6 +1096,13 @@ type EscapePreparation struct {
 	CareReady        float64  `json:"care_ready"`                // 照护能力 (0-1)
 	ProductionStart  bool     `json:"production_start"`          // 生产起点 ("明天") 已备
 	ReceptionStage   string   `json:"reception_stage,omitempty"` // 接应档位：none/surveyed/confirmed/stocked
+	// Capacity 纯准备容量 (路线/组织/防护服取 min，不含立场塑形)。由服务端
+	// 每月按结算同源公式刷新，供审计与发射前检查读取；不是可写账本字段。
+	Capacity int `json:"capacity,omitempty"`
+	// SurvivableCapacity 可存活容量：capacity 过 outsideMinGroupSize、且按
+	// 当前 capacity 的人均补给与组织阈值都过 P0 维存判定时等于 capacity，
+	// 否则为 0。只做发射门判定，不参与出发后的生存结算。
+	SurvivableCapacity int `json:"survivable_capacity,omitempty"`
 	// 暴露记账
 	PrepExposure float64 `json:"prep_exposure"` // 筹备活动暴露累计 (修服/划拨/演练可见性)
 }
@@ -1215,17 +1222,17 @@ type OutsideState struct {
 // 存续的逃出群体是《越岭》的资格事实，也是《寂堡》《遗忘》《断层》的例外：
 // 原驻地毁灭/重置/崩坏时不再追溯判死该群体。
 type EscapeGroup struct {
-	Initialized   bool         `json:"initialized"`
-	Population    int          `json:"population"`
-	Departed      int          `json:"departed,omitempty"` // 出发人数 (审计：路上损耗 = Departed - Population)
-	DepartedYear  int          `json:"departed_year,omitempty"`
-	DepartedMonth int          `json:"departed_month,omitempty"`
-	Surviving     bool         `json:"surviving"`
-	Fragile       bool         `json:"fragile,omitempty"` // 脆弱存续标记 (维存缺口或追踪压力，供堡外月度检查)
+	Initialized   bool `json:"initialized"`
+	Population    int  `json:"population"`
+	Departed      int  `json:"departed,omitempty"` // 出发人数 (审计：路上损耗 = Departed - Population)
+	DepartedYear  int  `json:"departed_year,omitempty"`
+	DepartedMonth int  `json:"departed_month,omitempty"`
+	Surviving     bool `json:"surviving"`
+	Fragile       bool `json:"fragile,omitempty"` // 脆弱存续标记 (维存缺口或追踪压力，供堡外月度检查)
 	// EvaluationRequested：本次出逃窗口已主动请求过终局评估。评估时点是
 	// “群体在堡外立住并存活”，不是等 rebellion 到 1.0 才顺带进入仲裁；
 	// 一个窗口只请求一次。
-	EvaluationRequested bool        `json:"evaluation_requested,omitempty"`
+	EvaluationRequested bool         `json:"evaluation_requested,omitempty"`
 	Outside             OutsideState `json:"outside"` // 堡外维持状态 (Layer 2)
 }
 
@@ -1396,18 +1403,18 @@ type Profession struct {
 	// Beliefs 部门层信念 (§3.3 的部门×阶层层，本轮以部门为聚合单元)。
 	Beliefs []FactBelief `gorm:"type:text;serializer:json" json:"beliefs,omitempty"`
 	// ---- 统一 Actor 经济体系 (与 Agent 同构) ----
-	ActionPoints    float64   `gorm:"default:0" json:"action_points"`                    // 行动点数 (AP)
-	SuspicionLevel  float64   `gorm:"default:0" json:"suspicion_level"`                  // 怀疑度
-	Ambition        float64   `gorm:"default:0" json:"ambition"`                         // 部门野心 (开局定死，仅事件可改)
-	Influence       float64   `gorm:"default:0" json:"influence"`                        // 部门影响力
-	PropagandaLevel float64   `gorm:"default:0" json:"propaganda_level"`                 // 宣传力度
+	ActionPoints    float64 `gorm:"default:0" json:"action_points"`    // 行动点数 (AP)
+	SuspicionLevel  float64 `gorm:"default:0" json:"suspicion_level"`  // 怀疑度
+	Ambition        float64 `gorm:"default:0" json:"ambition"`         // 部门野心 (开局定死，仅事件可改)
+	Influence       float64 `gorm:"default:0" json:"influence"`        // 部门影响力
+	PropagandaLevel float64 `gorm:"default:0" json:"propaganda_level"` // 宣传力度
 	// PlayerImprint 影子印记 (28-player-as-shadow §3)：本部门状态被玩家动作改写
 	// 的累积程度 [0,1]，只由玩家发起且进入部门自身的动作抬高 (分享/建联/煽动)，
 	// NPC 同类动作不写。零值 = 未被玩家影响 = 旧档与空配置行为逐位不变。
-	PlayerImprint float64  `gorm:"default:0" json:"player_imprint,omitempty"`
-	Traits        []string `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
-	Relics          []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
-	UpdatedAt       time.Time `json:"updated_at"`
+	PlayerImprint float64   `gorm:"default:0" json:"player_imprint,omitempty"`
+	Traits        []string  `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
+	Relics        []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Floor 楼层模型 (Silo 核心空间)
@@ -1444,24 +1451,24 @@ type PopulationCohort struct {
 
 // Resident 显式居民/单位模型：每个 NPC unit 都有自己的 tags 与状态
 type Resident struct {
-	ID                uint               `gorm:"primarykey" json:"id"`
-	SiloID            uint               `gorm:"index" json:"silo_id"`
-	Name              string             `gorm:"size:80" json:"name"`
-	CohortID          *uint              `gorm:"index" json:"cohort_id,omitempty"`
-	ProfessionID      uint               `gorm:"index" json:"profession_id"`
-	Profession        string             `gorm:"size:50" json:"profession"`
-	FactionID         *uint              `gorm:"index" json:"faction_id,omitempty"`
-	HomeFloor         int                `json:"home_floor"`
-	Tags              []string           `gorm:"type:text;serializer:json" json:"tags"`
-	Loyalty           float64            `gorm:"default:0.5" json:"loyalty"`
-	Ambition          float64            `gorm:"default:0.0" json:"ambition"`
-	Ideologies        map[string]float64 `gorm:"type:text;serializer:json" json:"ideologies"`
-	Influence         float64            `gorm:"default:0.0" json:"influence"`
-	ActionPoints      float64            `gorm:"default:0.0" json:"action_points"`
-	SuspicionLevel    float64            `gorm:"default:0.0" json:"suspicion_level"`
-	PropagandaLevel   float64            `gorm:"default:0.0" json:"propaganda_level"`
-	KnownFragments    []string           `gorm:"type:text;serializer:json" json:"known_fragments"`
-	Relations         map[string]float64 `gorm:"type:text;serializer:json" json:"relations,omitempty"`
+	ID              uint               `gorm:"primarykey" json:"id"`
+	SiloID          uint               `gorm:"index" json:"silo_id"`
+	Name            string             `gorm:"size:80" json:"name"`
+	CohortID        *uint              `gorm:"index" json:"cohort_id,omitempty"`
+	ProfessionID    uint               `gorm:"index" json:"profession_id"`
+	Profession      string             `gorm:"size:50" json:"profession"`
+	FactionID       *uint              `gorm:"index" json:"faction_id,omitempty"`
+	HomeFloor       int                `json:"home_floor"`
+	Tags            []string           `gorm:"type:text;serializer:json" json:"tags"`
+	Loyalty         float64            `gorm:"default:0.5" json:"loyalty"`
+	Ambition        float64            `gorm:"default:0.0" json:"ambition"`
+	Ideologies      map[string]float64 `gorm:"type:text;serializer:json" json:"ideologies"`
+	Influence       float64            `gorm:"default:0.0" json:"influence"`
+	ActionPoints    float64            `gorm:"default:0.0" json:"action_points"`
+	SuspicionLevel  float64            `gorm:"default:0.0" json:"suspicion_level"`
+	PropagandaLevel float64            `gorm:"default:0.0" json:"propaganda_level"`
+	KnownFragments  []string           `gorm:"type:text;serializer:json" json:"known_fragments"`
+	Relations       map[string]float64 `gorm:"type:text;serializer:json" json:"relations,omitempty"`
 	// LeaderRelations 领袖↔代表个人关系子矩阵 (24 篇 §3, C9)：键 `res:<id>` /
 	// `agent:<id>`，与部门关系键 (Relations 按部门名) 隔离。加入/合并的个人关系
 	// 闸读这一层。增量字段零值安全，存档版本不升 (仍 v17)。
@@ -1499,29 +1506,29 @@ type Relic struct {
 
 // Faction 派系模型：独立于 Profession，由 resident tags 隐式聚类生成
 type Faction struct {
-	ID                       uint           `gorm:"primarykey" json:"id"`
-	SiloID                   uint           `gorm:"index" json:"silo_id"`
-	Name                     string         `gorm:"size:100" json:"name"`
-	Signature                string         `gorm:"size:120" json:"signature"`
-	Tags                     []string       `gorm:"type:text;serializer:json" json:"tags"`
-	TagStats                 map[string]int `gorm:"type:text;serializer:json" json:"tag_stats,omitempty"` // 阵营内部标签分布统计
-	MemberCount              int            `gorm:"default:0" json:"member_count"`
+	ID          uint           `gorm:"primarykey" json:"id"`
+	SiloID      uint           `gorm:"index" json:"silo_id"`
+	Name        string         `gorm:"size:100" json:"name"`
+	Signature   string         `gorm:"size:120" json:"signature"`
+	Tags        []string       `gorm:"type:text;serializer:json" json:"tags"`
+	TagStats    map[string]int `gorm:"type:text;serializer:json" json:"tag_stats,omitempty"` // 阵营内部标签分布统计
+	MemberCount int            `gorm:"default:0" json:"member_count"`
 	// 代表 Actor 化 (24 篇 §3, ADR-0018)：代表可以是居民或玩家特工，
 	// Kind 取 ActorKind 词表 (PLAYER/RESIDENT)，空 = 无代表。
-	RepresentativeKind       string         `gorm:"size:16" json:"representative_kind,omitempty"`
-	RepresentativeID         uint           `gorm:"default:0" json:"representative_id"`
-	RepresentativeCohortID   *uint          `gorm:"index" json:"representative_cohort_id,omitempty"`
-	RepresentativeName       string         `gorm:"size:80" json:"representative_name"`
+	RepresentativeKind     string `gorm:"size:16" json:"representative_kind,omitempty"`
+	RepresentativeID       uint   `gorm:"default:0" json:"representative_id"`
+	RepresentativeCohortID *uint  `gorm:"index" json:"representative_cohort_id,omitempty"`
+	RepresentativeName     string `gorm:"size:80" json:"representative_name"`
 	// 创始人与成立年月：FOUND_FACTION (C6) 写入；筹备期计时与
 	// 死亡接任 (C7) 读 FoundedYear/Month。亲缘继承随持久 ID 传递。
-	FounderKind              string         `gorm:"size:16" json:"founder_kind,omitempty"`
-	FounderID                uint           `gorm:"default:0" json:"founder_id"`
-	FoundedYear              int            `gorm:"default:0" json:"founded_year"`
-	FoundedMonth             int            `gorm:"default:0" json:"founded_month"`
-	Influence                float64        `gorm:"default:0.0" json:"influence"`
-	Cohesion                 float64        `gorm:"default:0.0" json:"cohesion"`
-	Prestige                 float64        `gorm:"default:0.0" json:"prestige"`    // 阵营威望
-	IsPublic                 bool           `gorm:"default:false" json:"is_public"` // 是否已向全地堡公开存在
+	FounderKind  string  `gorm:"size:16" json:"founder_kind,omitempty"`
+	FounderID    uint    `gorm:"default:0" json:"founder_id"`
+	FoundedYear  int     `gorm:"default:0" json:"founded_year"`
+	FoundedMonth int     `gorm:"default:0" json:"founded_month"`
+	Influence    float64 `gorm:"default:0.0" json:"influence"`
+	Cohesion     float64 `gorm:"default:0.0" json:"cohesion"`
+	Prestige     float64 `gorm:"default:0.0" json:"prestige"`    // 阵营威望
+	IsPublic     bool    `gorm:"default:false" json:"is_public"` // 是否已向全地堡公开存在
 	// P1-S3 persistent identity: Stance is fixed at founding and inherited
 	// with the ID; Memory carries the founding record (event-system readable).
 	Stance    string    `gorm:"size:120" json:"stance,omitempty"`
@@ -1622,8 +1629,8 @@ type AgentAction struct {
 	ResourceTarget   string          `json:"resource_target,omitempty"`
 	// TargetFactionID JOIN_FACTION / MERGE_FACTION 的目标派系 ID (24 篇 C9/C10)。
 	// 零值 = 无目标；增量字段，旧动作不受影响。
-	TargetFactionID  uint            `json:"target_faction_id,omitempty"`
-	Cost             float64         `json:"cost"`
+	TargetFactionID uint    `json:"target_faction_id,omitempty"`
+	Cost            float64 `json:"cost"`
 }
 
 // ActionResult 动作执行结果
@@ -2071,10 +2078,10 @@ var ACTION_COSTS = map[AgentActionType]float64{
 	ActionFoundFaction:      20, // 24 篇 §4：发起派系聚类事件的 AP 成本
 	ActionJoinFaction:       10, // 24 篇 C9：加入派系的 AP 成本 (方案留档自定值)
 	ActionMergeFaction:      15, // 24 篇 §4：合并派系的 AP 成本
-	ActionProfession:        0, // 实际成本由职业行动注册表决定
-	ActionPlayerEvent:       0, // 实际成本由 content event 元数据决定
-	ActionSilo1Operation:    0, // Actual cost comes from the operation definition.
-	ActionStationOperation:  0, // Actual cost comes from the operation definition.
+	ActionProfession:        0,  // 实际成本由职业行动注册表决定
+	ActionPlayerEvent:       0,  // 实际成本由 content event 元数据决定
+	ActionSilo1Operation:    0,  // Actual cost comes from the operation definition.
+	ActionStationOperation:  0,  // Actual cost comes from the operation definition.
 }
 
 // ACTION_DURATIONS 通用动作耗时 (月)

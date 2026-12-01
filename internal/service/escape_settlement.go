@@ -68,6 +68,119 @@ type escapeSettlement struct {
 	Notes     []string
 }
 
+// escapeCapacityBreakdown 容量三项分量 + 合计。窗口早开门槛与出发结算
+// 共用这一份公式，避免"准备就绪"两套口径分叉。
+type escapeCapacityBreakdown struct {
+	RouteCap    float64
+	OrgCap      float64
+	SuitCap     float64
+	RouteFactor float64
+	Capacity    int
+	Departed    int
+	Notes       []string
+}
+
+// computeEscapeCapacity 计算出发容量 D = min(路线, 组织, 防护服)。
+// 立场为 zero value 时不施加阻挠/配合塑形，得到纯准备容量 (供窗口门槛)。
+func computeEscapeCapacity(silo *model.Silo, itStance, mayorStance string) escapeCapacityBreakdown {
+	out := escapeCapacityBreakdown{RouteFactor: escapeRouteFactorUnconfirmed}
+	if silo == nil {
+		return out
+	}
+	prep := silo.EscapePrep
+
+	// 路线吞吐：接应档位读账本 (先遣链写入)。未确认路线 = 强行出发窄通道。
+	out.RouteCap = escapeRouteCapacityForced
+	switch prep.ReceptionStage {
+	case model.ReceptionConfirmed:
+		out.RouteCap, out.RouteFactor = escapeRouteCapacityConfirmed, escapeRouteFactorConfirmed
+	case model.ReceptionStocked:
+		out.RouteCap, out.RouteFactor = escapeRouteCapacityStocked, escapeRouteFactorConfirmed
+	}
+	// 组织动员：愿意离开的人口 × 组织系数 (预案＋演练)。
+	willingFraction := clampUnit(silo.Rebellion) * (escapeWillingBase + (1-escapeWillingBase)*prep.PlanCompleteness) // TODO(balance)
+	willing := int(float64(silo.TotalPopulation) * willingFraction)
+	// 防护服覆盖。
+	out.SuitCap = float64(prep.SuitsFunctional) * escapeSuitPassagesPerSuit
+
+	// 立场塑形 (阻挠 → 人数自然趋 0；配合 → 带走更多)。
+	switch itStance {
+	case model.TopStanceBlock:
+		// 封闸、气闸即处刑场、防护服库封闭 → 物理通行能力与服体归零。
+		out.RouteCap = 0
+		out.SuitCap = 0
+		out.Notes = append(out.Notes, "IT 阻挠：通道封闭、防护服库未开")
+	case model.TopStanceCooperate:
+		// 配合立场能敞开路线、能让正式调度生效，但防护服是实打实的物理准备：
+		// suitCap 只由 SuitsFunctional 决定，不再被立场乘。抬高它会让出发人数
+		// 超过真实保暖覆盖，人走得出去却活不下去 (famine 48 人 19 个月冻死)。
+		out.RouteCap *= escapeCooperateRouteFactor
+		out.Notes = append(out.Notes, "IT 配合：监控被压、正式调度（防护服仍按实际库存）")
+	}
+	switch mayorStance {
+	case model.TopStanceBlock:
+		// 离开被定义为叛乱与出逃：秩序侧追缉正当，动员在追缉下坍塌。
+		willing = int(float64(willing) * escapeBlockOrgFactor)
+		out.Notes = append(out.Notes, "市长阻挠：秩序侧追缉，动员被压制")
+	case model.TopStanceCooperate:
+		willing = int(float64(willing) * escapeCooperateOrgFactor)
+		out.Notes = append(out.Notes, "市长配合：正式调拨与公开动员")
+	}
+	orgFactor := 0.4 + 0.3*prep.PlanCompleteness + 0.3*prep.DrillLevel // TODO(balance)
+	// 谈判层 (18 §3.7)：妥协成立且叛乱方不接管 → 组织完整转向离开，
+	// 动员获得组织加成。谈判只改变"谁在阻碍谁"，不改变结算的读取对象。
+	if silo.Negotiation.CompromiseEstablished && silo.Negotiation.Takeover == model.NegotiationHandsOff {
+		orgFactor += escapeNegotiationHandsOffOrgBonus // TODO(balance)
+		out.Notes = append(out.Notes, "叛乱方不接管：组织完整保留，动员获得加成")
+	}
+	out.OrgCap = float64(willing) * orgFactor
+
+	capacity := int(math.Min(math.Min(out.RouteCap, out.OrgCap), out.SuitCap))
+	if capacity > silo.TotalPopulation {
+		capacity = silo.TotalPopulation
+	}
+	if capacity < 0 {
+		capacity = 0
+	}
+	out.Capacity = capacity
+	out.Departed = capacity // 出发人数 N = min(愿意离开, D)；愿意离开已含于 orgCap
+	return out
+}
+
+// refreshEscapeCapacity 把纯准备容量写入账本供审计与测试读取；与结算同源，
+// 不含立场塑形。发射门的判定在 action_gates 里检查当下重算，不依赖这里的缓存。
+func (s *GameService) refreshEscapeCapacity() {
+	if s == nil || s.silo == nil {
+		return
+	}
+	parts := computeEscapeCapacity(s.silo, "", "")
+	prep := &s.silo.EscapePrep
+	prep.Capacity = parts.Capacity
+	prep.SurvivableCapacity = escapeSurvivableCapacity(s.silo, parts.Capacity)
+}
+
+// escapeSurvivableCapacity 可存活容量：与 P0 维存判定同源的三个合取项——
+//
+//	capacity >= outsideMinGroupSize
+//	SuppliesPacked/capacity >= escapeSuppliesPerSurvivor
+//	PlanCompleteness >= escapeOrgThreshold
+//
+// 只决定发射动作能否落地，不改变出发后的生存结算。发射门在检查当下重算，
+// 不依赖月首缓存，避免同一月内准备变化后读到过期值。
+func escapeSurvivableCapacity(silo *model.Silo, capacity int) int {
+	if silo == nil || capacity < outsideMinGroupSize {
+		return 0
+	}
+	prep := &silo.EscapePrep
+	if prep.SuppliesPacked/float64(capacity) < escapeSuppliesPerSurvivor {
+		return 0
+	}
+	if prep.PlanCompleteness < escapeOrgThreshold {
+		return 0
+	}
+	return capacity
+}
+
 // settleEscapeDeparture 执行出发结算：读立场＋账本＋路线事实，产出逃出
 // 群体事实。只在出发事件 (含 escape_departure_settle 效果) 施加完毕后调用。
 func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.GameEvent) *escapeSettlement {
@@ -80,63 +193,14 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 	settle := &escapeSettlement{}
 
 	// ---- 容量 D = min(路线, 组织, 防护服) ----
-	// 路线吞吐：接应档位读账本 (先遣链写入)。未确认路线 = 强行出发窄通道。
-	routeCap := escapeRouteCapacityForced
-	routeFactor := escapeRouteFactorUnconfirmed
-	switch prep.ReceptionStage {
-	case model.ReceptionConfirmed:
-		routeCap, routeFactor = escapeRouteCapacityConfirmed, escapeRouteFactorConfirmed
-	case model.ReceptionStocked:
-		routeCap, routeFactor = escapeRouteCapacityStocked, escapeRouteFactorConfirmed
-	}
-	// 组织动员：愿意离开的人口 × 组织系数 (预案＋演练)。
-	willingFraction := clampUnit(silo.Rebellion) * (escapeWillingBase + (1-escapeWillingBase)*prep.PlanCompleteness) // TODO(balance)
-	willing := int(float64(silo.TotalPopulation) * willingFraction)
-	// 防护服覆盖。
-	suitCap := float64(prep.SuitsFunctional) * escapeSuitPassagesPerSuit
-
-	// 立场塑形 (阻挠 → 人数自然趋 0；配合 → 带走更多)。
-	switch itStance {
-	case model.TopStanceBlock:
-		// 封闸、气闸即处刑场、防护服库封闭 → 物理通行能力与服体归零。
-		routeCap = 0
-		suitCap = 0
-		settle.Notes = append(settle.Notes, "IT 阻挠：通道封闭、防护服库未开")
-	case model.TopStanceCooperate:
-		// 配合立场能敞开路线、能让正式调度生效，但防护服是实打实的物理准备：
-		// suitCap 只由 SuitsFunctional 决定，不再被立场乘。抬高它会让出发人数
-		// 超过真实保暖覆盖，人走得出去却活不下去 (famine 48 人 19 个月冻死)。
-		routeCap *= escapeCooperateRouteFactor
-		settle.Notes = append(settle.Notes, "IT 配合：监控被压、正式调度（防护服仍按实际库存）")
-	}
-	switch mayorStance {
-	case model.TopStanceBlock:
-		// 离开被定义为叛乱与出逃：秩序侧追缉正当，动员在追缉下坍塌。
-		willing = int(float64(willing) * escapeBlockOrgFactor)
-		settle.Notes = append(settle.Notes, "市长阻挠：秩序侧追缉，动员被压制")
-	case model.TopStanceCooperate:
-		willing = int(float64(willing) * escapeCooperateOrgFactor)
-		settle.Notes = append(settle.Notes, "市长配合：正式调拨与公开动员")
-	}
-	orgFactor := 0.4 + 0.3*prep.PlanCompleteness + 0.3*prep.DrillLevel // TODO(balance)
-	// 谈判层 (18 §3.7)：妥协成立且叛乱方不接管 → 组织完整转向离开，
-	// 动员获得组织加成。谈判只改变"谁在阻碍谁"，不改变结算的读取对象。
-	if silo.Negotiation.CompromiseEstablished && silo.Negotiation.Takeover == model.NegotiationHandsOff {
-		orgFactor += escapeNegotiationHandsOffOrgBonus // TODO(balance)
-		settle.Notes = append(settle.Notes, "叛乱方不接管：组织完整保留，动员获得加成")
-	}
-	orgCap := float64(willing) * orgFactor
-
-	capacity := int(math.Min(math.Min(routeCap, orgCap), suitCap))
-	if capacity > silo.TotalPopulation {
-		capacity = silo.TotalPopulation
-	}
-	departed := capacity // 出发人数 N = min(愿意离开, D)；愿意离开已含于 orgCap
-	if departed < 0 {
-		departed = 0
-	}
-	settle.Capacity = capacity
-	settle.Departed = departed
+	// 与窗口早开门槛同源：computeEscapeCapacity 只此一份公式；结算传实际
+	// 立场，准备期门槛传零值立场 (只看路线/组织/防护服的实际准备)。
+	capacityParts := computeEscapeCapacity(silo, itStance, mayorStance)
+	settle.Notes = append(settle.Notes, capacityParts.Notes...)
+	settle.Capacity = capacityParts.Capacity
+	departed := capacityParts.Departed
+	suitCap := capacityParts.SuitCap
+	routeFactor := capacityParts.RouteFactor
 
 	// ---- 存活率 S ----
 	survivors := 0
@@ -193,6 +257,15 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 		}
 	}
 
+	// 最小成规模群体保底：出发时已达 outsideMinGroupSize、且维存判定通过，
+	// 路上损耗不应把"合法群体"直接打到解散线以下——5 人带足补给却在落地
+	// 当刻只剩 1 人是机制自相矛盾 (ADR-0023)。这里只把落地人数托到下限，
+	// 堡外逐月损耗仍按原公式走；TODO(balance)：后续按群体规模缩放追缉。
+	if surviving && departed >= outsideMinGroupSize && survivors < outsideMinGroupSize {
+		settle.Notes = append(settle.Notes, "最小成规模群体保底：路上损耗不把合法队伍打到解散线以下")
+		survivors = outsideMinGroupSize
+	}
+
 	// ---- 追踪 T (最小形态：暴露阈值 + 折减；四档判定属 Layer 2) ----
 	if survivors > 0 {
 		exposure := prep.PrepExposure
@@ -211,6 +284,7 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 	if departed > silo.TotalPopulation {
 		departed = silo.TotalPopulation
 	}
+	settle.Departed = departed
 	// 堡外维持状态初始化 (Layer 2)：在人口移出前调用——出发清点占比读的是
 	// 出发时刻的堡内人口。只有存续群体才进入堡外月度结算。
 	if survivors > 0 && surviving {
