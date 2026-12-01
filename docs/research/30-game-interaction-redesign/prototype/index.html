@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>议事桌 · 交互范式原型</title>
+<link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+<div id="app">
+  <header id="topbar"></header>
+  <main class="layout">
+    <section id="seats" class="panel" aria-label="议事桌"></section>
+    <section id="agenda" class="panel" aria-label="本月议程"></section>
+    <aside id="future" class="panel" aria-label="后果时间轴"></aside>
+  </main>
+  <footer class="foot">
+    <span>静态原型 · 假数据 · 不接引擎</span>
+    <span id="seedLine"></span>
+  </footer>
+</div>
+<div id="overlay" class="overlay hidden"></div>
+<script src="./data.js"></script>
+<script src="./model.js"></script>
+<script src="./ui.js"></script>
+<script src="./main.js"></script>
+</body>
+</html>
