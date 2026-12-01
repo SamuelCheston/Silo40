@@ -50,11 +50,11 @@ func TestPublishRouteDiscoverabilityAndAffordability(t *testing.T) {
 			probe := runPublishProbe(t, archetype, "Judicial", 2401)
 			t.Logf("ARCH=%s visible_verify=M%d enabled_verify=M%d visible_publish=M%d enabled_publish=M%d "+
 				"AP@verify=%.1f AP@publish=%.1f verify_cost=%.1f publish_cost=%.1f verified=%v published=%v "+
-				"resident_gate=M%d game_over=M%d ending=%s peak_susp=%.2f min_supplies=%.0f rations=%d shares=%d",
+				"guided=M%d resident_gate=M%d game_over=M%d ending=%s peak_susp=%.2f min_supplies=%.0f rations=%d shares=%d",
 				probe.Archetype, probe.FirstVisibleVerify, probe.FirstEnabledVerify,
 				probe.FirstVisiblePublish, probe.FirstEnabledPublish,
 				probe.APAtFirstVerify, probe.APAtFirstPublish, probe.VerifyAP, probe.PublishAP,
-				probe.VerifiedFacts, probe.PublishedFacts, probe.ResidentGateMonth,
+				probe.VerifiedFacts, probe.PublishedFacts, probe.FirstGuidedMonth, probe.ResidentGateMonth,
 				probe.GameOverMonth, probe.Ending, probe.PeakSuspicion, probe.MinSupplies,
 				probe.RationActions, probe.MaintenanceShares)
 
@@ -69,6 +69,10 @@ func TestPublishRouteDiscoverabilityAndAffordability(t *testing.T) {
 			}
 			if probe.ResidentGateMonth == 0 {
 				t.Errorf("%s: 居民门在 96 个月内没有打开（published=%v）", archetype, probe.PublishedFacts)
+			}
+			if probe.FirstGuidedMonth == 0 || probe.FirstGuidedMonth >= probe.ResidentGateMonth {
+				t.Errorf("%s: 「建立联系/核验/发布」的叙事引导月份 = M%d，居民门 = M%d（引导必须在居民门打开之前出现）",
+					archetype, probe.FirstGuidedMonth, probe.ResidentGateMonth)
 			}
 			if probe.GameOverMonth > 0 && (probe.ResidentGateMonth == 0 || probe.GameOverMonth < probe.ResidentGateMonth) {
 				t.Errorf("%s: 居民门打开前被 P0 收掉（game over M%d, gate M%d, ending=%s）",
