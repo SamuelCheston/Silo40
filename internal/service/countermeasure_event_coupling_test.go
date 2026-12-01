@@ -194,22 +194,32 @@ func TestCountermeasureCouplingCharterNodesRewrite(t *testing.T) {
 	if !couplingCanTrigger(svc, normalCopies, states) {
 		t.Fatal("clause copies did not circulate without countermeasure")
 	}
+	// 20 分册 §4.5 修订 (2026-12-02)：正常版与变体是先后关系，不再互斥。
+	// T1-3 冷却常驻后，正常版仍必须先进入公共生活；变体要求正常版已点火。
 	svc.silo.Countermeasure.RelationCooldown = map[string]int{"IT": 4}
-	if couplingCanTrigger(svc, normalCopies, states) {
-		t.Fatal("clause copies still circulated during relation cooldown")
+	if !couplingCanTrigger(svc, normalCopies, states) {
+		t.Fatal("clause copies suppressed during relation cooldown; normal node must still circulate first")
 	}
+	if couplingCanTrigger(svc, variantCopies, states) {
+		t.Fatal("copies_stall_at_one_floor fired before clause_copies_circulate")
+	}
+	states["special:clause_copies_circulate"] = engine.ContentEventRuntime{Triggered: true, TriggerCount: 1}
 	if !couplingCanTrigger(svc, variantCopies, states) {
-		t.Fatal("copies_stall_at_one_floor did not take over during relation cooldown")
+		t.Fatal("copies_stall_at_one_floor did not continue during relation cooldown")
 	}
 
 	svc.silo.VerifiedEvidence = []string{"Judicial_1"}
 	normalReceipt := couplingDefinition(t, svc, "verification_receipt")
 	variantReceipt := couplingDefinition(t, svc, "receipt_comes_unsigned")
-	if couplingCanTrigger(svc, normalReceipt, states) {
-		t.Fatal("verification receipt still fired during relation cooldown")
+	if !couplingCanTrigger(svc, normalReceipt, states) {
+		t.Fatal("verification receipt suppressed during relation cooldown; normal node must still fire first")
 	}
+	if couplingCanTrigger(svc, variantReceipt, states) {
+		t.Fatal("receipt_comes_unsigned fired before verification_receipt")
+	}
+	states["special:verification_receipt"] = engine.ContentEventRuntime{Triggered: true, TriggerCount: 1}
 	if !couplingCanTrigger(svc, variantReceipt, states) {
-		t.Fatal("receipt_comes_unsigned did not take over during relation cooldown")
+		t.Fatal("receipt_comes_unsigned did not continue during relation cooldown")
 	}
 }
 
