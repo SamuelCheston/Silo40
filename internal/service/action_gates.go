@@ -191,7 +191,9 @@ func supportedActionMetric(metric string) bool {
 		"package_quality", "spillover_channel_it_line", "spillover_channel_cross_signal", "spillover_channel_physical",
 		// 20 分册 T3-1b：身份线日常绑定——地点/职务动作的剩余灰置月数，
 		// 以及抹除准备期标记 (suspicion ≥ 0.7)。
-		"identity_location_lock", "identity_profession_lock", "identity_erasure_stage":
+		"identity_location_lock", "identity_profession_lock", "identity_erasure_stage",
+		// 《越岭》发射门：可存活容量 (capacity 过最小规模/人均补给/组织阈值)。
+		"escape_survivable_capacity":
 		return true
 	default:
 		return false
@@ -400,6 +402,12 @@ func (s *GameService) actionConditionValue(condition actionCondition) (float64, 
 		return s.silo.Cohesion, true
 	case "rebellion":
 		return s.silo.Rebellion, true
+	case "escape_survivable_capacity":
+		// 发射门读可存活容量：capacity 过最小规模、人均补给与组织阈值时
+		// 等于 capacity，否则 0。开窗不读它；不达标只隐藏发射动作，游戏继续。
+		// 检查当下重算，避免读到同一月内过期的缓存。
+		capacity := computeEscapeCapacity(s.silo, "", "").Capacity
+		return float64(escapeSurvivableCapacity(s.silo, capacity)), true
 	case "history_burden":
 		return s.silo.HistoryBurden, true
 	case "negotiation_channel":

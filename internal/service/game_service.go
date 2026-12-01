@@ -2120,6 +2120,9 @@ func (s *GameService) ProcessNextEvent() (*model.EventStepResult, error) {
 }
 
 func (s *GameService) runOneMonth(source string) ([]string, []model.StoryEvent) {
+	// 刷新账本里的纯准备容量与可存活容量；必须在本月内容事件之前，
+	// 且与出发结算共用 computeEscapeCapacity 一份公式。
+	s.refreshEscapeCapacity()
 	// 《越岭》评估时点：群体在堡外立住并存活后主动请求一次，不再等
 	// rebellion 到 1.0 或一号地堡覆灭才顺带进入仲裁。请求仍交给统一加权
 	// 仲裁，谁分数高谁结算；EvaluationRequested 保证一个窗口只请求一次。
@@ -2302,6 +2305,8 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 
 	if result.Executed {
 		s.recordActionType(action.Type)
+		// 筹备动作刚改了账本：立即刷新容量，供发射前检查与审计读取。
+		s.refreshEscapeCapacity()
 		duration := s.actionDurationMonths(action)
 		source := "ACTION:" + string(action.Type) + ":CONTENT"
 		if duration > 0 {
