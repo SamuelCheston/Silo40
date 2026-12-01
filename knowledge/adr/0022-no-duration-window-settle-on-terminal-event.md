@@ -34,6 +34,16 @@
 - 未随本裁决一并处理的债：`docs/` 与 `docs/story/` 里仍有以"96 个月窗口 / 窗口走完 / 相对 Y8"为叙述前提的分册（草案当时覆盖 38 文件）。**改的是叙述口径**，不得因此改动固定时点仲裁、`acceptanceMaxMonths` 一类实际数值与结算时序。逐卷复核排期见 [roadmap G9](../../docs/roadmap.md)。
 - 禁止：以本裁决为由放宽资格口径、跳过测试或删除断言；禁止继续用"96 个月标准窗口"撰写验收、roadmap 或内容时点表。
 
+## 2026-12-02 更新：Y130 终局锚点已移除
+
+项目所有者裁决：**直接移除 Y130 终局锚点，且不换成任何新的写死窗口或新锚点。**
+
+- 移除对象是「按日历强制收局」的三条合流接线：`events/histories/silo1_destroyed_signal.js`（Y130M1 写 `silo1_destroyed`）、18 号正典链 N9（同月写 `world.Silo1.Alive = false`）、以及随后 `syncSilo1Peer` 的镜像。N9 一并移除，因为保留它会以同一日期继续强制覆灭并收局，等于锚点未除。
+- 上文「当前固定锚点暂不移动」的表述由本节取代；锚点取值复核结论（[29 号研究](../../docs/research/29-silo1-destruction-anchor-review.md)）保留为历史依据。
+- **现在的自然收束**：没有任何日历事件负责收局；终局仍只在既有资格事实/硬失败触发仲裁时发生。无操作局不再于第 97 月结算，而是由既有维生与叛乱机制自然走向《断层》（实测 5 种子落在第 208–468 月，见 [31 号研究](../../docs/research/31-day-granularity-and-natural-window.md) §11）。「不结束」也是合法读数，不得为了收束补写新窗口或新锚点。
+- **《无人裁决》TIME**：其资格仍读 `Silo1Destroyed` + 覆灭前夕开放快照。移除后不再有按日历制造该事实的来源；只有 1 号在全模拟中自己走到本地 DEATH 并被 peer-sync 镜像时才可能成立，因此从可玩新局看已不可达。该结论由 `TestTimeLineUnreachableAfterAnchorRemoval` 钉住；仲裁/加权语义仍由 fixture 级测试覆盖。
+- 本裁决不改变上文「不设时长窗口 / 不以任何月数替换 96」的口径：移除锚点不是把窗口调长，而是取消固定收局时钟。
+
 ## 参考
 
 - [06 事件计划 · 游戏历与固定锚点](../../docs/research/06-silo40-event-plan/01-time-window-and-game-calendar.md)

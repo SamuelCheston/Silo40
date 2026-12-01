@@ -267,16 +267,16 @@ func TestTimeEndingNarrativeAndOverlap(t *testing.T) {
 	}
 }
 
-// TestTimeLinePlayableFromNewGame drives TIME through real play only. Supply
-// rationing keeps the station alive while sustained circulation of one verified
-// fact builds openness department by department. The route answers the purge
-// chain through its real countermeasure and holds the pre-fall public inquiry;
-// no world fact, resource, ideology, snapshot, or ending state is pre-written.
-func TestTimeLinePlayableFromNewGame(t *testing.T) {
-	runPlayableArchetypeMatrix(t, testTimeLinePlayableFromNewGame)
+// TestTimeLineUnreachableAfterAnchorRemoval drives the former TIME route through
+// real play only. Y130 终局锚点 (silo1_destroyed_signal + 18-chain N9) 移除后，
+// 这条路线仍能走到覆灭前夕的公共讨论，但不会再有任何日历事实令 1 号覆灭，因此
+// TIME 不再能从新局结算——本测试把这一新事实钉住，而不是把路线剪掉。仲裁/加权
+// 语义仍由 TestTimeEndingNarrativeAndOverlap 覆盖。
+func TestTimeLineUnreachableAfterAnchorRemoval(t *testing.T) {
+	runPlayableArchetypeMatrix(t, testTimeLineUnreachableAfterAnchorRemoval)
 }
 
-func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
+func testTimeLineUnreachableAfterAnchorRemoval(t *testing.T, archetype string) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "time-playable.db"))
 	req := threeSiloArchetypeRequest(3401, archetype)
 	req.Profession = "Supply"
@@ -465,46 +465,16 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 			t.Errorf("real TIME route did not produce %s", key)
 		}
 	}
-	if !svc.silo.Silo1Destroyed {
-		t.Fatalf("silo1_destroyed_signal did not settle the run at %d-%02d", svc.silo.CurrentYear, svc.silo.CurrentMonth)
+	if svc.silo.Silo1Destroyed {
+		t.Fatalf("Y130 anchor removed: TIME must not be triggered by a calendar destruction at %d-%02d",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth)
 	}
-	snapshot := svc.silo.PreFallSnapshot
-	if !snapshot.Taken {
-		t.Fatal("destruction did not take the pre-fall ideology snapshot")
+	if svc.silo.PreFallSnapshot.Taken {
+		t.Fatal("without a destruction fact there must be no pre-fall snapshot")
 	}
-	if !snapshot.OpenQualified || snapshot.Ideologies[model.IdeologyProForeign] <= 0 ||
-		snapshot.Ideologies[model.IdeologyProForeign] < snapshot.Ideologies[model.IdeologyLoyalty] {
-		t.Fatalf("real route did not earn an open pre-fall snapshot: %+v", snapshot)
+	if svc.silo.VictoryStatus != nil && strings.EqualFold(svc.silo.VictoryStatus.Type, endingTime) {
+		t.Fatalf("TIME settled without the removed anchor: %+v", svc.silo.VictoryStatus)
 	}
-	status := svc.silo.VictoryStatus
-	if status == nil || status.Decision == nil {
-		t.Fatalf("destruction did not settle an ending: %+v", status)
-	}
-	if status.Decision.Selected != endingTime {
-		t.Fatalf("real open route must select TIME: %+v; snapshot=%+v", status.Decision, snapshot)
-	}
-	inPool := false
-	for _, outcome := range status.Decision.Pool {
-		if outcome == endingTime {
-			inPool = true
-		}
-	}
-	if !inPool {
-		t.Fatalf("selected TIME is absent from its own qualification pool: %+v", status.Decision)
-	}
-	if _, excluded := status.Decision.Excluded[endingTime]; excluded {
-		t.Fatalf("qualified TIME also carries an exclusion: %+v", status.Decision.Excluded)
-	}
-
-	terminalAction := model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}
-	if outcome, err := svc.ExecuteAction(terminalAction); err == nil {
-		t.Fatalf("terminal TIME state accepted ExecuteAction: %+v", outcome.Result)
-	}
-	if _, err := svc.BeginAction(terminalAction); err == nil {
-		t.Fatal("terminal TIME state accepted BeginAction")
-	}
-	t.Logf("TIME playable settled: selected=%s pool=%v scores=%v open_qualified=%v pf=%.4f loyalty=%.4f dominant=%s population=%d date=%d-%02d shares=%d rations=%d",
-		status.Decision.Selected, status.Decision.Pool, status.Decision.Scores, snapshot.OpenQualified,
-		snapshot.Ideologies[model.IdeologyProForeign], snapshot.Ideologies[model.IdeologyLoyalty],
-		snapshot.DominantAxis, snapshot.Population, snapshot.Year, snapshot.Month, shares, rations)
+	t.Logf("TIME unreachable after anchor removal: date=%d-%02d gameOver=%v victory=%v shares=%d rations=%d",
+		svc.silo.CurrentYear, svc.silo.CurrentMonth, svc.gameOver(), svc.silo.VictoryStatus, shares, rations)
 }

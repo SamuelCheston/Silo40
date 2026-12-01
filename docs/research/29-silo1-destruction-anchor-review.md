@@ -1,6 +1,11 @@
 # Silo 1 覆灭锚点复核（Y130M1 / 相对 Y8M1）
 
-> 性质：**复核与选项分析**。不改代码、不改事件时间戳、不改测试、不动机制。
+> 性质：**复核与选项分析**（历史文档）。不改代码、不改事件时间戳、不改测试、不动机制。
+>
+> **2026-12-02 更新：本文选项分析已被所有者裁决超越——Y130 锚点已直接移除，且不设替代。**
+> 本文 §3.2 对「B（纯剧情、不再触发结算）」的拒绝理由、§3.1 的「A 保持」建议均不再代表现状；
+> 保留全文作为决策依据与实测记录。移除后的实测收束见 [31 号研究](./31-day-granularity-and-natural-window.md) §11，
+> 口径更新见 [ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 的 2026-12-02 节。
 > 复核对象：[`events/histories/silo1_destroyed_signal.js`](../../events/histories/silo1_destroyed_signal.js) 的 `timestampAtOrAfter(130, 1)`，以及它与 18 号正典链 N9、`victory_check`、加权仲裁的合流关系。
 > 上游裁决：[ADR-0022](../../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 把"锚点取值是否有剧情依据、还是被旧 96 口径带偏"列为待裁项，本篇回答该待裁项。
 > 标注口径：【原著】= 小说明写；【改编】= 本项目的压缩/外推；【实测】= 第二轮可达性审计的矩阵读数；【现状】= 当前代码与测试事实。
