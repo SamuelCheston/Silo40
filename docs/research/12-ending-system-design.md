@@ -507,27 +507,54 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 
 本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。初测基线为 `b3a4897`；**下表同时标注 `37b5d1e`（开窗/发射分离合入后）的复核读数**——未变的行明确写“未变”，只为可对比，不做整表重写。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。窗口/发射月为 runner 月序（自开局起算）。
 
+**58 局 sweep 口径（钉死，2026-12-01）**：仓库内 `internal/service/escape_acceptance_harness_test.go` 的 `TestEscapeAcceptanceDump`，命令为 `SILO40_ESCAPE_ACCEPTANCE_DUMP=<out.json> go test ./internal/service -run TestEscapeAcceptanceDump -count=1`。记录集固定为 **58 条记录 = 29 个种子 × 2 条策略**：`escapefull`/`escapesparse` @ seed 2401，加种子 2402–2409、2411–2430 各跑 full 与 sparse；full=完整筹备，sparse=最小筹备。**它不是“58 个连续种子”**。另有一套「仅 full 臂 × 种子 2401–2458」的口径，两者绝对值不可互相比较——同一提交 `37b5d1e` 下两套口径分别是 15/41/2 与 22/35/1，详见 §10.2.1。
+
 | 结局 | 可达 | 原型 | 结算月 | 结算 W | 卡点 / 门 | `37b5d1e` 复核 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `INFORMATION` | 是 | bedrock / rift / famine | 125-03（通用被动线三档同月）；bedrock 原生被动线 125-07 | 未记录（W 非资格） | 每部门 ≥ `GateFactCount=2` 条成熟事实，且 ≥60% 居民对 2 条非泄漏事实达到 B≥0.75；两层都满足才请求 | 未变 |
-| `REBELLION` | 是 | bedrock / rift / famine 严格线三档全通；58 局 sweep 22/58；cooperate 见证 2443 | 严格线（runner 月序）：bedrock 窗口 22 → 发射 29 → 结算 31；rift 窗口 18 → 发射 22 → 结算 24；famine 窗口 57 → 发射 57 → 结算 59。sweep 123-11 ~ 127-05（22 局，W 83.16–94.66） | 未记录（W 非判据）；sweep W 83.16–94.66 | 必须实际出发且群体存活：bedrock 出发 5 / 存活 5，rift 出发 19 / 存活 12，famine 出发 24 / 存活 19；见证 2443（mayor=cooperate）出发 19 / 存活 12、第 25 月结算。sweep 中 35/58 被 FRACTURE 抢先、1/58 落《深闭》 | **变更**：严格三档不再只有 famine；sweep 9/58 → 22/58 |
+| `REBELLION` | 是 | bedrock / rift / famine 严格线三档全通；58 条记录 sweep 15/58（`eabb7af`；旧记 22/58 属另一口径，见 §10.2.1）；cooperate 见证 2443 | 严格线（runner 月序）：bedrock 窗口 22 → 发射 29 → 结算 31；rift 窗口 18 → 发射 22 → 结算 24；famine 窗口 57 → 发射 57 → 结算 59。sweep 123-11 ~ 127-05（15 局，W 83.31–94.65） | 未记录（W 非判据）；sweep W 83.31–94.65 | 必须实际出发且群体存活：bedrock 出发 5 / 存活 5，rift 出发 19 / 存活 12，famine 出发 24 / 存活 19；见证 2443（mayor=cooperate）出发 19 / 存活 12、第 25 月结算。sweep 中 43/58 被 FRACTURE 抢先、0/58 落《深闭》 | **变更**：严格三档不再只有 famine；同口径 sweep 9/58 → 15/58 |
 | `RULE_OF_LAW` | 是 | bedrock / rift / famine | 通用线三档 127-04；原生三档 122-12（bedrock 另一 seed 123-03）；bedrock 严格线 127-06；rift 严格线 124-06 | 通用 0.31 / 1.03 / 0.80；原生 0.41–3.67；bedrock 线 W_min=0.02 | 约章锁定 + 2 条独立公共事实 + W≤18 窗口；宪章锁定窗口内《深闭》不再抢先（公议窗口优先） | 未变（通用 127-04、严格 127-06 / 124-06 均复跑一致） |
 | `TIME` | 是 | bedrock / rift / famine | 130-01（三档同月） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.7089/0.7897/0.7475 对 loyalty 0.3164/0.3027/0.3047 | 未变（130-01，pf/loyalty 同量级） |
 | `PERSONAL_RULE` | 是 | 分布 15/15；bedrock 线 | 分布相对 43–51；bedrock 线 127-03 | w_min 27.03–29.95；bedrock 线 28.15 | 具名 Mayor 接管秩序 + W≤30 + 警察服从/正统性 + 非 IT 体制；宪章窗口内被冻结 | 未变（分布仍 15/15，43–51；bedrock 127-03） |
 | `EXCLUSIONIST` | 是 | bedrock / rift / famine | 130-02（三档同月） | 98.54 / 85.69 / 88.10（上轮实测，本轮未重打印） | 封闭秩序仍主导且没有其他合格新秩序；非胜利收敛，tie-break 最后 | 未变（130-02） |
 | `RESET` | 是 | bedrock / rift / famine | 124-02（三档同月） | 94.29 / 94.92 / 95.76（上轮实测，本轮未重打印） | 重置执行完成，且玩家未完成反制 | 未变（124-02） |
-| `FRACTURE` | 是 | 专用 deceive 线三档；sweep 35/58 | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 123-11 ~ 127-08 | 专用线 93.62 / 82.96 / 83.61（沿用上轮）；sweep 82.20–95.19 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；专用线仍能真实达线，sweep 仍以 P0 抢先为主 | **sweep 变更**：44/58 → 35/58；专用线未变（124-08 / 124-07 / 124-07，各 9 次 deceive） |
+| `FRACTURE` | 是 | 专用 deceive 线三档；58 条记录 sweep 43/58（`eabb7af`） | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 123-10 ~ 126-11 | 专用线 93.62 / 82.96 / 83.61（沿用上轮）；sweep W 84.80–95.50 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；专用线仍能真实达线，sweep 仍以 P0 抢先为主 | **sweep 变更**：44/58 → 41/58（`37b5d1e`）→ 43/58（`81b03b0`/`eabb7af`）；专用线未变（124-08 / 124-07 / 124-07，各 9 次 deceive） |
 | `DEATH` | 是 | bedrock / rift / famine | 125-01 / 129-01 / 128-11 | 未记录（P0，W 非判据） | Silo 1 远程终止/物理投送完成键；`histories:silo1_ultimatum` 触发为 `timestampAtOrAfter(126,1)` 纯日历，不依赖 escape 窗口月份；物理投送前置断言通过 | 未变（125-01 / 129-01 / 128-11；ultimatum 126-01 稳定触发） |
 | `AGENT_COMPROMISED` | 是 | bedrock / rift / famine | 123-09 / 128-01 / 126-07 | 未记录（P0，W 非判据） | 怀疑≥1.0 且至少 1 次真实渗透；实测 suspicion 1.008 / 1.008 / 1.015，渗透 1 次 | 未变（123-09 / 128-01 / 126-07） |
 
 **读表注意**：
 
 - “可达”只表示该结局在当前开发期结构下能被真实新局结算，不代表它在实际玩家分布中常见；本表不做频率或强弱比较。
-- `REBELLION` 在 `37b5d1e` 后不再是“只有 famine 能拿到”：开窗只看叛乱赛跑（0.72），发射另读可存活容量门，严格线 bedrock/rift/famine 三档都能出发并结算，cooperate 见证 2443 成立。非原型 58 局 sweep 从 9/58 升到 22/58，仍有 35/58 被《断层》抢先、1/58 落《深闭》——改善是真实的，但仍不是全绿。
-- `FRACTURE` 的专用 deceive 线未变（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局。sweep 由 b3a4897 的 44/58 降到 35/58，下降来自开窗/发射分离、落地保底与窗口期能量保底，不是门槛放宽。
+- `REBELLION` 在 `37b5d1e` 后不再是“只有 famine 能拿到”：开窗只看叛乱赛跑（0.72），发射另读可存活容量门，严格线 bedrock/rift/famine 三档都能出发并结算，cooperate 见证 2443 成立。**同口径 58 条记录** sweep 从 9/58 升到 15/58（`37b5d1e`），`81b03b0` 后为 43/58 被《断层》抢先、0/58 落《深闭》——改善是真实的，但仍不是全绿。
+- **口径警告**：旧文中的“22/58”不是本表的口径——它来自「同一 runner 仅跑 full 臂、种子 2401–2458 连续 58 个」的另一套读数（同提交 `37b5d1e` 下为 22/35/1）。绝对值只能在同一口径内比较，跨口径并列会把两套数当成前后变化。
+- `FRACTURE` 的专用 deceive 线未变（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局。同口径 sweep 由 44/58 降到 41/58（`37b5d1e`），再到 43/58（`81b03b0`），下降来自开窗/发射分离、落地保底与窗口期能量保底，不是门槛放宽。
 - 表中 `EXCLUSIONIST`/`RESET`/`FRACTURE 专用线` 的 W 沿用上一轮实测值；`37b5d1e` 复核只重跑结算月/PASS，未变的行已逐行标注“未变”。
 - `DEATH` 的 `silo1_ultimatum` 前置是纯日历触发（126-01），不读 escape 窗口月份，因此不受本次时序改动影响；复跑结算月与前置断言均一致。
 - 证据入口：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[escape_chain_test.go](../../internal/service/escape_chain_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)、[time_chain_test.go](../../internal/service/time_chain_test.go)、[archetype_bedrock_test.go](../../internal/service/archetype_bedrock_test.go)、[exclusionist_endgame_test.go](../../internal/service/exclusionist_endgame_test.go)、[reset_endgame_test.go](../../internal/service/reset_endgame_test.go)、[silo1_reaction_chain_test.go](../../internal/service/silo1_reaction_chain_test.go)、[compromised_endgame_test.go](../../internal/service/compromised_endgame_test.go)、[fracture_endgame_test.go](../../internal/service/fracture_endgame_test.go)。
+
+### 10.2.1 58 局 sweep 口径对照（2026-12-01 实测钉死）
+
+以下读数全部由真实新局跑出，未白盒注入状态；「仓库 harness 口径」即 §10.2 开头钉死的 58 条记录口径。
+
+| 提交 | 口径 | 《越岭》 | 《断层》 | 《深闭》 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| `ff733d0`（开窗/发射分离前） | 仓库 harness 58 条记录 | 9 | 44 | 5 | 旧表 `b3a4897` 记的 9/44/5 在此复现 |
+| `37b5d1e` | 仓库 harness 58 条记录 | 15 | 41 | 2 | 独立复跑一致 |
+| `a8f24ec` | 仓库 harness 58 条记录 | 15 | 41 | 2 | 与 `37b5d1e` 逐记录一致 |
+| `5ed74f8`（影子修复） | 仓库 harness 58 条记录 | 15 | 41 | 2 | 与 `37b5d1e` 逐记录一致，三项改动对分布贡献 0 |
+| `81b03b0` | 仓库 harness 58 条记录 | 15 | 43 | 0 | 独立复跑一致 |
+| `eabb7af`（当前 main） | 仓库 harness 58 条记录 | 15 | 43 | 0 | 与 `81b03b0` 逐记录一致 |
+| `37b5d1e` | **仅 full 臂 × 种子 2401–2458（58 局）** | 22 | 35 | 1 | 旧文 22/35/1 的真实来源；W 83.16–94.66、结算月 123-11~127-05 逐项吻合 |
+
+**22/58 的来源与排除**：
+
+- 来源不是另一份 harness：两套口径都走同一个 `runEscapeLine`/`TestEscapeAcceptanceDump` 策略代码，差别只在「跑哪些种子、跑不跑 sparse 臂」。
+- 种子集：共享的 29 个 full 种子在两套口径下**逐种子零分叉**。22 与 15 的差来自两点——①去掉 sparse 臂（sparse 28 条里仅 4 条落《越岭》）；②追加种子 2431–2458 的 28 个 full 局（新增 11 局《越岭》）。
+- full/sparse 组合：这是差异的主因。full 臂《越岭》率约 11/29，sparse 臂约 4/28；把两条臂混成 58 条记录，计数自然低于「58 个 full 种子」。
+- 运行参数：默认参数与 `GOMAXPROCS=1` / `GOGC=20` / `-p 1` 的子集重跑（18 条记录）**逐记录一致**，排除调度与 GC 影响。
+- 超时截断：dump 只在 58 条全部跑完后写盘，且每条记录都带结算结局；被 `-timeout` 杀掉的进程不会产出 dump，不可能留下「58 条但分布不同」的结果。
+
+**结论**：22/35/1 是 `37b5d1e` 上「full 臂 × 连续 58 种子」的合法读数，不是错误数据；错误在于把它和仓库 harness 的 58 条记录混成一套前后对比。**跨口径绝对值不可比较**，引用时必须连同「提交 + harness + 种子集 + full/sparse 组合」一起写。
 
 ## 11. 明确不做
 
