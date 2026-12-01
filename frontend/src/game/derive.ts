@@ -224,6 +224,7 @@ function targetChoices(
   occupancy: Record<string, string>,
 ): TargetChoice[] {
   if (targetType === 'DEPT') {
+    const conn = agentConnections(state);
     return (state?.silo?.professions || []).map((p: Raw) => {
       const occupiedBy = occupancy[p.name];
       const alert = Number(p.alertness || 0);
@@ -233,7 +234,7 @@ function targetChoices(
         label: professionLabel(String(p.name)),
         note: occupiedBy
           ? `本月已接「${occupiedBy}」`
-          : `戒备 ${fmtB(alert)}`,
+          : `戒备 ${fmtB(alert)} · 人脉 ${fmtB(Number(conn.get(String(p.name)) || 0))}`,
         tone: occupiedBy ? 'flat' : tone,
         disabled: Boolean(occupiedBy),
         disabledReason: occupiedBy ? `该部门本月已承接「${occupiedBy}」` : undefined,
@@ -285,144 +286,524 @@ function fragmentChoices(state: Raw, library: Map<string, Raw>, knownOnly: boole
   return out.sort((a, b) => Number(b.b || 0) - Number(a.b || 0));
 }
 
-interface CardDef {
-  id: string;
-  title: string;
-  kicker: string;
-  match: (a: Raw) => boolean;
+const GROUP_LABELS: Record<string, string> = {
+  common: '通用',
+  profession: '职务',
+  station: '驻地',
+  player_event: '事件',
+  silo1: '1 号',
+  faction: '派系',
+};
+
+function agentConnections(state: Raw): Map<string, number> {
+  const byId = new Map<number, string>();
+  for (const p of state?.silo?.professions || []) byId.set(Number(p.id || 0), String(p.name));
+  const out = new Map<string, number>();
+  for (const c of state?.agent?.connections || []) {
+    const name = byId.get(Number(c.profession_id || 0));
+    if (name) out.set(name, Number(c.value || 0));
+  }
+  return out;
 }
 
-const CARD_DEFS: CardDef[] = [
-  {
-    id: 'evidence',
-    title: '取材料',
-    kicker: '情报',
-    match: (a) => a.action_type === 'GATHER_INFO',
-  },
-  {
-    id: 'share',
-    title: '让事实离手',
-    kicker: '共证',
-    match: (a) => a.action_type === 'SHARE_INFO',
-  },
-  {
-    id: 'channel',
-    title: '经营关系与通道',
-    kicker: '关系',
-    match: (a) =>
-      a.action_type === 'BUILD_CONNECTION' || String(a.id || '').startsWith('ESCAPE_SPILLOVER'),
-  },
-];
-
-function cardNote(def: CardDef, state: Raw, librarySize: number): string {
-  const agent = state?.agent || {};
-  const beliefs = new Map<string, number>();
-  for (const b of agent.beliefs || []) beliefs.set(String(b.fact_id), Number(b.b || 0));
-  const shareable = [...beliefs.values()].filter((b) => b >= SHARE_FLOOR).length;
-  if (def.id === 'evidence') {
-    const maxAlert = Math.max(
-      0,
-      ...(state?.silo?.professions || []).map((p: Raw) => Number(p.alertness || 0)),
-    );
-    return `探查是把传闻变成材料的唯一入口。当前最高戒备 ${fmtB(maxAlert)}；失败会继续抬高目标戒备。`;
-  }
-  if (def.id === 'share') {
-    if (shareable === 0) {
-      return '还没有够格离手的材料。先取材料：同一部门要连续被说服，确信才会越过 0.30。';
-    }
-    return `手里有 ${shareable} 份够格材料（确信 ≥ ${SHARE_FLOOR.toFixed(2)}）。交给部门后，事实开始不依赖你而存在。`;
-  }
-  if (def.id === 'channel') {
-    return '建联留下渠道印记；专线与信号信道面向驻地之外。被指派过的部门本月不再接第二件事。';
-  }
-  return '职务动作以岗位为掩护，驻地行动把本地关系变成可核验的结果。';
+function bandRank(band: unknown): number {
+  const b = String(band || '');
+  if (b === 'high') return 3;
+  if (b === 'mid' || b === 'medium') return 2;
+  if (b === 'low') return 1;
+  return 0;
 }
 
+interface BuildCtx {
+  state: Raw;
+  occupancy: Record<string, string>;
+  library: Map<string, Raw>;
+  knownIds: Set<string>;
+  knownOnly: boolean;
+}
+
+function makeOption(
+  ctx: BuildCtx,
+  cardId: string,
+  action: Raw,
+  opts: {
+    label?: string;
+    suffix?: string;
+    presetTarget?: string;
+    presetFragments?: string[];
+    tag?: string;
+  } = {},
+): OptionView {
+  const targetType = String(action.target_type || 'NONE');
+  const actionKey = `${action.action_type}:${action.id}`;
+  return {
+    key: `${cardId}-${actionKey}-${opts.suffix || opts.presetTarget || 'x'}`,
+    actionKey,
+    action,
+    label: opts.label || String(action.label || action.id),
+    description: displayDescription(action),
+    apCost: Number(action.ap_cost || 0),
+    durationMonths: Number(action.duration_months || 0),
+    targetType,
+    enabled: Boolean(action.enabled),
+    disabledReason: action.disabled_reason ? zhText(String(action.disabled_reason)) : undefined,
+    targets: targetChoices(ctx.state, targetType, ctx.occupancy),
+    fragments:
+      action.action_type === 'SHARE_INFO'
+        ? fragmentChoices(ctx.state, ctx.library, true).filter((f) => ctx.knownIds.has(f.id))
+        : [],
+    fakeFragments:
+      action.action_type === 'SHARE_INFO' && !ctx.knownOnly
+        ? fragmentChoices(ctx.state, ctx.library, false).filter((f) => f.fake)
+        : [],
+    presetTarget: opts.presetTarget,
+    presetFragments: opts.presetFragments,
+    tag: opts.tag,
+  };
+}
+
+function deferOption(cardId: string): OptionView {
+  return {
+    key: `${cardId}-defer`,
+    actionKey: `DEFER:${cardId}`,
+    action: {
+      id: 'DEFER',
+      action_type: 'DEFER',
+      label: '按住不动',
+      target_type: 'NONE',
+      ap_cost: 0,
+      duration_months: 0,
+    },
+    label: '按住不动',
+    description: '这个月不处理这张局势。不消耗指令，但世界不会等你。',
+    apCost: 0,
+    durationMonths: 0,
+    targetType: 'NONE',
+    enabled: true,
+    targets: [],
+    fragments: [],
+    fakeFragments: [],
+    defer: true,
+  };
+}
+
+// 策展式议程：先读本月真实局面，再把可用动作按「局势」重新编排。
+// 没有新的局势字段可用，所以标题与正文只引用快照里已经存在的读数；
+// 缺的「局势 / 待结算后果」放在 04 文档的只读 DTO 请求里，不在这里编造。
 export function buildAgenda(
   state: Raw,
   occupancy: Record<string, string>,
   library: Map<string, Raw>,
   allFragments: string[],
 ): AgendaCardView[] {
-  const actions: Raw[] = state?.available_actions || [];
-  const used = new Set<string>();
-  const cards: AgendaCardView[] = [];
-  const knownIds = new Set<string>(state?.agent?.known_fragments || []);
+  const actions: Raw[] = (state?.available_actions || []).filter((a: Raw) => a && a.id);
+  if (actions.length === 0) return [];
   const libraryWithAll = new Map(library);
   for (const id of allFragments) {
     if (!libraryWithAll.has(id)) libraryWithAll.set(id, { id, title: id });
   }
-  // 调试模式没有全量碎片库：只列已知材料，不伪造「未核实传闻」。
-  const knownOnly = allFragments.length === 0;
+  const ctx: BuildCtx = {
+    state,
+    occupancy,
+    library: libraryWithAll,
+    knownIds: new Set<string>(state?.agent?.known_fragments || []),
+    knownOnly: allFragments.length === 0,
+  };
+  const byId = new Map<string, Raw>();
+  for (const a of actions) byId.set(String(a.id), a);
+  const depts: Raw[] = state?.silo?.professions || [];
+  const deptByName = new Map<string, Raw>();
+  for (const p of depts) deptByName.set(String(p.name), p);
+  const conn = agentConnections(state);
+  const deptLabel = (p: Raw) => professionLabel(String(p.name));
+  const safeRanked = [...depts].sort((a, b) => {
+    const alert = Number(a.alertness || 0) - Number(b.alertness || 0);
+    if (Math.abs(alert) > 0.001) return alert;
+    return Number(conn.get(String(b.name)) || 0) - Number(conn.get(String(a.name)) || 0);
+  });
+  const alertRanked = [...depts].sort(
+    (a, b) => Number(b.alertness || 0) - Number(a.alertness || 0),
+  );
+  const topAlert = alertRanked[0];
+  const safe1 = safeRanked[0];
+  const safe2 = safeRanked.find((p) => p.name !== safe1?.name);
+  const pickDept = (names: string[]): Raw | undefined =>
+    names
+      .map((n) => deptByName.get(n))
+      .filter((p): p is Raw => Boolean(p))
+      .sort((a, b) => Number(a.alertness || 0) - Number(b.alertness || 0))[0];
 
-  const optionsFor = (def: CardDef): OptionView[] =>
-    actions
-      .filter((a) => !used.has(`${a.action_type}:${a.id}`) && def.match(a))
-      .map((a) => {
-        used.add(`${a.action_type}:${a.id}`);
-        const targetType = String(a.target_type || 'NONE');
-        return {
-          key: `${a.action_type}:${a.id}`,
-          action: a,
-          label: String(a.label || a.id),
-          description: displayDescription(a),
-          apCost: Number(a.ap_cost || 0),
-          durationMonths: Number(a.duration_months || 0),
-          targetType,
-          enabled: Boolean(a.enabled),
-          disabledReason: a.disabled_reason ? zhText(String(a.disabled_reason)) : undefined,
-          targets: targetChoices(state, targetType, occupancy),
-          fragments:
-            a.action_type === 'SHARE_INFO'
-              ? fragmentChoices(state, libraryWithAll, true).filter((f) => knownIds.has(f.id))
-              : [],
-          fakeFragments:
-            a.action_type === 'SHARE_INFO' && !knownOnly
-              ? fragmentChoices(state, libraryWithAll, false).filter((f) => f.fake)
-              : [],
-        };
-      });
+  const agent = state?.agent || {};
+  const beliefs = new Map<string, number>();
+  for (const b of agent.beliefs || []) beliefs.set(String(b.fact_id), Number(b.b || 0));
+  const shareable = (agent.known_fragments || [])
+    .map((id: string) => ({ id: String(id), b: Number(beliefs.get(String(id)) || 0) }))
+    .filter((x: { b: number }) => x.b >= SHARE_FLOOR)
+    .sort((a: { b: number }, b: { b: number }) => b.b - a.b);
+  const strongest = shareable[0];
+  const factTitle = (id: string) => String(libraryWithAll.get(id)?.title || '一份材料');
+  const gather = actions.find((a) => a.action_type === 'GATHER_INFO');
+  const share = actions.find((a) => a.action_type === 'SHARE_INFO');
+  const build = actions.find((a) => a.action_type === 'BUILD_CONNECTION');
 
-  for (const def of CARD_DEFS) {
-    const options = optionsFor(def);
-    if (options.length === 0) continue;
+  // 开局只有探查一条路：用四个真实选项表达「先向谁开口」。
+  if (actions.length === 1 && gather) {
+    const opening = ['Judicial', 'Police', 'Supply']
+      .map((n) => deptByName.get(n))
+      .filter((p): p is Raw => Boolean(p));
+    const options = opening.map((d) =>
+      makeOption(ctx, 'opening', gather, {
+        label: `先向${deptLabel(d)}开口`,
+        suffix: String(d.name),
+        presetTarget: String(d.name),
+        tag: '开局',
+      }),
+    );
+    options.push(deferOption('opening'));
+    return [
+      {
+        id: 'opening',
+        kicker: '开局',
+        title: '第一次点名',
+        note: '你刚落地，手里只有探查这一条路。先向谁开口，会决定你最早在哪个部门留下痕迹；探查失败会抬高目标戒备。',
+        options,
+        severity: 'warn',
+      },
+    ];
+  }
+
+  const cards: AgendaCardView[] = [];
+
+  // 1. 底盘：资源曲线与秩序压力。
+  const supplies = resourceOf(state, 'Supplies');
+  const energy = resourceOf(state, 'Energy');
+  const materials = resourceOf(state, 'Materials');
+  const supplyAmount = Number(supplies?.amount || 0);
+  const supplyNet = Number(supplies?.net_balance || 0);
+  const energyAmount = Number(energy?.amount || 0);
+  const energyNet = Number(energy?.net_balance || 0);
+  const monthsLeft = (amount: number, net: number) =>
+    net < 0 ? Math.max(0, Math.floor(amount / -net)) : null;
+  const supplyMonths = monthsLeft(supplyAmount, supplyNet);
+  const energyMonths = monthsLeft(energyAmount, energyNet);
+  const rebellion = Number(state?.silo?.rebellion || 0);
+  const groundTitle =
+    supplyMonths !== null && supplyMonths <= 24
+      ? `补给按当前速度还能撑 ${supplyMonths} 个月`
+      : energyMonths !== null && energyMonths <= 24
+        ? `能源按当前速度还能撑 ${energyMonths} 个月`
+        : rebellion >= 0.25
+          ? `叛乱 ${fmtPct(rebellion)}，秩序在松动`
+          : '底盘暂时稳住了';
+  const groundNote = `补给 ${fmtInt(supplyAmount)}（${signed(supplyNet, 1)}/月）· 能源 ${fmtInt(
+    energyAmount,
+  )}（${signed(energyNet, 1)}/月）· 材料 ${fmtInt(Number(materials?.amount || 0))}。没有指派的维护不会自己发生。`;
+  const groundOptions: OptionView[] = [];
+  const basic = byId.get('BASIC_ENERGY_MAINTENANCE');
+  if (basic) {
+    groundOptions.push(
+      makeOption(ctx, 'ground', basic, {
+        label: '先组织基础维护，稳住能源与设备',
+        tag: '底盘',
+      }),
+    );
+  }
+  const resourceAction = actions.find((a) => String(a.target_type || '') === 'RESOURCE');
+  if (resourceAction) {
+    const worst = ['Supplies', 'Energy', 'Materials']
+      .map((type) => resourceOf(state, type))
+      .filter(Boolean)
+      .sort((a: Raw, b: Raw) => Number(a.amount || 0) - Number(b.amount || 0))[0];
+    groundOptions.push(
+      makeOption(ctx, 'ground', resourceAction, {
+        label: `调拨${RESOURCE_LABELS[String(worst?.type || 'Supplies')] || '库存'}`,
+        suffix: String(worst?.type || ''),
+        presetTarget: String(worst?.type || ''),
+        tag: '底盘',
+      }),
+    );
+  } else if (gather) {
+    const d = pickDept(['Supply', 'Agricultural', 'Mechanical']);
+    if (d) {
+      groundOptions.push(
+        makeOption(ctx, 'ground', gather, {
+          label: `去${deptLabel(d)}查库存去向`,
+          suffix: String(d.name),
+          presetTarget: String(d.name),
+          tag: '底盘',
+        }),
+      );
+    }
+  }
+  if (build) {
+    const d = pickDept(['Supply', 'Mechanical', 'Agricultural']);
+    if (d) {
+      groundOptions.push(
+        makeOption(ctx, 'ground', build, {
+          label: `把${deptLabel(d)}变成你的渠道`,
+          suffix: String(d.name),
+          presetTarget: String(d.name),
+          tag: '底盘',
+        }),
+      );
+    }
+  }
+  if (groundOptions.length > 0) {
     cards.push({
-      id: def.id,
-      title: def.title,
-      kicker: def.kicker,
-      note: cardNote(def, state, allFragments.length),
-      options,
+      id: 'ground',
+      kicker: '底盘',
+      title: groundTitle,
+      note: groundNote,
+      severity: supplyMonths !== null && supplyMonths <= 12 ? 'bad' : supplyNet < 0 || energyNet < 0 ? 'warn' : 'ok',
+      options: [...groundOptions.slice(0, 3), deferOption('ground')],
     });
   }
 
-  // 其余动作（职务、驻地、1 号、派系、事件）统一收进「职务与驻地」。
-  const rest = actions.filter((a) => !used.has(`${a.action_type}:${a.id}`));
-  if (rest.length > 0) {
-    const options: OptionView[] = rest.map((a) => {
-      const targetType = String(a.target_type || 'NONE');
-      return {
-        key: `${a.action_type}:${a.id}`,
-        action: a,
-        label: String(a.label || a.id),
-        description: displayDescription(a),
-        apCost: Number(a.ap_cost || 0),
-        durationMonths: Number(a.duration_months || 0),
-        targetType,
-        enabled: Boolean(a.enabled),
-        disabledReason: a.disabled_reason ? zhText(String(a.disabled_reason)) : undefined,
-        targets: targetChoices(state, targetType, occupancy),
-        fragments: [],
-        fakeFragments: [],
-      };
+  // 2. 人：材料与部门注意力。
+  const suspicion = Number(agent.suspicion_level || 0);
+  const topAlertValue = Number(topAlert?.alertness || 0);
+  const peopleTitle =
+    shareable.length > 0
+      ? `手里有 ${shareable.length} 份够格材料`
+      : topAlert && topAlertValue >= 0.15
+        ? `${deptLabel(topAlert)}开始留意你`
+        : '还没人认真盯你';
+  const peopleNote = `最高戒备 ${topAlert ? `${deptLabel(topAlert)} ${fmtB(topAlertValue)}` : '无'} · 你的怀疑 ${fmtB(
+    suspicion,
+  )} · 可离手材料 ${shareable.length} 份${
+    strongest ? `（最强「${factTitle(strongest.id)}」确信 ${fmtB(strongest.b)}）` : ''
+  }。`;
+  const peopleOptions: OptionView[] = [];
+  if (shareable.length > 0 && share && safe1) {
+    peopleOptions.push(
+      makeOption(ctx, 'people', share, {
+        label: `把「${factTitle(strongest.id)}」交给${deptLabel(safe1)}`,
+        suffix: `a-${safe1.name}`,
+        presetTarget: String(safe1.name),
+        presetFragments: [strongest.id],
+        tag: '材料',
+      }),
+    );
+    if (safe2) {
+      peopleOptions.push(
+        makeOption(ctx, 'people', share, {
+          label: `换给${deptLabel(safe2)}，分散接收面`,
+          suffix: `b-${safe2.name}`,
+          presetTarget: String(safe2.name),
+          presetFragments: [strongest.id],
+          tag: '材料',
+        }),
+      );
+    }
+  } else if (gather) {
+    if (topAlert) {
+      peopleOptions.push(
+        makeOption(ctx, 'people', gather, {
+          label: `去${deptLabel(topAlert)}把传闻问实`,
+          suffix: `a-${topAlert.name}`,
+          presetTarget: String(topAlert.name),
+          tag: '材料',
+        }),
+      );
+    }
+    if (safe1) {
+      peopleOptions.push(
+        makeOption(ctx, 'people', gather, {
+          label: `去${deptLabel(safe1)}找新的线索`,
+          suffix: `b-${safe1.name}`,
+          presetTarget: String(safe1.name),
+          tag: '材料',
+        }),
+      );
+    }
+  }
+  if (build && safe1) {
+    peopleOptions.push(
+      makeOption(ctx, 'people', build, {
+        label: `先和${deptLabel(safe1)}建立人脉`,
+        suffix: `c-${safe1.name}`,
+        presetTarget: String(safe1.name),
+        tag: '关系',
+      }),
+    );
+  }
+  if (peopleOptions.length > 0) {
+    cards.push({
+      id: 'people',
+      kicker: '人',
+      title: peopleTitle,
+      note: peopleNote,
+      severity:
+        suspicion >= 0.6 || topAlertValue >= 0.5
+          ? 'bad'
+          : shareable.length > 0 || topAlertValue >= 0.15
+            ? 'warn'
+            : 'ok',
+      options: [...peopleOptions.slice(0, 3), deferOption('people')],
     });
+  }
+
+  // 3. 墙外：邻堡风声与信道。
+  const neighbors: Raw[] = state?.world?.neighbors || [];
+  const worstNeighbor = [...neighbors].sort(
+    (a, b) => bandRank(b.rebellion_band) - bandRank(a.rebellion_band),
+  )[0];
+  const wallTitle =
+    worstNeighbor && bandRank(worstNeighbor.rebellion_band) >= 2
+      ? `${worstNeighbor.name}的叛乱在${bandLabel(String(worstNeighbor.rebellion_band))}`
+      : '墙外只有低档风声';
+  const wallNote = `邻堡 ${neighbors.length > 0 ? neighbors.length : '无'} 个 · 1 号曝光 ${fmtB(
+    Number(state?.world?.silo1_exposure || 0),
+  )} · 驻地曝光 ${fmtB(Number(state?.world?.station_exposure || 0))}。邻堡只给档位，不给你精确值。`;
+  const wallOptions: OptionView[] = [];
+  const wallLabels: Record<string, string> = {
+    ESCAPE_SPILLOVER_IT_LINE: '借 IT 专线开一条夹带信道',
+    ESCAPE_SPILLOVER_CROSS_SIGNAL: '用跨堡信号试探回应',
+    ESCAPE_SPILLOVER_PHYSICAL: '走实体交接，把东西带出去',
+  };
+  for (const a of actions.filter((x) => wallLabels[String(x.id)])) {
+    wallOptions.push(
+      makeOption(ctx, 'wall', a, {
+        label: wallLabels[String(a.id)],
+        suffix: String(a.id),
+        tag: '信道',
+      }),
+    );
+    if (wallOptions.length >= 3) break;
+  }
+  const station = byId.get('STATION_INTEL');
+  if (wallOptions.length < 3 && station) {
+    wallOptions.push(
+      makeOption(ctx, 'wall', station, {
+        label: '先从驻地情报网打听墙外',
+        tag: '情报',
+      }),
+    );
+  }
+  if (wallOptions.length < 3 && gather) {
+    const d = pickDept(['IT', 'Mayor']);
+    if (d) {
+      wallOptions.push(
+        makeOption(ctx, 'wall', gather, {
+          label: `去${deptLabel(d)}侧面打听墙外`,
+          suffix: `side-${d.name}`,
+          presetTarget: String(d.name),
+          tag: '情报',
+        }),
+      );
+    }
+  }
+  if (wallOptions.length > 0) {
+    cards.push({
+      id: 'wall',
+      kicker: '墙外',
+      title: wallTitle,
+      note: wallNote,
+      severity:
+        bandRank(worstNeighbor?.rebellion_band) >= 3
+          ? 'bad'
+          : bandRank(worstNeighbor?.rebellion_band) >= 2
+            ? 'warn'
+            : 'ok',
+      options: [...wallOptions.slice(0, 3), deferOption('wall')],
+    });
+  }
+
+  // 4. 职务：这个月能用的岗位权限与驻地操作。
+  const profession = String(agent.profession || '');
+  const professionActions = actions.filter((a) => a.action_type === 'PROFESSION_ACTION');
+  const officeEvents = actions.filter(
+    (a) =>
+      a.action_type === 'PLAYER_EVENT' &&
+      !String(a.id).startsWith('ESCAPE_SPILLOVER') &&
+      String(a.id) !== 'BASIC_ENERGY_MAINTENANCE',
+  );
+  const officeLabels: Record<string, string> = {
+    IT_SURVEILLANCE: '用监控把目标部门拉近',
+    IT_COVER_UP: '抹掉目标部门手里的材料',
+    STATION_INTEL: '从驻地情报网摸一遍他们的反应',
+    investigate_dispatch: '让调度记录替你说话',
+    expose_execution_failure: '把一次执行失败摆到台面上',
+    ESCAPE_PREP_SUIT_REPAIR: '先修好出逃要用的护具',
+    ESCAPE_DRILL: '组织一次不声张的演练',
+    SUPPLY_DISPATCH: '让补给部调一笔库存',
+  };
+  const officeOptions: OptionView[] = [];
+  const officeTargets = [topAlert, alertRanked[1], safe1].filter(Boolean) as Raw[];
+  professionActions.slice(0, 2).forEach((a, idx) => {
+    const target = officeTargets[idx] || officeTargets[0];
+    if (!target) return;
+    const label = officeLabels[String(a.id)]
+      ? `${officeLabels[String(a.id)]}（${deptLabel(target)}）`
+      : `${a.label}（${deptLabel(target)}）`;
+    officeOptions.push(
+      makeOption(ctx, 'office', a, {
+        label,
+        suffix: String(a.id),
+        presetTarget: String(target.name),
+        tag: '职务',
+      }),
+    );
+  });
+  if (officeOptions.length < 3) {
+    const extra = station || officeEvents[0];
+    if (extra) {
+      officeOptions.push(
+        makeOption(ctx, 'office', extra, {
+          label: officeLabels[String(extra.id)] || String(extra.label || extra.id),
+          suffix: `extra-${extra.id}`,
+          tag: extra.action_type === 'STATION_OPERATION' ? '驻地' : '事件',
+        }),
+      );
+    }
+  }
+  if (officeOptions.length < 3) {
+    const extra = officeEvents.find((a) => !officeOptions.some((o) => o.actionKey.endsWith(String(a.id))));
+    if (extra) {
+      officeOptions.push(
+        makeOption(ctx, 'office', extra, {
+          label: officeLabels[String(extra.id)] || String(extra.label || extra.id),
+          suffix: `second-${extra.id}`,
+          tag: '事件',
+        }),
+      );
+    }
+  }
+  if (officeOptions.length > 0) {
     cards.push({
       id: 'office',
-      title: '职务与驻地',
-      kicker: '权力',
-      note: '职务动作以岗位为掩护；驻地行动把本地关系变成可核验的结果。',
-      options,
+      kicker: '职务',
+      title: `${professionLabel(profession)}的职务窗口`,
+      note: '职务权限只能在这个月用一次；掩盖与监控都会留下自己的痕迹。',
+      severity: 'ok',
+      options: [...officeOptions.slice(0, 3), deferOption('office')],
     });
   }
+
+  // 5. 案卷：策展卡之外的指令，默认折叠；保证长尾动作不被藏掉。
+  const covered = new Set<string>();
+  for (const card of cards) {
+    for (const o of card.options) {
+      if (!o.defer) covered.add(o.actionKey);
+    }
+  }
+  const rest = actions.filter((a) => !covered.has(`${a.action_type}:${a.id}`));
+  if (rest.length > 0) {
+    cards.push({
+      id: 'catalog',
+      kicker: '案卷',
+      title: `其余可做的事（${rest.length}）`,
+      note: '策展卡之外的指令都在这里；长尾动作不会被藏起来，但不会自动排进议程。',
+      severity: 'flat',
+      catalog: true,
+      options: rest.map((a) =>
+        makeOption(ctx, 'catalog', a, {
+          tag: GROUP_LABELS[String(a.group || '')] || '',
+        }),
+      ),
+    });
+  }
+
   return cards;
 }
 

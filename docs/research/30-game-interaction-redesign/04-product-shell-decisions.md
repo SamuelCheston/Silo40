@@ -114,12 +114,18 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
 
 ## 6. 已知缺口与接口请求（交 L1/L2 排期，本泳道未改 Go）
 
-1. **议程内容**：当前议程卡是按动作类型/用途分组（取材料、分享、关系通道、职务驻地），
-   不是策展过的「局势 + 四个选项」。这是离「真正像游戏」最大的一步。建议新增只读
-   `GetAgendaView`（局势标题、牵涉部门、4 个选项、各自代价与已知风险）或把月度事件
-   投影成议程卡；没有这个之前，界面是「很好读的行动清单」，不是完整议事体验。
-2. **跨月回执**：时间轴里的「排期回执」目前由 `duration_months` 推算，不是引擎下发的
-   待结算后果。建议新增只读 `PendingConsequences`（到期月、来源、预期效果、状态）。
+1. **议程策展数据**：本轮已把前端议程从「按动作用途分组」改成「当前局势 + 四个选项」，
+   只用现有快照字段（资源净耗、部门戒备、`agent.connections`、`agent.known_fragments`、
+   `world.neighbors/silo1_exposure/station_exposure`、`agent.profession`）。这是前端推导，
+   不是引擎叙事。若要引擎直接策展（更贴合事件、能给出真正的到期压力），建议新增只读
+   `GetAgendaView`：每张局势卡的 `id / kicker / title / note / severity / deadline`，
+   四个选项的 `action_id / label / preset_target / preset_fragments / expected_effect /
+   known_risk / enabled / disabled_reason`，以及本局 `catalog` 长尾动作的归属卡。
+   没有它界面也能玩，但局势文案会停留在「从数值反推」。
+2. **跨月回执**：时间轴里的「预计回执」目前由 `duration_months` 推算，已在界面标注
+   「按动作耗时推算」。建议新增只读 `PendingConsequences`：`id / source_action /
+   due_year / due_month / status / expected_effects[] / applied_year / applied_month`；
+   到位后把「预计」换成实值，并区分「已排期 / 已结算 / 被事件改写」。
 3. **部门信念明细**：公开快照里 `professions[].beliefs` 为空/未下发，座位详情只能报
    `above_floor/matured` 计数。若产品需要逐条展示，需要只读下发材料标题或事实摘要。
 4. **服务端指令预算**：`每月 3 条 / 同部门不重复` 目前只在界面生效。若要做成真门槛，
@@ -129,9 +135,67 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
 
 ## 7. 未验证项
 
-- 12 轮内没有触发任何结局，胜利/失败画面未在真实对局中跑到；组件按真实
-  `victory_status`/`decision`/`recap` 字段渲染，但尚未有截图证据。后续应在长局或
-  专门验收剧本中补。
+- ~~12 轮内没有触发任何结局~~ 本轮已补：种子 2401 的快进局跑到《深闭》
+  （`EXCLUSIONIST`，`is_won: true`）与《除名》（`AGENT_COMPROMISED`，`is_won: false`），
+  两种结局页均有 1280×720 / 1920×1080 截图，见第 8 节。
 - 桌面 Wails 壳未在本机重打包验证；只验证了 `npm run build` 与浏览器同引擎联调。
   生产绑定代码路径已接好，打包验证属于 L6。
 - 移动端不是产品目标，只做了 1020px 以下的可用性降级，未做手机截图。
+
+## 8. 本轮增量（策展议程 / 预计回执 / 结局验收）
+
+### 8.1 策展式议程
+
+不再按「取材料 / 分享 / 关系 / 职务」分组，而是从当前快照推导「这个月真正摆在桌上的局势」：
+
+- **开局只有一张 `opening` 卡**：当可用动作只有探查时，给三个「先向司法部 / 警察局 /
+  补给部开口」和一个「按住不动」，避免一上来就是动作清单。
+- **四张局势卡**（按顺序）：
+  - `ground` 底盘：标题按补给/能源净耗推算「还能撑 N 个月」，否则「底盘暂时稳住了」；
+    选项含 `BASIC_ENERGY_MAINTENANCE`、资源维护、探查或建联补给部。
+  - `people` 人：标题按「够格材料份数 / 最高戒备部门 / 你的怀疑度」生成；
+    选项含把最强材料交给低戒备部门、换接收方、建联。
+  - `wall` 墙外：按邻近地堡、1 号曝光、驻地曝光生成；选项含 `ESCAPE_SPILLOVER_IT_LINE`、
+    `CROSS_SIGNAL`、`PHYSICAL`、`STATION_INTEL`、探查 IT。
+  - `office` 职务：按 `agent.profession` 的职务窗口生成（IT 时含 `IT_SURVEILLANCE`、
+    `IT_COVER_UP`），目标预置为最高戒备部门、次高戒备部门、最稳部门。
+- 每张卡固定 **3 个真实动作 + 1 个「按住不动」**；按住不消耗指令、不调用引擎，
+  只是玩家对这张局势的显式选择。长尾动作收进默认折叠的「案卷」卡，可展开。
+- 顶部 `agenda-nav` 显示「底盘 / 人 / 墙外 / 职务」，可跳到对应卡；卡组重排导致原卡消失时，
+  回执置顶为「刚刚的指令」，避免第一次探查后看不到结果。
+- 选项可预置目标与材料（`presetTarget / presetFragments`），执行后按 `actionKey` 去重，
+  同一条指令本月不会重复写入。
+
+### 8.2 预计回执
+
+右栏「预计回执」明确写出「回执月份按动作耗时推算；引擎尚未下发待结算后果」，
+条目显示「预计 X 年 X 月 · 按动作耗时推算」。这不是引擎实值，等 `PendingConsequences`
+到位后替换。
+
+### 8.3 结局与失败画面
+
+- 胜利：种子 2401、IT、从 122 年开局，高调快进至 **130 年 2 月**，
+  《深闭》`EXCLUSIONIST`，`is_won: true`，总分 2122，结局倍率 0.5。
+- 失败：种子 2401、司法部职业，连续 `JUDICIAL_ARREST` 把怀疑度推到 1.00，
+  **127 年 12 月**触发《除名》`AGENT_COMPROMISED`，`is_won: false`，总分 0。
+  回读里能看到每条「征兆已点亮 1 次；怀疑度 1.00」。
+- 截图：
+  - `1280x720-ending-won.png`、`1920x1080-ending-won.png`
+  - `1280x720-ending-lost.png`、`1920x1080-ending-lost.png`
+
+### 8.4 策展议程冒烟（12 轮）
+
+- 种子 2401、IT，新局从 122 年 1 月开始，用新 testid 逐月点通真实指令并结束本月。
+- 12/12 轮均成功写入指令；页面推进到 **123 年 1 月**；浏览器控制台错误 0。
+- 截图：`1280x720-curated-opening.png`、`1280x720-curated-situation.png`、
+  `1280x720-curated-12-round.png`、`1920x1080-curated-opening.png`、
+  `1920x1080-curated-situation.png`；报告：`curated-smoke-report.json`。
+- 说明：12 轮不足以触到结局，这是预期；结局证据由 8.3 的长局提供。
+
+### 8.5 仍必须等引擎只读接口的几处
+
+1. `PendingConsequences`：把「预计回执」换成实值（到期、来源、状态、被改写）。
+2. `GetAgendaView`：让局势标题/风险/到期由引擎策展，而不是前端从数值反推。
+3. 部门信念明细：公开快照 `professions[].beliefs` 不下发，座位只能报计数。
+4. 服务端指令预算：`每月 3 条 / 同部门不重复` 仍只在前端生效。
+5. 动作成功率/把握：引擎不下发，界面不编造百分比。

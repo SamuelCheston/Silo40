@@ -82,6 +82,7 @@ export interface FragmentChoice {
 
 export interface OptionView {
   key: string;
+  actionKey: string;
   action: Raw;
   label: string;
   description: string;
@@ -93,6 +94,10 @@ export interface OptionView {
   targets: TargetChoice[];
   fragments: FragmentChoice[];
   fakeFragments: FragmentChoice[];
+  presetTarget?: string;
+  presetFragments?: string[];
+  defer?: boolean;
+  tag?: string;
 }
 
 export interface AgendaCardView {
@@ -101,6 +106,8 @@ export interface AgendaCardView {
   kicker: string;
   note: string;
   options: OptionView[];
+  severity?: Tone;
+  catalog?: boolean;
 }
 
 export interface TimelineItem {
