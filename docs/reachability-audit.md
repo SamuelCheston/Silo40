@@ -1510,6 +1510,8 @@ negotiation: TAKEOVER / HANDS_OFF
 
 ## 19. Y130M1 强制覆灭的角色
 
+> 历史审计快照（Y130 锚点移除前）：本节仅保留旧版本对照数据，不描述当前机制；移除后的接线与实测见 [31 号卷](research/31-day-granularity-and-natural-window.md)。
+
 `events/histories/silo1_destroyed_signal.js` 在 `timestampAtOrAfter(130, 1)`（相对 Y8M1，即第 97 月）点火，置 `silo1_destroyed`；同月 `special:silo1_fallout` 触发；随后 `victory_check` 读到 `silo1_destroyed` 并请求 TIME 仲裁。
 第四组里 `silo1_destroyed_signal` 在 normal 35 局、zero-input 32 局触发，首月 97；`silo1_fallout` 同月触发。
 
