@@ -149,7 +149,7 @@ function App() {
 
   const onExecute = useCallback(
     async (option: OptionView, target: string | undefined, fragments: string[], usedFake: boolean) => {
-      if (!client || !state || busy) return;
+      if (!client || !state || busy || option.defer) return;
       const before = state;
       const meta = option.action;
       const payload: Raw = { type: meta.action_type, cost: option.apCost };
@@ -215,7 +215,7 @@ function App() {
           resetMonthLedger();
         } else {
           setReceipts((prev) => ({ ...prev, [option.key]: receipt }));
-          setExecuted((prev) => new Set(prev).add(option.key));
+          setExecuted((prev) => new Set(prev).add(option.actionKey));
           if (target && option.targetType === 'DEPT') {
             setOccupancy((prev) => ({ ...prev, [target]: option.label }));
           }
@@ -326,6 +326,7 @@ function App() {
         <SeatColumn seats={seats} onSelect={(seat) => setDrawer({ seat })} />
         <AgendaColumn
           cards={cards}
+          monthKey={monthKey(state)}
           slotsUsed={issued.length}
           slotLimit={SLOT_LIMIT}
           busy={busy}

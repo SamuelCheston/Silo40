@@ -62,16 +62,16 @@ export function TimelineColumn({
       </div>
 
       <div className="box">
-        <h3>排期回执</h3>
+        <h3>预计回执</h3>
+        <div className="box-note">回执月份按动作耗时推算；引擎尚未下发待结算后果。</div>
         {queued.length === 0 && (
-          <div className="empty">没有跨月排期。耗时动作会在这里留下回执月份。</div>
+          <div className="empty">没有跨月排期。耗时动作会在这里留下预计回执月份。</div>
         )}
         {queued.map((item) => (
           <div className={`tl-item ${item.tone || ''}`} key={item.id}>
             <div className="t">{item.title}</div>
             <div className="d">
-              {item.due}
-              {item.detail ? ` · ${item.detail}` : ''}
+              预计 {item.due} · 按动作耗时推算
             </div>
           </div>
         ))}
