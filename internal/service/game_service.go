@@ -1,7 +1,10 @@
 package service
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"silo40/internal/cache"
 	"silo40/internal/engine"
@@ -368,71 +372,248 @@ func (s *GameService) BootstrapContentFromDisk() error {
 	return nil
 }
 
+// ensureEventsExtracted 把二进制内嵌的 events/ 同步到可执行文件同目录。
+//
+// 规则（与 README「调内容」一节一致）：
+//   - 内嵌内容是新构建的事实来源：构建后重启，脚本改动必须自动生效；
+//   - 磁盘上被手改过的文件（哈希既不同于内嵌版本、也不同于上次同步时的内嵌版本）
+//     默认保留，启动日志点名提示——"直接改 events/** 再重启"的调试方式不被破坏；
+//   - 磁盘上的旧构建副本（哈希等于上次同步的内嵌版本）会被自动覆盖；
+//   - 构建里已删除的脚本，若磁盘副本仍是上次同步的原样，一并删除，避免死文件继续加载；
+//   - 首次升级到带清单的版本（没有清单可依据）时按"内嵌为准"覆盖，覆盖前先把旧文件
+//     备份到 events/.silo40-backup-<时间戳>/，不静默丢弃本地改动。
 func (s *GameService) ensureEventsExtracted(events embed.FS) error {
 	exePath, _ := os.Executable()
 	if exePath == "" {
-		return nil // Fallback to embedded if executable path is unknown? No, user wants extraction.
+		return nil
 	}
 	exeDir := filepath.Dir(exePath)
-	targetDir := filepath.Join(exeDir, "events")
+	res, err := syncExtractedEvents(
+		events,
+		filepath.Join(exeDir, "events"),
+		filepath.Join(exeDir, eventsSyncManifestName),
+	)
+	if err != nil {
+		return err
+	}
+	logEventsSyncResult(res)
+	return nil
+}
 
-	// Existing packages may predate a required content file. Sync the root
-	// configs even when the rest of the events directory is already present.
-	if _, err := os.Stat(targetDir); err == nil {
-		return syncRootContentConfigs(events, targetDir)
+const eventsSyncManifestName = ".silo40-events-sync.json"
+
+const eventsSyncManifestVersion = 1
+
+// eventsSyncManifest 记录上次从内嵌内容同步到 events/ 时每个文件的哈希，
+// 用来区分"旧构建留下的副本"（可安全覆盖）与"构建后被手改的文件"（保留）。
+type eventsSyncManifest struct {
+	Version int               `json:"version"`
+	Files   map[string]string `json:"files"`
+}
+
+type eventsSyncResult struct {
+	Created   []string
+	Updated   []string
+	Removed   []string
+	Preserved []string
+	BackupDir string
+}
+
+// syncExtractedEvents 把 events 中的全部内容同步到 targetDir。
+// 返回的 result 记录本次创建/更新/删除/保留的文件，供启动日志与测试断言。
+func syncExtractedEvents(events fs.FS, targetDir, manifestPath string) (eventsSyncResult, error) {
+	var res eventsSyncResult
+
+	// 根级配置缺失必须显式失败，避免旧包在缺声明时静默放开全部动作。
+	for _, name := range []string{"action_gates.json", "relics.json"} {
+		if _, err := fs.Stat(events, "events/"+name); err != nil {
+			return res, fmt.Errorf("required embedded content config %s is missing: %w", name, err)
+		}
 	}
 
-	// 没有则释放
-	if err := fs.WalkDir(events, "events", func(path string, d fs.DirEntry, err error) error {
+	previous, legacy := loadEventsSyncManifest(manifestPath)
+	next := &eventsSyncManifest{
+		Version: eventsSyncManifestVersion,
+		Files:   map[string]string{},
+	}
+	expected := map[string]bool{}
+
+	err := fs.WalkDir(events, "events", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-
-		relPath, _ := filepath.Rel("events", path)
+		relPath, err := filepath.Rel("events", path)
+		if err != nil {
+			return err
+		}
 		if relPath == "." {
 			return nil
 		}
-
-		targetPath := filepath.Join(targetDir, relPath)
+		relPath = filepath.ToSlash(relPath)
 		if d.IsDir() {
-			return os.MkdirAll(targetPath, 0o755)
+			return nil
 		}
 
-		// Copy file
-		data, err := events.ReadFile(path)
+		data, err := fs.ReadFile(events, path)
 		if err != nil {
 			return err
 		}
+		expected[relPath] = true
+		next.Files[relPath] = hashContent(data)
 
-		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
-			return err
+		targetPath := filepath.Join(targetDir, filepath.FromSlash(relPath))
+		disk, readErr := os.ReadFile(targetPath)
+		switch {
+		case readErr != nil:
+			// 缺失：释放内嵌副本。
+			if err := writeSyncedContent(targetPath, data); err != nil {
+				return err
+			}
+			res.Created = append(res.Created, relPath)
+		case bytes.Equal(disk, data):
+			// 已是当前构建的内容，不做写入（启动开销只到读+哈希）。
+		case !legacy && previous.Files[relPath] == hashContent(disk):
+			// 上次同步的就是这个副本，构建后没被改过：属于旧包残留，覆盖。
+			if err := writeSyncedContent(targetPath, data); err != nil {
+				return err
+			}
+			res.Updated = append(res.Updated, relPath)
+		case legacy:
+			// 没有清单可依据：按内嵌为准，但先备份旧文件，保留可回退的余地。
+			if res.BackupDir == "" {
+				res.BackupDir = filepath.Join(targetDir, ".silo40-backup-"+time.Now().Format("20060102-150405"))
+			}
+			backupPath := filepath.Join(res.BackupDir, filepath.FromSlash(relPath))
+			if err := copyLocalFile(targetPath, backupPath); err != nil {
+				return err
+			}
+			if err := writeSyncedContent(targetPath, data); err != nil {
+				return err
+			}
+			res.Updated = append(res.Updated, relPath)
+		default:
+			// 构建后被手改：保留本地版本，由启动日志提示。
+			res.Preserved = append(res.Preserved, relPath)
 		}
-
-		return os.WriteFile(targetPath, data, 0o644)
-	}); err != nil {
-		return err
+		return nil
+	})
+	if err != nil {
+		return res, err
 	}
-	return syncRootContentConfigs(events, targetDir)
+
+	if err := removeDroppedExtractedFiles(targetDir, expected, previous, &res); err != nil {
+		return res, err
+	}
+	if err := saveEventsSyncManifest(manifestPath, next); err != nil {
+		return res, err
+	}
+	return res, nil
 }
 
-// syncRootContentConfigs keeps the executable-local root configs
-// (action_gates.json, relics.json) aligned with the embedded build
-// artifacts, preventing stale packages from silently running with outdated
-// or missing declarations.
-func syncRootContentConfigs(events fs.FS, targetDir string) error {
-	for _, name := range []string{"action_gates.json", "relics.json"} {
-		data, err := fs.ReadFile(events, "events/"+name)
+// removeDroppedExtractedFiles 删除构建里已经不存在的旧同步副本；
+// 作者的本地新增文件（清单里没有记录）不动。
+func removeDroppedExtractedFiles(targetDir string, expected map[string]bool, previous *eventsSyncManifest, res *eventsSyncResult) error {
+	return filepath.WalkDir(targetDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return fmt.Errorf("required embedded content config %s is missing: %w", name, err)
-		}
-		if err := os.MkdirAll(targetDir, 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(targetDir, name), data, 0o644); err != nil {
+		if path == targetDir {
+			return nil
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".silo40-backup-") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		relPath, err := filepath.Rel(targetDir, path)
+		if err != nil {
 			return err
 		}
+		relPath = filepath.ToSlash(relPath)
+		if expected[relPath] {
+			return nil
+		}
+		want, tracked := previous.Files[relPath]
+		if !tracked {
+			return nil
+		}
+		disk, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if hashContent(disk) != want {
+			res.Preserved = append(res.Preserved, relPath)
+			return nil
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		res.Removed = append(res.Removed, relPath)
+		return nil
+	})
+}
+
+func loadEventsSyncManifest(path string) (*eventsSyncManifest, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return &eventsSyncManifest{Version: eventsSyncManifestVersion, Files: map[string]string{}}, true
 	}
-	return nil
+	var m eventsSyncManifest
+	if err := json.Unmarshal(data, &m); err != nil || m.Version != eventsSyncManifestVersion || m.Files == nil {
+		return &eventsSyncManifest{Version: eventsSyncManifestVersion, Files: map[string]string{}}, true
+	}
+	return &m, false
+}
+
+func saveEventsSyncManifest(path string, m *eventsSyncManifest) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmpPath := path + ".tmp"
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmpPath, path)
+}
+
+func logEventsSyncResult(res eventsSyncResult) {
+	if len(res.Created)+len(res.Updated)+len(res.Removed) > 0 {
+		log.Printf("[内容同步] 内嵌内容已同步到 events/：新增 %d，更新 %d，移除 %d",
+			len(res.Created), len(res.Updated), len(res.Removed))
+	}
+	if res.BackupDir != "" {
+		log.Printf("[内容同步] 首次建立同步清单：旧 events 副本已覆盖，原文件备份在 %s", res.BackupDir)
+	}
+	if len(res.Preserved) > 0 {
+		log.Printf("[内容同步] 保留本地修改 %d 个文件（内嵌版本未覆盖，内嵌内容以二进制为准）：%s；"+
+			"如需改用内嵌版本，删除这些文件后重启",
+			len(res.Preserved), strings.Join(res.Preserved, ", "))
+	}
+}
+
+func hashContent(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func writeSyncedContent(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+func copyLocalFile(src, dst string) error {
+	data, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return writeSyncedContent(dst, data)
 }
 
 // ---------- 内部辅助 ----------
