@@ -84,6 +84,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 	// v7 progression saves gain the independent authority state. v5/v6 remain
 	// explicitly incompatible and therefore never enter this migration.
+	// 整条 v7→v15 链仅服务调试复现：链尾 v15 被 v17 闸拒绝，见 knowledge/07 §2。
+	// 每一步只写自己的固定目标版本，不得直接顶 model.CurrentSaveVersion。
 	if _, err := service.UpgradeV7ToAuthoritySave(a.db, dbFileName); err != nil {
 		log.Fatalf("v7 authority upgrade failed: %v", err)
 	}
