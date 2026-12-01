@@ -1,6 +1,7 @@
 package service
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -319,4 +320,49 @@ func TestNormalcyHardensFires(t *testing.T) {
 	if contentTriggered(svc2, "special:normalcy_hardens") {
 		t.Fatal("normalcy_hardens fired before its time point")
 	}
+}
+
+// TestSuspicionWarningAppearsInMonthlyStories locks ②: approaching the 1.00
+// hard line must produce a visible monthly story that states how much more is
+// needed, once per band — not only a tooltip on the header number.
+func TestSuspicionWarningAppearsInMonthlyStories(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "suspicion-warning.db"))
+	if _, err := svc.CreateGame(threeSiloRequest(106)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	svc.agent.SuspicionLevel = 0.96
+
+	assertWarning := func(tick *model.TickResult, want bool) {
+		t.Helper()
+		var titles []string
+		for _, story := range tick.Stories {
+			if strings.Contains(story.Title, "身份暴露预警") {
+				titles = append(titles, story.Title)
+			}
+		}
+		if want {
+			if len(titles) != 1 {
+				t.Fatalf("expected one suspicion warning in monthly stories, got %v", titles)
+			}
+			if !strings.Contains(titles[0], "再高") || !strings.Contains(titles[0], "除名") {
+				t.Fatalf("warning must state the remaining distance to 《除名》: %q", titles[0])
+			}
+			return
+		}
+		if len(titles) != 0 {
+			t.Fatalf("warning repeated after its band was already announced: %v", titles)
+		}
+	}
+
+	tick, err := svc.PassTime(1)
+	if err != nil {
+		t.Fatalf("pass time: %v", err)
+	}
+	assertWarning(tick, true)
+
+	tick, err = svc.PassTime(1)
+	if err != nil {
+		t.Fatalf("pass time: %v", err)
+	}
+	assertWarning(tick, false)
 }

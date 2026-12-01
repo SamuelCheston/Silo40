@@ -2308,10 +2308,61 @@ func (s *GameService) runOneMonth(source string) ([]string, []model.StoryEvent) 
 	// rebellion 到 1.0 或一号地堡覆灭才顺带进入仲裁。请求仍交给统一加权
 	// 仲裁，谁分数高谁结算；EvaluationRequested 保证一个窗口只请求一次。
 	s.maybeRequestEscapeEvaluation()
+	var logs []string
+	var stories []model.StoryEvent
 	if s.multiSilo() {
-		return s.runOneMonthWorld(source)
+		logs, stories = s.runOneMonthWorld(source)
+	} else {
+		logs, stories = s.runOneMonthSingle(source)
 	}
-	return s.runOneMonthSingle(source)
+	if warn := s.suspicionWarningStory(); warn != nil {
+		logs = append(logs, "[特工] "+warn.Title)
+		stories = append(stories, *warn)
+	}
+	return logs, stories
+}
+
+// suspicionWarningStory 在怀疑度接近硬线时产出一次可见预警。只在跨档时
+// (70/85/95) 发一次，避免每月刷屏；标题直接给"再高多少触发《除名》"，
+// 让玩家在月度结果里看到风险，而不是只能悬浮在顶栏数字上。
+func (s *GameService) suspicionWarningStory() *model.StoryEvent {
+	if s.agent == nil || s.silo == nil || s.gameOver() {
+		return nil
+	}
+	const hardThreshold = 1.0
+	level := s.agent.SuspicionLevel
+	band := 0
+	switch {
+	case level >= 0.95:
+		band = 95
+	case level >= 0.85:
+		band = 85
+	case level >= 0.70:
+		band = 70
+	}
+	if band == 0 || band <= s.agent.SuspicionWarningBand {
+		return nil
+	}
+	s.agent.SuspicionWarningBand = band
+	remaining := hardThreshold - level
+	if remaining < 0 {
+		remaining = 0
+	}
+	title := fmt.Sprintf("身份暴露预警：怀疑度 %.2f，再高 %.2f 就会触发《除名》", level, remaining)
+	description := fmt.Sprintf(
+		"痕迹已经连成线。当前怀疑度 %.2f，硬线是 %.2f——再累积 %.2f 就会以《除名》收场。"+
+			"怀疑度每年只自然回落 0.05，靠时间洗不干净；要继续这条路，就得先停下高暴露的动作，或把注意力引开。",
+		level, hardThreshold, remaining,
+	)
+	return &model.StoryEvent{
+		ID:          fmt.Sprintf("suspicion_warning_%d", band),
+		Category:    "AGENT",
+		Title:       title,
+		Description: description,
+		Type:        "SOCIAL",
+		SiloID:      s.silo.ID,
+		SiloName:    s.silo.Name,
+	}
 }
 
 // maybeRequestEscapeEvaluation 在逃出群体成立后主动发起一次终局评估请求。
@@ -2542,6 +2593,11 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 			pointers = append(pointers, &imprintStories[i])
 		}
 		s.recordStories(pointers, "SHADOW:IMPRINT")
+	}
+	// 瞬时动作可能绕过月度 tick 直接抬高怀疑度：在动作回执里补一次跨档预警。
+	if warn := s.suspicionWarningStory(); warn != nil {
+		allLogs = append(allLogs, "[特工] "+warn.Title)
+		allStories = append(allStories, *warn)
 	}
 	s.cacheSnapshot()
 
@@ -3864,6 +3920,10 @@ func (s *GameService) buildQueueState() *model.EventQueueState {
 }
 
 func (s *GameService) buildStepResult(processed *engine.GameEvent, logs []string, stories []model.StoryEvent, complete bool, actionResult *model.ActionResult) *model.EventStepResult {
+	if warn := s.suspicionWarningStory(); warn != nil {
+		logs = append(logs, "[特工] "+warn.Title)
+		stories = append(stories, *warn)
+	}
 	result := &model.EventStepResult{
 		Silo:              s.publicSiloSnapshot(),
 		Agent:             *s.agent,

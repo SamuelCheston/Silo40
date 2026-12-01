@@ -119,6 +119,9 @@ type Agent struct {
 	ActionPoints    float64  `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
 	PropagandaLevel float64  `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
 	SuspicionLevel  float64  `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数
+	// SuspicionWarningBand 已发出的怀疑度预警档位 (70/85/95，零值=未预警)。
+	// 只用于月度预警去重，不参与任何判定；旧档零值语义不变。
+	SuspicionWarningBand int `gorm:"default:0" json:"suspicion_warning_band,omitempty"`
 	// FactionID 玩家成员资格 (24 篇 C9, ADR-0018)：玩家 JOIN_FACTION 加入的派系。
 	// 与"任代表"(RepresentativeKind=PLAYER) 区分：发起/领导走代表引用，加入走
 	// 本字段。零值 (nil) = 无成员资格，旧档语义不变，存档版本不升。
@@ -1415,10 +1418,10 @@ type Profession struct {
 	// ChannelImprint 建联渠道印记：只由 Build Connection 抬高，是 NPC 决策
 	// 渗透唯一读取的量。把"信息分享留下的印记"(PlayerImprint) 与"经营出的
 	// 渠道"(ChannelImprint) 分开，避免分享驱动的剧情线因决策权重变化而漂移。
-	ChannelImprint float64  `gorm:"default:0" json:"channel_imprint,omitempty"`
-	Traits         []string `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
-	Relics        []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
-	UpdatedAt     time.Time `json:"updated_at"`
+	ChannelImprint float64   `gorm:"default:0" json:"channel_imprint,omitempty"`
+	Traits         []string  `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
+	Relics         []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Floor 楼层模型 (Silo 核心空间)
