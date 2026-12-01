@@ -149,6 +149,11 @@ type escapeRunner struct {
 	// at month end (evidence tests use it for resource trajectories).
 	monthHook func()
 
+	// upkeep 为 true 时，玩家每月在结算后补一次基础维护（通用动作
+	// BASIC_ENERGY_MAINTENANCE）：不占整月，只在能源低于阈值时补 800。
+	// 这是“正常玩家会做的最基本维生”，默认关闭以保留纯压力策略对照臂。
+	upkeep bool
+
 	// prevEroded 追踪上一采样点的 T2-4 GuaranteeEroded 布尔, 用于识别
 	// false→true 的授侵蚀跳变 (授窗计量: 0→>0 记一次)。
 	prevEroded bool
@@ -301,6 +306,25 @@ func (r *escapeRunner) execute(label string, action model.AgentAction) bool {
 		r.actions[label]++
 	}
 	return outcome.Result.Executed
+}
+
+// basicEnergyUpkeep 是“正常玩家”的底线维生：能源见底时用一次不占整月的
+// 基础维护（+800），而不是把整月让给大修。它不改变其它决策，只保证在
+// 叛乱升温、农业持续吃能源时能源不长期为 0。
+func (r *escapeRunner) basicEnergyUpkeep() {
+	if r.svc.gameOver() {
+		return
+	}
+	if resourceAmount(r.svc.silo, "Energy") >= 800 { // TODO(balance)
+		return
+	}
+	if !r.cardEnabled("BASIC_ENERGY_MAINTENANCE") {
+		return
+	}
+	if r.svc.agent.ActionPoints < 20 { // TODO(balance)
+		return
+	}
+	r.execute("basic_energy_maintenance", r.playerEvent("BASIC_ENERGY_MAINTENANCE"))
 }
 
 func (r *escapeRunner) passTime() {
@@ -678,7 +702,16 @@ func (r *escapeRunner) settle() {
 
 func runEscapeLine(t *testing.T, line string, seed int64, level string, archetype string) *escapeRecord {
 	t.Helper()
+	return runEscapeLineWithUpkeep(t, line, seed, level, archetype, false)
+}
+
+// runEscapeLineWithUpkeep 是 runEscapeLine 的显式维生臂版本。默认的
+// runEscapeLine 保持纯压力策略，避免改变既有验收；只有 58 条记录 dump
+// （以及专门的对照测量）显式打开 upkeep。
+func runEscapeLineWithUpkeep(t *testing.T, line string, seed int64, level string, archetype string, upkeep bool) *escapeRecord {
+	t.Helper()
 	r := newEscapeRunner(t, line, seed, level, archetype)
+	r.upkeep = upkeep
 	r.playLine(level)
 	return r.rec
 }
@@ -709,6 +742,9 @@ func (r *escapeRunner) playLine(level string) {
 		}
 		if svc.gameOver() {
 			break
+		}
+		if r.upkeep {
+			r.basicEnergyUpkeep()
 		}
 		r.countermeasures()
 		if svc.gameOver() {
@@ -917,7 +953,11 @@ func (r *escapeRunner) playLine(level string) {
 			// (0.62) and the window (0.72) needs sustained incitement — it
 			// outranks preparation, which spends leftover AP. Incite also
 			// hastens willingness itself (3 panicked departments).
-			r.rebellionEngine()
+			// 对照臂：SILO40_ESCAPE_NO_INCITE=1 时跳过主动煽动，用来验证
+			// “不把叛乱推进断裂带的普通玩家”不会撞《断层》。
+			if os.Getenv("SILO40_ESCAPE_NO_INCITE") == "" {
+				r.rebellionEngine()
+			}
 			if r.willingness {
 				r.routeActions()
 				if svc.agent.ActionPoints >= 14 {
@@ -956,12 +996,14 @@ func TestEscapeAcceptanceDump(t *testing.T) {
 
 	// Full vs sparse pairs share the seed (not the RNG path: the strategies
 	// diverge it), so preparation must show against each pair's own draws.
+	// 默认带基础维护（正常玩家）；SILO40_ESCAPE_UPKEEP=0 复现纯压力策略对照臂。
+	upkeep := os.Getenv("SILO40_ESCAPE_UPKEEP") != "0"
 	var records []*escapeRecord
-	records = append(records, runEscapeLine(t, "escapefull", 2401, "full", ""))
-	records = append(records, runEscapeLine(t, "escapesparse", 2401, "sparse", ""))
+	records = append(records, runEscapeLineWithUpkeep(t, "escapefull", 2401, "full", "", upkeep))
+	records = append(records, runEscapeLineWithUpkeep(t, "escapesparse", 2401, "sparse", "", upkeep))
 	for _, seed := range []int64{2402, 2403, 2404, 2405, 2406, 2407, 2408, 2409, 2411, 2412, 2413, 2414, 2415, 2416, 2417, 2418, 2419, 2420, 2421, 2422, 2423, 2424, 2425, 2426, 2427, 2428, 2429, 2430} {
-		records = append(records, runEscapeLine(t, fmt.Sprintf("sweep-%d", seed), seed, "full", ""))
-		records = append(records, runEscapeLine(t, fmt.Sprintf("sparse-%d", seed), seed, "sparse", ""))
+		records = append(records, runEscapeLineWithUpkeep(t, fmt.Sprintf("sweep-%d", seed), seed, "full", "", upkeep))
+		records = append(records, runEscapeLineWithUpkeep(t, fmt.Sprintf("sparse-%d", seed), seed, "sparse", "", upkeep))
 	}
 
 	for _, rec := range records {
