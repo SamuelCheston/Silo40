@@ -363,6 +363,12 @@ func TestRuleOfLawLinePlayableFromNewGame(t *testing.T) {
 }
 
 func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
+	runRuleOfLawLine(t, archetype)
+}
+
+// runRuleOfLawLine 驱动整条法治线到约章锁定并返回服务，供可达性与确定性
+// 回归共用（测试断言保持在内部）。
+func runRuleOfLawLine(t *testing.T, archetype string) *GameService {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "rule-of-law-playable.db"))
 	req := threeSiloArchetypeRequest(2420, archetype)
 	req.Profession = "Mines"
@@ -769,4 +775,5 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
 		t.Fatalf("terminal RULE_OF_LAW state accepted another action: %+v", outcome.Result)
 	}
+	return svc
 }
