@@ -140,6 +140,21 @@ legitimacy 轨迹改变（旧：6 种子恒为 1.000；新：0.9623–0.9698，�
 重建命令（绝对路径）：
 `SILO40_PARITY_DUMP=<绝对路径> go test ./internal/service -run '^TestParityHarnessDump$' -v`。
 
+**2026-12-02 再基线（L1）**：上文 `f23f3ab…` 快照（`c4e161e`）已再次失效——
+此后主线合入约 450 个提交，开发期 AP 由 100 改为 10000（ADR-0023），并叠加能源
+回路、信息桥/居民层、结局仲裁等机制线。在 `2e25119` 上同 harness 重建后，6 个
+种子不再于 37–38 月以 RESET 终结，而是于 93–95 月在 `130-02` 以 EXCLUSIONIST
+收束（`won=true` 表示已结算，不是胜利）；legitimacy 轨迹、fragments、resources
+与事件点火表同步漂移。这是当前代码的确定性事实，不是分布验收。
+
+- 构建版本：`2e25119`（2026-12-02）。
+- 新 SHA-256：`95b4afeff298ada2a5e5ab2c4e3ca4d58c4cb3023dd59b10c493e0f55d8442cb`
+  （转储 19172 字节，双跑 `cmp` 逐字节一致）。
+- 旧快照 `f23f3ab2014924d2c54860a7593ec4f25f5f7c9bbc85b4b77f59bab5e4f39b43`
+  （13690 字节）已作废，不作为任何验收依据。
+- 比对断言：`SILO40_PARITY_COMPARE=1 go test ./internal/service -run '^TestParityHarnessCompare$'`；
+  漂移时打印 seed/字段/期望/实际并失败，CI `acceptance` job 默认执行。
+
 **基线口径（[ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)）**：
 正式上线前 parity/轨迹基线不承担兼容义务——机制变化时旧基线可直接作废，
 重建是求当前正确的手段而非义务；「不保留两份都宣称有效的基准」与台账失效

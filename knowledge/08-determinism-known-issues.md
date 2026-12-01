@@ -59,16 +59,28 @@ Silo 18 正典节点、action gate 求值和情报观察不消耗 RNG。Agent �
 
 - 种子 7–12，随机驻地（2–17）+ Silo 1 + Silo 18，全 service 路径；按旧机制
   fixture 不加载生产 action gate。
-- 构建版本 `c87a34e`（其后仅引用面文档提交，行为中性）；harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
-  第 100 月存读档分支保留，但当前 6 种子均于 37–38 月以 RESET 失败结局终结，
+- 构建版本 `2e25119`（2026-12-02 重建；自 `c4e161e` 后合入约 450 个提交，
+  含 ADR-0023 开发期 AP=10000、能源回路、信息桥/居民层、结局仲裁等机制线）；
+  harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
+  第 100 月存读档分支保留，但当前 6 种子均于 93–95 月以 EXCLUSIONIST 收束，
   该分支未被到达。
 - 双跑逐字节一致。
-- SHA-256：`c63e0a57b9e374611f5b74ae267a8e3b24f18bfd5c6dd0c8b096d3df5de09cfe`。
+- SHA-256：`95b4afeff298ada2a5e5ab2c4e3ca4d58c4cb3023dd59b10c493e0f55d8442cb`。
 
 注意：parity 按旧机制 fixture 不加载生产 action gate。它证明当前服务路径的
 确定性，不证明生产行动树或结局分布已平衡。harness 固定策略不做 reset 反制，
-新基线 6 种子全部 RESET 失败是当前行为的确定性事实，不是分布验收；分布问题
-由结局平衡工作另行处理。
+新基线 6 种子全部 EXCLUSIONIST 收束是当前行为的确定性事实，不是分布验收；
+分布问题由结局平衡工作另行处理。
+
+比对模式（CI `acceptance` job 默认跑）：
+
+```bash
+SILO40_PARITY_COMPARE=1 go test ./internal/service \
+  -run '^TestParityHarnessCompare$' -count=1
+```
+
+与基线不一致时会打印 seed / 字段 / 期望 / 实际并失败；只有 `SILO40_PARITY_DUMP`
+的环境变量不再让基线"只导出不校验"。
 
 重建命令使用绝对输出路径：
 
