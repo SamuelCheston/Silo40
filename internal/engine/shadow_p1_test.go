@@ -93,13 +93,12 @@ func TestPlayerImprintBoostsSocialCandidates(t *testing.T) {
 		t.Fatalf("fixture missing social candidates: share=%v build=%v", share0, build0)
 	}
 
-	silo.Professions[0].PlayerImprint = 1.0
+	silo.Professions[0].ChannelImprint = 1.0
 	share1, build1 := weights()
-	want := 1.0 + playerImprintDecisionGain
-	if math.Abs(share1/share0-want) > 1e-9 {
-		t.Fatalf("share weight did not scale by imprint: %v → %v (want ×%v)", share0, share1, want)
+	if math.Abs(share1/share0-(1.0+playerImprintDecisionGain)) > 1e-9 {
+		t.Fatalf("share weight did not scale by channel imprint: %v → %v (want ×%v)", share0, share1, 1.0+playerImprintDecisionGain)
 	}
-	if math.Abs(build1/build0-want) > 1e-9 {
-		t.Fatalf("build weight did not scale by imprint: %v → %v (want ×%v)", build0, build1, want)
+	if math.Abs(build1/build0-(1.0+playerImprintBuildGain)) > 1e-9 {
+		t.Fatalf("build weight did not scale by channel imprint: %v → %v (want ×%v)", build0, build1, 1.0+playerImprintBuildGain)
 	}
 }

@@ -1411,8 +1411,12 @@ type Profession struct {
 	// PlayerImprint 影子印记 (28-player-as-shadow §3)：本部门状态被玩家动作改写
 	// 的累积程度 [0,1]，只由玩家发起且进入部门自身的动作抬高 (分享/建联/煽动)，
 	// NPC 同类动作不写。零值 = 未被玩家影响 = 旧档与空配置行为逐位不变。
-	PlayerImprint float64   `gorm:"default:0" json:"player_imprint,omitempty"`
-	Traits        []string  `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
+	PlayerImprint float64 `gorm:"default:0" json:"player_imprint,omitempty"`
+	// ChannelImprint 建联渠道印记：只由 Build Connection 抬高，是 NPC 决策
+	// 渗透唯一读取的量。把"信息分享留下的印记"(PlayerImprint) 与"经营出的
+	// 渠道"(ChannelImprint) 分开，避免分享驱动的剧情线因决策权重变化而漂移。
+	ChannelImprint float64  `gorm:"default:0" json:"channel_imprint,omitempty"`
+	Traits         []string `gorm:"type:text;serializer:json" json:"traits,omitempty"` // 特质
 	Relics        []Relic   `gorm:"foreignKey:ProfessionID" json:"relics,omitempty"`   // 部门保管的遗物 (如司法部)
 	UpdatedAt     time.Time `json:"updated_at"`
 }

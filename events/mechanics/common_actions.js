@@ -246,10 +246,11 @@ defineMechanics([
       return {
         mutations: [
           { type: "actor_metric_delta", field: "propaganda_level", value: 1.0 },
+          { type: "player_propaganda_spread", value: 1.0 },
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: "宣传已展开。宣传力度 +1.0。" },
+        action_result: { executed: true, message: "宣传已展开。宣传力度 +1.0；平民部门开始替你说话。" },
       };
     },
   },
