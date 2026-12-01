@@ -585,6 +585,36 @@ func ruleOfLawExplanation(station *model.Silo, agent *model.Agent) string {
 	return motive + "; " + intervention + "; " + evidence + "; " + adhesion
 }
 
+// excludeEnding 同时写旧 excluded 字符串与新的结构化 excluded_details。
+// 字符串只保留给旧界面兜底，且必须是人话；新界面读 code/params/text。
+func excludeEnding(decision *model.EndingDecision, ending, code, text string, params map[string]interface{}) {
+	if decision == nil {
+		return
+	}
+	if decision.Excluded == nil {
+		decision.Excluded = map[string]string{}
+	}
+	if decision.ExcludedDetails == nil {
+		decision.ExcludedDetails = map[string]model.EndingExclusion{}
+	}
+	decision.Excluded[ending] = text
+	decision.ExcludedDetails[ending] = model.EndingExclusion{
+		Code:   code,
+		Params: params,
+		Text:   text,
+	}
+}
+
+// localizeEndingReason 把历史原因里的部门英文名换成中文展示名，避免
+// decision.excluded 直接暴露 Mayor/Judicial/IT 这类内部键。
+func localizeEndingReason(reason string) string {
+	return strings.NewReplacer(
+		"Mayor", "市长",
+		"Judicial", "司法部",
+		"IT", "信息技术部",
+	).Replace(reason)
+}
+
 // personalRuleEligible implements the G12 ruling (02-personal-rule §4,
 // 16-chain-personal-rule §4): PERSONAL_RULE rests on police obedience and the
 // Mayor's personal legitimacy. The Judicial never attaches to the Mayor, so no
@@ -710,46 +740,65 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	if allDepartmentsHoldFragments(station) {
 		pool[endingInformation] = true
 	} else {
-		missing := ""
+		missingDepts := make([]map[string]interface{}, 0)
+		missingParts := make([]string, 0)
 		for _, prof := range station.Professions {
 			mc := engine.MaturedFactCount(&prof)
 			if mc < informationGateFactCount {
-				missing += fmt.Sprintf("%s=%d ", prof.Name, mc)
+				missingDepts = append(missingDepts, map[string]interface{}{
+					"department": prof.Name,
+					"label":      agendaDeptLabel(prof.Name),
+					"matured":    mc,
+					"required":   informationGateFactCount,
+				})
+				missingParts = append(missingParts, fmt.Sprintf("%s %d/%d",
+					agendaDeptLabel(prof.Name), mc, informationGateFactCount))
 			}
 		}
-		if missing != "" {
-			decision.Excluded[endingInformation] = fmt.Sprintf(
-				"跨部门公共事实未成立（部门层不足: %s）gate=%d",
-				missing, informationGateFactCount)
+		if len(missingParts) > 0 {
+			excludeEnding(decision, endingInformation, "information_gate_department",
+				"跨部门公共事实未成立（部门层不足："+strings.Join(missingParts, "、")+"）",
+				map[string]interface{}{
+					"gate_fact_count":     informationGateFactCount,
+					"missing_departments": missingDepts,
+				})
 		} else {
 			// 部门层全过、居民层没过时必须点明，否则会出现
 			// GateGaps 写“部门成熟证据 ok”而 Excluded 写“未成立的”自相矛盾。
-			decision.Excluded[endingInformation] = fmt.Sprintf(
-				"跨部门公共事实未成立（部门层已满足 %d/%d；居民层不足: 需 ≥%.2f 居民对 %d 条事实 B≥%.2f）gate=%d",
-				len(station.Professions), len(station.Professions),
-				informationResidentAcceptShare, informationGateFactCount,
-				informationResidentAcceptB, informationGateFactCount)
+			excludeEnding(decision, endingInformation, "information_gate_resident",
+				fmt.Sprintf("跨部门公共事实未成立（部门层已满足 %d/%d；居民层不足：需 ≥%.2f 居民对 %d 条事实 B≥%.2f）",
+					len(station.Professions), len(station.Professions),
+					informationResidentAcceptShare, informationGateFactCount,
+					informationResidentAcceptB),
+				map[string]interface{}{
+					"department_ready":             true,
+					"resident_required_share":      informationResidentAcceptShare,
+					"resident_required_fact_count": informationGateFactCount,
+					"resident_required_b":          informationResidentAcceptB,
+				})
 		}
 	}
 	if escapeAlive {
 		pool[endingRebellion] = true
 	} else {
-		decision.Excluded[endingRebellion] = "无实际逃离并存续的成规模群体"
+		excludeEnding(decision, endingRebellion, "rebellion_no_surviving_group",
+			"无实际逃离并存续的成规模群体", nil)
 	}
 	switch {
 	case !station.Silo1Destroyed:
-		decision.Excluded[endingTime] = "一号地堡尚未覆灭"
+		excludeEnding(decision, endingTime, "time_silo1_not_destroyed", "一号地堡尚未覆灭", nil)
 	case !station.PreFallSnapshot.Taken:
-		decision.Excluded[endingTime] = "缺少覆灭前夕思潮快照"
+		excludeEnding(decision, endingTime, "time_no_prefall_snapshot", "缺少覆灭前夕思潮快照", nil)
 	case !station.PreFallSnapshot.OpenQualified:
-		decision.Excluded[endingTime] = "覆灭前夕思潮闸未通过（纯种地堡思潮主导）"
+		excludeEnding(decision, endingTime, "time_prefall_snapshot_closed",
+			"覆灭前夕思潮闸未通过（纯种地堡思潮主导）", nil)
 	default:
 		pool[endingTime] = true
 	}
 	if station.Authority.Judicial.PactLocked {
 		pool[endingRuleOfLaw] = true
 	} else {
-		decision.Excluded[endingRuleOfLaw] = "公开约章未锁定"
+		excludeEnding(decision, endingRuleOfLaw, "pact_not_locked", "公开约章未锁定", nil)
 	}
 	// 子项 7：《公议》候选的四维审计解释 (动机/介入/证据/附着)，无论入池与否。
 	decision.Explanations[endingRuleOfLaw] = ruleOfLawExplanation(station, agent)
@@ -764,12 +813,14 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 		s.contentFactTriggered(station.ID, "special:charter_draft_convened")
 	if ok, reason := personalRuleEligible(station); ok {
 		if charterInProgress {
-			decision.Excluded[endingPersonalRule] = "进行中的公开约章优先于即时人治（等待宪章锁定）"
+			excludeEnding(decision, endingPersonalRule, "charter_in_progress",
+				"进行中的公开约章优先于即时人治（等待宪章锁定）", nil)
 		} else {
 			pool[endingPersonalRule] = true
 		}
 	} else {
-		decision.Excluded[endingPersonalRule] = reason
+		excludeEnding(decision, endingPersonalRule, "personal_rule_not_eligible",
+			localizeEndingReason(reason), nil)
 	}
 	// EXCLUSIONIST eligibility (结局体系 12 §6.2 P1): the closed order still
 	// dominates, or Silo 1 is destroyed without another qualified new order
@@ -784,12 +835,14 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	// 恢复原资格口径。
 	if exclusionistEligible(station) {
 		if charterInProgress {
-			decision.Excluded[endingExclusionist] = "公开约章进入锁定窗口，封闭惯性不抢先结算"
+			excludeEnding(decision, endingExclusionist, "charter_lock_window",
+				"公开约章进入锁定窗口，封闭惯性不抢先结算", nil)
 		} else {
 			pool[endingExclusionist] = true
 		}
 	} else {
-		decision.Excluded[endingExclusionist] = "封闭秩序未主导，且一号地堡尚未覆灭"
+		excludeEnding(decision, endingExclusionist, "exclusionist_not_dominant",
+			"封闭秩序未主导，且一号地堡尚未覆灭", nil)
 	}
 
 	decision.Pool = make([]string, 0, len(pool))
@@ -1033,7 +1086,9 @@ func (s *GameService) p0Settlement(decision *model.EndingDecision, station *mode
 		if outcome == ending {
 			continue
 		}
-		decision.Excluded[outcome] = "P0 硬失败" + recapEndingNames[ending] + "先于加权仲裁，未评分"
+		excludeEnding(decision, outcome, "p0_hard_failure",
+			"P0 硬失败「"+recapEndingNames[ending]+"」先于加权仲裁，未评分",
+			map[string]interface{}{"preempted_by": ending})
 	}
 	decision.Explanations[ending] = guardrail
 	return s.finishArbitration(decision, station)

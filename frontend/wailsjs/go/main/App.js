@@ -34,8 +34,24 @@ export function GetEventHistory(arg1) {
   return window['go']['main']['App']['GetEventHistory'](arg1);
 }
 
+export function GetEventHistoryBefore(arg1, arg2) {
+  return window['go']['main']['App']['GetEventHistoryBefore'](arg1, arg2);
+}
+
 export function GetGameState() {
   return window['go']['main']['App']['GetGameState']();
+}
+
+export function GetAgendaView() {
+  return window['go']['main']['App']['GetAgendaView']();
+}
+
+export function GetPendingConsequences() {
+  return window['go']['main']['App']['GetPendingConsequences']();
+}
+
+export function GetPendingConsequencesFiltered(arg1) {
+  return window['go']['main']['App']['GetPendingConsequencesFiltered'](arg1);
 }
 
 export function GetLlmDecisions(arg1) {

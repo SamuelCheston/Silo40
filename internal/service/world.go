@@ -345,7 +345,7 @@ func (s *GameService) fireCrossEvent(entry model.CrossEvent, logs *[]string, sto
 		// drainQueuedEvents 经 step_stories 再收一次，月度反馈里跨堡故事因此翻倍
 		// (持久化历史走 recordStories 单份，本就正确)。只经 drain 收一次，与月度
 		// 本地通道的取值方式对齐。
-		if s.emitContentEvent(def, "CROSS_SIGNAL", engine.NewEventContext(), nil, nil, nil) {
+		if s.emitContentEvent(def, "CROSS_SIGNAL", engine.NewEventContext(), nil, "", nil, nil) {
 			moreLogs, moreStories := s.drainQueuedEvents()
 			*logs = append(*logs, moreLogs...)
 			stampSilo(moreStories, target)

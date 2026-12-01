@@ -121,12 +121,14 @@ func (s *GameService) resolveSilo1Operations(logs *[]string, stories *[]model.St
 		def, ok := silo1OperationDefinition(op.ActionID)
 		if !ok {
 			op.Status = "FAILED"
+			op.AppliedYear, op.AppliedMonth = now.Year, now.Month
 			op.Resolution = "Unknown operation definition; no target effect applied."
 			*logs = append(*logs, fmt.Sprintf("[Silo1Operation] #%d failed: unknown definition", op.ID))
 			continue
 		}
 		op.Resolution = s.applySilo1Operation(def, op.ID)
 		op.Status = "RESOLVED"
+		op.AppliedYear, op.AppliedMonth = now.Year, now.Month
 		s.agent.SuspicionLevel += def.TraceSuspicion
 		counterReport := s.applySilo1Counterintelligence()
 		report := fmt.Sprintf("行动 #%d 目标实测：%s 反向追查留下 %.2f 怀疑度。%s",
