@@ -505,6 +505,8 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 
 ### 10.2 十条结局可达性实测（开发期基线）
 
+> **2026-12-02 更新：Y130 终局锚点已移除。** 本节表格与 §10.2.1/§10.2.2 的读数都是**移除前**的基线，保留对照。移除后的可达性变化与新的自然收束见 **§10.2.3**；`TIME` 行在该节被明确标注为「不再有新局稳定来路」。
+
 本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。初测基线为 `b3a4897`；**下表同时标注 `37b5d1e`（开窗/发射分离合入后）的复核读数**——未变的行明确写“未变”，只为可对比，不做整表重写。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。窗口/发射月为 runner 月序（自开局起算）。
 
 **58 局 sweep 口径（钉死，2026-12-01）**：仓库内 `internal/service/escape_acceptance_harness_test.go` 的 `TestEscapeAcceptanceDump`，命令为 `SILO40_ESCAPE_ACCEPTANCE_DUMP=<out.json> go test ./internal/service -run TestEscapeAcceptanceDump -count=1`。记录集固定为 **58 条记录 = 29 个种子 × 2 条策略**：`escapefull`/`escapesparse` @ seed 2401，加种子 2402–2409、2411–2430 各跑 full 与 sparse；full=完整筹备，sparse=最小筹备。**它不是“58 个连续种子”**。另有一套「仅 full 臂 × 种子 2401–2458」的口径，两者绝对值不可互相比较——同一提交 `37b5d1e` 下两套口径分别是 15/41/2 与 22/35/1，详见 §10.2.1。2026-12-01 起该 dump 默认带「基础维护」臂（见 §10.2.2）；纯压力臂用 `SILO40_ESCAPE_UPKEEP=0` 复现，「不主动煽动」对照臂用 `SILO40_ESCAPE_NO_INCITE=1` 打开。
@@ -606,6 +608,28 @@ SILO40_ESCAPE_NO_INCITE=1 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-noincite.json g
 ```
 
 确定性：`SILO40_DETERMINISM=1 go test ./internal/service -run TestDeterminismNewMonthlyBranches -count=1` 通过（60.9s，合并提交 `ec98eac` 复跑）。整仓 `./scripts/verify-all.sh` 通过（build 4s / vet 1s / service 1699s / `ACCEPTANCE: PASSED`）。
+
+### 10.2.3 Y130 锚点移除后的可达性变更（2026-12-02）
+
+项目所有者裁决：**直接移除 Y130 终局锚点，不设替代窗口/锚点。** 移除对象为 `events/histories/silo1_destroyed_signal.js`、18 号链 N9，以及它们经 `syncSilo1Peer` 喂给玩家堡的覆灭事实；`syncSilo1Peer` 本身保留，只响应 1 号全模拟自己走到本地 DEATH 的偶发路径。
+
+**实测（真实新局，不白盒注入）：**
+
+| 口径 | 移除前 | 移除后 |
+| --- | --- | --- |
+| 无操作 5 种子（2300–2304） | 全部第 97 月 `EXCLUSIONIST` | 第 208/229/257/323/468 月，全部 `FRACTURE` |
+| 零输入原型 seed 2801 | 130-02 加权仲裁 | bedrock 249 / rift 479 / famine 497 月，全部 `FRACTURE` |
+| 58 条记录 sweep（默认基础维护） | 21 `REBELLION` / 11 `FRACTURE` / 26 `TIME` | **21 `REBELLION` / 37 `FRACTURE` / 0 `TIME`**，58/58 结算，最晚 157 月 |
+
+**十条结局逐条：**
+
+- 仍可达（真实新局证据）：`INFORMATION`（125-03 三档）、`REBELLION`（三档 + 21/58）、`RULE_OF_LAW`（127-04 三档）、`PERSONAL_RULE`（三档）、`RESET`（三档）、`FRACTURE`（三档）、`DEATH`（125-01 / 129-01 / 128-11）、`AGENT_COMPROMISED`（123-09 / 128-01 / 126-07）。
+- **`TIME` 不再可达**：资格仍读 `Silo1Destroyed` + 覆灭前夕开放快照，但没有稳定事实来源；只有 1 号全模拟自己走到本地 DEATH 并被 peer-sync 镜像时才可能成立。原 TIME 路线实测：bedrock 在 131-09 被《除名》收束，rift/famine 到 138-07 仍未结算且 `Silo1Destroyed=false`。仲裁/加权语义仍由 fixture 级测试覆盖。
+- **`EXCLUSIONIST` 失去默认来路**：旧默认来自「1 号覆灭恒真」；移除后只剩「封闭秩序主导」这一条资格，且仍需其他线成功请求仲裁才会入池。58 sweep 0/58、无操作 0/5，暂无真实新局证据，标注为**可达性未证明**。
+
+**权重**：`weighted_endings.go` 未改任何权重；变化的是候选池结构——TIME 的权重变为惰性，EXCLUSIONIST 失去兜底资格。其余八线不受影响。
+
+**自然收束**：没有新窗口/新锚点；无操作局由既有维生与叛乱压力自然走向《断层》。这既是「锚点移除后怎么结束」的答案，也是本节的验收口径：**不结束就照实报不结束，不得补写收束条件**。
 
 ## 11. 明确不做
 
