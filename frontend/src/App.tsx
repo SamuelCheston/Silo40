@@ -13,6 +13,7 @@ import { WorldPanel } from './components/WorldPanel';
 import { LinesPanel } from './components/LinesPanel';
 import { Silo, Agent, AgentAction, AgentActionType, GameState, AgentStats, PlayerActionMeta, StoryEventLog } from './logic/models';
 import { useFragmentLibrary, fragmentTitle, fragmentTooltip } from './logic/fragmentLibrary';
+import { professionLabel, categoryLabel } from './logic/labels';
 import { LayoutGrid, Users } from 'lucide-react';
 
 // 月度反馈里的故事带上来源堡前缀，多堡同月触发相同内容时玩家才分得清是谁家的事。
@@ -28,7 +29,7 @@ function formatStory(story: any): string {
 const stageMoments: Record<string, { title: string; body: string }> = {
     first_signal: {
         title: '第一次本地观察完成',
-        body: '驻地的门开了一条缝——「Share Info」与职务动作已解锁。当你手握确信 B ≥ 0.30 的材料时，把它交给能独立查账的人：事实要到你的叙述之外去成立。',
+        body: '驻地的门开了一条缝——「分享事实」与职务动作已解锁。当你手握确信 B ≥ 0.30 的材料时，把它交给能独立查账的人：事实要到你的叙述之外去成立。',
     },
     archive_awakened: {
         title: '档案苏醒：第一次有本地人用自己的职务语言重新提出问题',
@@ -44,8 +45,8 @@ const stageMoments: Record<string, { title: string; body: string }> = {
     },
 };
 const absorptionMoment = {
-    title: '第一次有部门吸收了你的事实',
-    body: '事实进入了他们的信念层——开始不依赖你而存在，也开始随时间淡忘。这就是"这套东西是活的"：持续流通，才跑赢淡忘。',
+    title: '第一次有部门吸收了这份事实',
+    body: '事实进入了他们的信念层——不是你在讲述它，是他们在自己的账上碰到了它。它开始不依赖任何人而存在，也开始随时间淡忘。持续流通，才跑赢淡忘。',
 };
 
 // 结局类型 → 可读结局名（对应结局体系 12 的线名与硬失败名）。
@@ -84,6 +85,8 @@ const recapLineTitle: Record<string, string> = {
 
 function App() {
     const [resultText, setResultText] = useState("在下方输入特工代号 👇");
+    // 动作结算的就地反馈：与执行按钮同屏，失败/未执行/已结算三态可区分。
+    const [lastFeedback, setLastFeedback] = useState<{ kind: 'ok' | 'fail' | 'warn'; text: string } | null>(null);
     // 最近一次结算的死亡归因行（后端 [人口] 月度日志），挂在人口读数上。
     const [deathNote, setDeathNote] = useState<string | null>(null);
     const [name, setName] = useState('');
@@ -388,6 +391,7 @@ function App() {
             });
             applyGameState(state);
             setEventHistory([]);
+            setLastFeedback(null);
             updateResultText(`40 号派出，现驻 ${state.silo?.name || '未知地堡'}。你的行动只作用于驻地；1 号仅开放有限情报与欺骗通道。`);
         } catch (err) {
             updateResultText(`地堡初始化失败：${err}`);
@@ -399,6 +403,7 @@ function App() {
 
         setBusy(true);
         setMoments([]);
+        setLastFeedback(null);
         try {
             const state = await BeginPassTime(1);
             applyEventState(state);
@@ -423,11 +428,13 @@ function App() {
         let actionTarget: string | undefined = targetDept;
         if (selected?.target_type === 'DEPT') {
             if (!targetDept) {
+                setLastFeedback({ kind: 'warn', text: "请先选择目标部门。" });
                 updateResultText("请先选择目标部门。");
                 return;
             }
         } else if (selected?.target_type === 'RESOURCE') {
             if (!resourceTarget) {
+                setLastFeedback({ kind: 'warn', text: "请先选择目标资源。" });
                 updateResultText("请先选择目标资源。");
                 return;
             }
@@ -437,6 +444,7 @@ function App() {
             return;
         }
         if (actionType === 'SHARE_INFO' && selectedFragments.length === 0) {
+            setLastFeedback({ kind: 'warn', text: "请至少选择一份要分享的碎片。" });
             updateResultText("请至少选择一份要分享的碎片。");
             return;
         }
@@ -458,9 +466,14 @@ function App() {
             applyEventState(state);
             const step = await drainOperation();
             const result = step.action_result?.message || '动作已结算。';
+            // 失败状态由引擎的 failed 标记决定；只有“执行了但没办成”才叫失败，
+            // 参数校验错误走 warn，不冒充一次行动的结果。
+            const failed = Boolean(step.action_result?.failed) || step.action_result?.executed === false;
+            setLastFeedback({ kind: failed ? 'fail' : 'ok', text: result });
             const stories = (step.stories || []).map(formatStory).join(' | ');
             updateResultText(`${result}${stories ? ` | ${stories}` : ''}`);
         } catch (err) {
+            setLastFeedback({ kind: 'fail', text: `动作执行失败：${err}` });
             updateResultText(`动作执行失败：${err}`);
         } finally {
             setBusy(false);
@@ -494,8 +507,8 @@ function App() {
         // 与阶段门控一致：arrival 阶段只有 Gather 可见，Share/职务动作在
         // 第一次本地观察后解锁——注释不能承诺界面上还看不到的按钮。
         common: world?.progress_stage === 'arrival'
-            ? '流通的主干动词是取材料（Gather）、交材料（Share）、建信任（Build）。完成第一次「Gather Info」后，Share 与职务动作解锁。'
-            : '流通的主干动词：取材料（Gather）、交材料（Share）、建信任（Build）。《共证》线靠它们推进。',
+            ? '流通的主干动词是取材料（探查）、交材料（分享事实）、建信任（建立人脉）。完成第一次「探查」后，分享与职务动作解锁。'
+            : '流通的主干动词：取材料（探查）、交材料（分享事实）、建信任（建立人脉）。《共证》线靠它们推进。',
         profession: '职务动作是你的合法外壳与就近渠道：维持岗位身份，部分动作能直接取得或深化材料。',
         profession_group: '职务圈层的协同动作：以岗位身份为掩护，做单人做不了的事。',
         station: '针对驻地的行动：把本地关系转化为可核验的结果。',
@@ -728,7 +741,7 @@ function App() {
                                                                     _hover={{ bg: isSelected ? `${palette}.600` : "gray.50" }}
                                                                 >
                                                                     <Text fontWeight="bold">{action.label}</Text>
-                                                                    <Text fontSize="xs" mt={1}>({action.ap_cost} AP)</Text>
+                                                                    <Text fontSize="xs" mt={1}>（{action.ap_cost} 行动点）</Text>
                                                                     {action.disabled_reason && <Text fontSize="xs" color="red.600" mt={1}>{action.disabled_reason}</Text>}
                                                                 </Button>
                                                             );
@@ -740,10 +753,10 @@ function App() {
                                             {selectedActionMeta && (
                                                 <Box p={3} bg="white" borderRadius="md" border="1px solid" borderColor="gray.200">
                                                     <Text fontSize="sm" color="gray.600">{selectedActionMeta.description}</Text>
-                                                    <Text fontSize="xs" color="gray.500" mt={1}>AP {selectedActionMeta.ap_cost} · 本地耗时 {selectedActionMeta.duration_months} 月</Text>
+                                                    <Text fontSize="xs" color="gray.500" mt={1}>消耗 {selectedActionMeta.ap_cost} 行动点 · 本地耗时 {selectedActionMeta.duration_months} 月</Text>
                                                     {alertFrictionTier > 0 && (
                                                         <Text fontSize="xs" color="orange.600" mt={1}>
-                                                            目标部门{alertFrictionTier === 2 ? '严查（戒备 ≥ 0.50），交接 AP 翻倍' : '戒备（≥ 0.30），建联 AP 上浮'}：本次消耗 {alertFrictionCost} AP
+                                                            目标部门{alertFrictionTier === 2 ? '严查（戒备 ≥ 0.50），交接行动点翻倍' : '戒备（≥ 0.30），建联行动点上浮'}：本次消耗 {alertFrictionCost} 行动点
                                                         </Text>
                                                     )}
                                                 </Box>
@@ -757,9 +770,9 @@ function App() {
                                                             <option value="" disabled>选择部门…</option>
                                                             {silo?.professions?.map(p => (
                                                                 <option key={p.id} value={p.name}>
-                                                                    {p.name}{isShareAction && (p.alertness ?? 0) >= 0.50
-                                                                        ? '（严查：交接 AP 翻倍）'
-                                                                        : (isBuildAction && (p.alertness ?? 0) >= 0.30 ? '（戒备：建联 AP 上浮）' : '')}
+                                                                    {professionLabel(p.name)}{isShareAction && (p.alertness ?? 0) >= 0.50
+                                                                        ? '（严查：交接行动点翻倍）'
+                                                                        : (isBuildAction && (p.alertness ?? 0) >= 0.30 ? '（戒备：建联行动点上浮）' : '')}
                                                                 </option>
                                                             ))}
                                                         </NativeSelect.Field>
@@ -774,8 +787,8 @@ function App() {
                                                     <NativeSelect.Root size="md" w="full" bg="white">
                                                         <NativeSelect.Field value={resourceTarget} onChange={(e) => setResourceTarget(e.target.value)}>
                                                             <option value="" disabled>选择资源…</option>
-                                                            {['Energy', 'Materials', 'Supplies'].map(r => (
-                                                                <option key={r} value={r}>{r}</option>
+                                                            {[['Energy', '能源'], ['Materials', '材料'], ['Supplies', '补给']].map(([value, label]) => (
+                                                                <option key={value} value={value}>{label}</option>
                                                             ))}
                                                         </NativeSelect.Field>
                                                         <NativeSelect.Indicator />
@@ -789,7 +802,7 @@ function App() {
                                                         <Text fontSize="sm" fontWeight="bold" color="gray.700">要分享的碎片（徽章带确信 B，B ≥ {SHARE_FLOOR.toFixed(2)} 才够格分享）:</Text>
                                                         {(agent?.known_fragments?.length || 0) === 0 && (
                                                             <Text fontSize="xs" color="orange.700">
-                                                                你还没有任何可作为事实分享的材料——先用「Gather Info」把确信提到 B ≥ {SHARE_FLOOR.toFixed(2)}，材料才够格离手。
+                                                                你还没有任何可作为事实分享的材料——先用「探查」把确信提到 B ≥ {SHARE_FLOOR.toFixed(2)}，材料才够格离手。
                                                             </Text>
                                                         )}
                                                         <HStack wrap="wrap" gap={2} maxH="200px" overflowY="auto" p={2} border="1px solid" borderColor="gray.200" borderRadius="md" w="full">
@@ -808,7 +821,7 @@ function App() {
                                                                         title = `确信 B ${b.toFixed(2)} ≥ ${SHARE_FLOOR.toFixed(2)}：可作为事实分享`;
                                                                     } else {
                                                                         palette = "orange";
-                                                                        title = `确信 B ${(typeof b === 'number' ? b : 0).toFixed(2)} < ${SHARE_FLOOR.toFixed(2)}：仍是私人猜测，不能分享——继续对该线「Gather Info」加深确信`;
+                                                                        title = `确信 B ${(typeof b === 'number' ? b : 0).toFixed(2)} < ${SHARE_FLOOR.toFixed(2)}：仍是私人猜测，不能分享——继续对该线「探查」加深确信`;
                                                                     }
                                                                 } else {
                                                                     label = `${fragmentTitle(fragmentLib, f)}（假）`;
@@ -837,6 +850,21 @@ function App() {
                                             )}
 
                                             <VStack gap={3} mt={2}>
+                                                {lastFeedback && (
+                                                    <Box
+                                                        w="full"
+                                                        p={3}
+                                                        bg={lastFeedback.kind === 'fail' ? 'red.50' : lastFeedback.kind === 'warn' ? 'orange.50' : 'teal.50'}
+                                                        borderLeft="4px solid"
+                                                        borderColor={lastFeedback.kind === 'fail' ? 'red.500' : lastFeedback.kind === 'warn' ? 'orange.500' : 'teal.500'}
+                                                        borderRadius="md"
+                                                    >
+                                                        <Text fontSize="xs" fontWeight="bold" mb={1} color={lastFeedback.kind === 'fail' ? 'red.700' : lastFeedback.kind === 'warn' ? 'orange.700' : 'teal.700'}>
+                                                            {lastFeedback.kind === 'fail' ? '这次没有办成' : lastFeedback.kind === 'warn' ? '还差一步' : '已结算'}
+                                                        </Text>
+                                                        <Text fontSize="sm" color="gray.800">{lastFeedback.text}</Text>
+                                                    </Box>
+                                                )}
                                                 <Button colorPalette="blue" w="full" size="lg" onClick={handleExecuteAction} boxShadow="md" disabled={busy || pendingEvents > 0 || !selectedActionMeta || !selectedActionMeta.enabled}>
                                                     {busy ? '结算中…' : '执行动作'}
                                                 </Button>
@@ -857,10 +885,10 @@ function App() {
                                     <Box w="full" p={5} bg="gray.50" borderRadius="md" border="1px solid" borderColor="gray.200">
                                         <Heading size="sm" mb={3} color="gray.800">情报与故事记录</Heading>
                                         <VStack align="stretch" gap={3} maxH="360px" overflowY="auto">
-                                            {eventHistory.length === 0 && <Text fontSize="sm" color="gray.500">还没有任何记录。你的第一次「Gather Info」与第一次分享会写下最早的条目；此后截获的信号与事件都保留在这里。</Text>}
+                                            {eventHistory.length === 0 && <Text fontSize="sm" color="gray.500">还没有任何记录。你的第一次「探查」与第一次分享会写下最早的条目；此后截获的信号与事件都保留在这里。</Text>}
                                             {eventHistory.map(event => (
                                                 <Box key={`${event.timestamp}:${event.silo_id}:${event.event_id}`} p={3} bg="white" borderRadius="md" borderLeft="3px solid" borderColor="blue.300">
-                                                    <Text fontSize="xs" color="gray.500">Y{event.year} M{event.month} · {world?.silos?.find((ref: any) => ref.id === event.silo_id)?.name || `Silo ${event.silo_id}`} · {event.category}</Text>
+                                                    <Text fontSize="xs" color="gray.500">{event.year} 年 {event.month} 月 · {world?.silos?.find((ref: any) => ref.id === event.silo_id)?.name || `${event.silo_id} 号地堡`} · {categoryLabel(event.category)}</Text>
                                                     <Text fontWeight="bold" fontSize="sm">{event.title}</Text>
                                                     <Text fontSize="sm" color="gray.600">{event.description}</Text>
                                                 </Box>

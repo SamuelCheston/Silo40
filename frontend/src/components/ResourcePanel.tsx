@@ -27,16 +27,19 @@ function resourceState(res: Resource): { color: string; hint: string } {
 
 interface ResourcePanelProps {
     silo: Silo | null;
+    // 顶栏只保留每月真正要看的一种资源；完整三项收进「更多状态」。
+    types?: string[];
 }
 
-export const ResourcePanel = memo(function ResourcePanel({ silo }: ResourcePanelProps) {
+export const ResourcePanel = memo(function ResourcePanel({ silo, types }: ResourcePanelProps) {
     if (!silo || !silo.resources || silo.resources.length === 0) return null;
 
     const byType: Record<string, Resource> = {};
     for (const res of silo.resources) {
         byType[res.type] = res;
     }
-    const ordered = RESOURCE_ORDER
+    const order = types && types.length > 0 ? types : RESOURCE_ORDER;
+    const ordered = order
         .map(type => byType[type])
         .filter((res): res is Resource => Boolean(res));
 

@@ -2,7 +2,7 @@ defineMechanics([
   professionAction({
     id: "MAYOR_PUBLIC_ADDRESS",
     profession: "Mayor",
-    label: "Public Address",
+    label: "公开讲话",
     description: "Deliver a rousing speech to the silo. Population loyalty up to +6 percentage points; department panic up to -4.",
     ap_cost: 15,
     target_type: "NONE",
@@ -22,7 +22,7 @@ defineMechanics([
   professionAction({
     id: "MAYOR_DIRECT_ORDER",
     profession: "Mayor",
-    label: "Direct Order",
+    label: "直接下令",
     description: "Issue an executive order to a department. Restore up to 10 percentage points of department productivity and reduce panic by up to 5.",
     ap_cost: 20,
     target_type: "DEPT",
@@ -44,7 +44,7 @@ defineMechanics([
   professionAction({
     id: "JUDICIAL_SEARCH_WARRANT",
     profession: "Judicial",
-    label: "Search Warrant",
+    label: "搜查令",
     description: "Serve a search warrant on a department to seize intel. Gain 1 fragment; target panic +3%.",
     ap_cost: 15,
     target_type: "DEPT",
@@ -71,7 +71,7 @@ defineMechanics([
   professionAction({
     id: "JUDICIAL_ARREST",
     profession: "Judicial",
-    label: "Arrest",
+    label: "逮捕",
     description: "Arrest key figures in a department. Target loses up to 20 AP; target panic rises by up to 10 percentage points and population loyalty by up to 4.",
     ap_cost: 25,
     target_type: "DEPT",
@@ -94,7 +94,7 @@ defineMechanics([
   professionAction({
     id: "IT_SURVEILLANCE",
     profession: "IT",
-    label: "Surveillance",
+    label: "监视",
     description: "Use department surveillance to gain up to 15 percentage points of connection with the target.",
     ap_cost: 15,
     target_type: "DEPT",
@@ -114,7 +114,7 @@ defineMechanics([
   professionAction({
     id: "IT_COVER_UP",
     profession: "IT",
-    label: "Cover-Up",
+    label: "善后掩盖",
     description: "Erase 1–2 fragments from a department. Target panic rises by up to 5 percentage points; Safeguard risk rises by 3.",
     ap_cost: 25,
     target_type: "DEPT",
@@ -148,7 +148,7 @@ defineMechanics([
   professionAction({
     id: "POLICE_INTERROGATE",
     profession: "Police",
-    label: "Interrogate",
+    label: "审讯",
     description: "Interrogate detainees from a department. Gain 1 fragment; target panic +5%.",
     ap_cost: 15,
     target_type: "DEPT",
@@ -175,7 +175,7 @@ defineMechanics([
   professionAction({
     id: "POLICE_CRACKDOWN",
     profession: "Police",
-    label: "Crackdown",
+    label: "镇压",
     description: "Suppress a department by force. Reduce target panic by up to 15 percentage points, pro-foreign sentiment by up to 5, and productivity by up to 3.",
     ap_cost: 25,
     target_type: "DEPT",
@@ -198,7 +198,7 @@ defineMechanics([
   professionAction({
     id: "MEDICAL_TREAT",
     profession: "Medical",
-    label: "Community Treatment",
+    label: "社区巡诊",
     description: "Deploy medics to a department. Reduce target panic by up to 12 percentage points and restore up to 5 points of productivity.",
     ap_cost: 15,
     target_type: "DEPT",
@@ -220,7 +220,7 @@ defineMechanics([
   professionAction({
     id: "MEDICAL_QUARANTINE",
     profession: "Medical",
-    label: "Quarantine",
+    label: "隔离",
     description: "Quarantine a department for its own safety. Reduce target panic by up to 20 percentage points, productivity by up to 12, and pro-foreign sentiment by up to 4.",
     ap_cost: 20,
     target_type: "DEPT",
@@ -243,7 +243,7 @@ defineMechanics([
   professionAction({
     id: "SUPPLY_RATION",
     profession: "Supply",
-    label: "Ration Allocation",
+    label: "配给调拨",
     description: "Reallocate stockpiles. Add +1000 to a chosen resource.",
     ap_cost: 15,
     target_type: "RESOURCE",
@@ -266,7 +266,7 @@ defineMechanics([
   professionAction({
     id: "SUPPLY_SHELTER",
     profession: "Supply",
-    label: "Shelter",
+    label: "安置庇护",
     description: "Offer shelter through the Supply network. Reduce target panic by up to 10 percentage points, gain up to 15 points of connection and restore up to 5 points of productivity.",
     ap_cost: 20,
     target_type: "DEPT",
@@ -289,7 +289,7 @@ defineMechanics([
   professionAction({
     id: "MECHANICAL_OVERHAUL",
     profession: "Mechanical",
-    label: "Overhaul",
+    label: "设备大修",
     description: "Overhaul the silo machinery. Add 500 Energy and 200 Materials to stockpiles. Restore up to 5 percentage points of Mechanical productivity.",
     ap_cost: 15,
     target_type: "NONE",
@@ -310,7 +310,7 @@ defineMechanics([
   professionAction({
     id: "MECHANICAL_PIPE_TAP",
     profession: "Mechanical",
-    label: "Pipe Tap",
+    label: "私接管线",
     description: "Eavesdrop through the pipes that carry every whisper. Gain 1 fragment from a department.",
     ap_cost: 15,
     target_type: "DEPT",
@@ -336,7 +336,7 @@ defineMechanics([
   professionAction({
     id: "MINES_DEEP_EXCAVATION",
     profession: "Mines",
-    label: "Deep Excavation",
+    label: "深层开挖",
     description: "Push the mines deeper. Add 800 Materials to stockpiles and restore up to 5 percentage points of Mines productivity.",
     ap_cost: 15,
     target_type: "NONE",
@@ -356,7 +356,7 @@ defineMechanics([
   professionAction({
     id: "MINES_TUNNEL_NETWORK",
     profession: "Mines",
-    label: "Tunnel Network",
+    label: "巷道网络",
     description: "Spin a network through the lower tunnels. All commoner departments connection +10%, ideology +3%.",
     ap_cost: 20,
     target_type: "NONE",
@@ -381,7 +381,7 @@ defineMechanics([
   professionAction({
     id: "AGRICULTURAL_INTENSIVE_HARVEST",
     profession: "Agricultural",
-    label: "Intensive Harvest",
+    label: "抢收",
     description: "Work the hydroponics around the clock. Add 1500 Supplies to stockpiles and restore up to 8 percentage points of Agricultural productivity.",
     ap_cost: 15,
     target_type: "NONE",
@@ -401,7 +401,7 @@ defineMechanics([
   professionAction({
     id: "AGRICULTURAL_FIELD_GOSSIP",
     profession: "Agricultural",
-    label: "Field Gossip",
+    label: "田间打听",
     description: "Let rumors ripen in the fields. Gain 1 fragment from a department; target ideology +3%.",
     ap_cost: 10,
     target_type: "DEPT",
