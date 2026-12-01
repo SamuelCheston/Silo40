@@ -803,6 +803,14 @@
       },
       "available": {},
       "reason": "需要整肃征兆已出现，并与司法或市长侧有最低信任（初始校准值）"
+    },
+    {
+      "id": "BASIC_ENERGY_MAINTENANCE",
+      "unlock": {
+        "stage_at_least": "first_signal"
+      },
+      "available": {},
+      "reason": "首次信号后开放；任意职业可用的基础维护，不占整月，消耗行动点"
     }
   ]
 }

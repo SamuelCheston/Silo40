@@ -507,27 +507,27 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 
 本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。初测基线为 `b3a4897`；**下表同时标注 `37b5d1e`（开窗/发射分离合入后）的复核读数**——未变的行明确写“未变”，只为可对比，不做整表重写。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。窗口/发射月为 runner 月序（自开局起算）。
 
-**58 局 sweep 口径（钉死，2026-12-01）**：仓库内 `internal/service/escape_acceptance_harness_test.go` 的 `TestEscapeAcceptanceDump`，命令为 `SILO40_ESCAPE_ACCEPTANCE_DUMP=<out.json> go test ./internal/service -run TestEscapeAcceptanceDump -count=1`。记录集固定为 **58 条记录 = 29 个种子 × 2 条策略**：`escapefull`/`escapesparse` @ seed 2401，加种子 2402–2409、2411–2430 各跑 full 与 sparse；full=完整筹备，sparse=最小筹备。**它不是“58 个连续种子”**。另有一套「仅 full 臂 × 种子 2401–2458」的口径，两者绝对值不可互相比较——同一提交 `37b5d1e` 下两套口径分别是 15/41/2 与 22/35/1，详见 §10.2.1。
+**58 局 sweep 口径（钉死，2026-12-01）**：仓库内 `internal/service/escape_acceptance_harness_test.go` 的 `TestEscapeAcceptanceDump`，命令为 `SILO40_ESCAPE_ACCEPTANCE_DUMP=<out.json> go test ./internal/service -run TestEscapeAcceptanceDump -count=1`。记录集固定为 **58 条记录 = 29 个种子 × 2 条策略**：`escapefull`/`escapesparse` @ seed 2401，加种子 2402–2409、2411–2430 各跑 full 与 sparse；full=完整筹备，sparse=最小筹备。**它不是“58 个连续种子”**。另有一套「仅 full 臂 × 种子 2401–2458」的口径，两者绝对值不可互相比较——同一提交 `37b5d1e` 下两套口径分别是 15/41/2 与 22/35/1，详见 §10.2.1。2026-12-01 起该 dump 默认带「基础维护」臂（见 §10.2.2）；纯压力臂用 `SILO40_ESCAPE_UPKEEP=0` 复现，「不主动煽动」对照臂用 `SILO40_ESCAPE_NO_INCITE=1` 打开。
 
 | 结局 | 可达 | 原型 | 结算月 | 结算 W | 卡点 / 门 | `37b5d1e` 复核 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `INFORMATION` | 是 | bedrock / rift / famine | 125-03（通用被动线三档同月）；bedrock 原生被动线 125-07 | 未记录（W 非资格） | 每部门 ≥ `GateFactCount=2` 条成熟事实，且 ≥60% 居民对 2 条非泄漏事实达到 B≥0.75；两层都满足才请求 | 未变 |
-| `REBELLION` | 是 | bedrock / rift / famine 严格线三档全通；58 条记录 sweep 15/58（`eabb7af`；旧记 22/58 属另一口径，见 §10.2.1）；cooperate 见证 2443 | 严格线（runner 月序）：bedrock 窗口 22 → 发射 29 → 结算 31；rift 窗口 18 → 发射 22 → 结算 24；famine 窗口 57 → 发射 57 → 结算 59。sweep 123-11 ~ 127-05（15 局，W 83.31–94.65） | 未记录（W 非判据）；sweep W 83.31–94.65 | 必须实际出发且群体存活：bedrock 出发 5 / 存活 5，rift 出发 19 / 存活 12，famine 出发 24 / 存活 19；见证 2443（mayor=cooperate）出发 19 / 存活 12、第 25 月结算。sweep 中 43/58 被 FRACTURE 抢先、0/58 落《深闭》 | **变更**：严格三档不再只有 famine；同口径 sweep 9/58 → 15/58 |
+| `REBELLION` | 是 | bedrock / rift / famine 严格线三档全通；58 条记录 sweep 默认（基础维护）21/58、纯压力臂 15/58（`eabb7af`；旧记 22/58 属另一口径，见 §10.2.1）；cooperate 见证 2443 | 严格线（runner 月序）：bedrock 窗口 22 → 发射 29 → 结算 31；rift 窗口 18 → 发射 22 → 结算 24；famine 窗口 57 → 发射 57 → 结算 59。纯压力臂 sweep 123-11 ~ 127-05（15 局，W 83.31–94.65）；默认臂结算 123-11 ~ 129-12（runner 月序 22–95，出发 5–25 / 幸存 3–20） | 未记录（W 非判据）；纯压力臂 sweep W 83.31–94.65；默认臂本轮 dump 未打印 W | 必须实际出发且群体存活：bedrock 出发 5 / 存活 5，rift 出发 19 / 存活 12，famine 出发 24 / 存活 19；见证 2443（mayor=cooperate）出发 19 / 存活 12、第 25 月结算。纯压力臂 43/58 被 FRACTURE 抢先、0/58 落《深闭》；默认臂 11/58 被 FRACTURE 抢先、26/58 落《无人裁决》 | **变更**：严格三档不再只有 famine；同口径 sweep 9/58 → 15/58；能源回路修正后默认臂 21/58，纯压力臂不变 |
 | `RULE_OF_LAW` | 是 | bedrock / rift / famine | 通用线三档 127-04；原生三档 122-12（bedrock 另一 seed 123-03）；bedrock 严格线 127-06；rift 严格线 124-06 | 通用 0.31 / 1.03 / 0.80；原生 0.41–3.67；bedrock 线 W_min=0.02 | 约章锁定 + 2 条独立公共事实 + W≤18 窗口；宪章锁定窗口内《深闭》不再抢先（公议窗口优先） | 未变（通用 127-04、严格 127-06 / 124-06 均复跑一致） |
-| `TIME` | 是 | bedrock / rift / famine | 130-01（三档同月） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.7089/0.7897/0.7475 对 loyalty 0.3164/0.3027/0.3047 | 未变（130-01，pf/loyalty 同量级） |
+| `TIME` | 是 | bedrock / rift / famine；58 条记录默认基础维护臂 26/58（纯压力臂 0/58） | 130-01（三档同月）；默认臂结算 130-01 ~ 130-02（runner 月序 96–97） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.7089/0.7897/0.7475 对 loyalty 0.3164/0.3027/0.3047 | 未变（130-01，pf/loyalty 同量级）；默认臂 26/58 是“不再被《断层》截断”的时限收束 |
 | `PERSONAL_RULE` | 是 | 分布 15/15；bedrock 线 | 分布相对 43–51；bedrock 线 127-03 | w_min 27.03–29.95；bedrock 线 28.15 | 具名 Mayor 接管秩序 + W≤30 + 警察服从/正统性 + 非 IT 体制；宪章窗口内被冻结 | 未变（分布仍 15/15，43–51；bedrock 127-03） |
 | `EXCLUSIONIST` | 是 | bedrock / rift / famine | 130-02（三档同月） | 98.54 / 85.69 / 88.10（上轮实测，本轮未重打印） | 封闭秩序仍主导且没有其他合格新秩序；非胜利收敛，tie-break 最后 | 未变（130-02） |
 | `RESET` | 是 | bedrock / rift / famine | 124-02（三档同月） | 94.29 / 94.92 / 95.76（上轮实测，本轮未重打印） | 重置执行完成，且玩家未完成反制 | 未变（124-02） |
-| `FRACTURE` | 是 | 专用 deceive 线三档；58 条记录 sweep 43/58（`eabb7af`） | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 123-10 ~ 126-11 | 专用线 93.62 / 82.96 / 83.61（沿用上轮）；sweep W 84.80–95.50 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；专用线仍能真实达线，sweep 仍以 P0 抢先为主 | **sweep 变更**：44/58 → 41/58（`37b5d1e`）→ 43/58（`81b03b0`/`eabb7af`）；专用线未变（124-08 / 124-07 / 124-07，各 9 次 deceive） |
+| `FRACTURE` | 是 | 专用 deceive 线三档；58 条记录纯压力臂 43/58（`eabb7af`）、默认基础维护臂 11/58（§10.2.2） | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；纯压力臂 sweep 123-10 ~ 126-11；默认臂 123-07 ~ 127-11（runner 月序 18–70） | 专用线 93.62 / 82.96 / 83.61（沿用上轮）；纯压力臂 sweep W 84.80–95.50 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；专用线仍能真实达线，纯压力臂仍以 P0 抢先为主 | **sweep 变更**：44/58 → 41/58（`37b5d1e`）→ 43/58（`81b03b0`/`eabb7af`）；专用线未变（124-08 / 124-07 / 124-07，各 9 次 deceive）；能源回路修正后默认臂 11/58，纯压力臂 43/58 未变 |
 | `DEATH` | 是 | bedrock / rift / famine | 125-01 / 129-01 / 128-11 | 未记录（P0，W 非判据） | Silo 1 远程终止/物理投送完成键；`histories:silo1_ultimatum` 触发为 `timestampAtOrAfter(126,1)` 纯日历，不依赖 escape 窗口月份；物理投送前置断言通过 | 未变（125-01 / 129-01 / 128-11；ultimatum 126-01 稳定触发） |
 | `AGENT_COMPROMISED` | 是 | bedrock / rift / famine | 123-09 / 128-01 / 126-07 | 未记录（P0，W 非判据） | 怀疑≥1.0 且至少 1 次真实渗透；实测 suspicion 1.008 / 1.008 / 1.015，渗透 1 次 | 未变（123-09 / 128-01 / 126-07） |
 
 **读表注意**：
 
 - “可达”只表示该结局在当前开发期结构下能被真实新局结算，不代表它在实际玩家分布中常见；本表不做频率或强弱比较。
-- `REBELLION` 在 `37b5d1e` 后不再是“只有 famine 能拿到”：开窗只看叛乱赛跑（0.72），发射另读可存活容量门，严格线 bedrock/rift/famine 三档都能出发并结算，cooperate 见证 2443 成立。**同口径 58 条记录** sweep 从 9/58 升到 15/58（`37b5d1e`），`81b03b0` 后为 43/58 被《断层》抢先、0/58 落《深闭》——改善是真实的，但仍不是全绿。
+- `REBELLION` 在 `37b5d1e` 后不再是“只有 famine 能拿到”：开窗只看叛乱赛跑（0.72），发射另读可存活容量门，严格线 bedrock/rift/famine 三档都能出发并结算，cooperate 见证 2443 成立。**同口径 58 条记录** sweep 从 9/58 升到 15/58（`37b5d1e`），`81b03b0` 后为 43/58 被《断层》抢先、0/58 落《深闭》——改善是真实的，但仍不是全绿。2026-12-01 能源回路修正后，默认臂为 21/11/26（《越岭》/《断层》/《无人裁决》），纯压力臂仍为 15/43/0，见 §10.2.2。
 - **口径警告**：旧文中的“22/58”不是本表的口径——它来自「同一 runner 仅跑 full 臂、种子 2401–2458 连续 58 个」的另一套读数（同提交 `37b5d1e` 下为 22/35/1）。绝对值只能在同一口径内比较，跨口径并列会把两套数当成前后变化。
-- `FRACTURE` 的专用 deceive 线未变（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局。同口径 sweep 由 44/58 降到 41/58（`37b5d1e`），再到 43/58（`81b03b0`），下降来自开窗/发射分离、落地保底与窗口期能量保底，不是门槛放宽。
+- `FRACTURE` 的专用 deceive 线未变（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局。同口径 sweep 由 44/58 降到 41/58（`37b5d1e`），再到 43/58（`81b03b0`），下降来自开窗/发射分离、落地保底与窗口期能量保底，不是门槛放宽。2026-12-01 能源回路修正后，默认臂《断层》进一步降到 11/58，来自 §10.2.2 的通用基础维护动作（纯压力臂仍 43/58）。
 - 表中 `EXCLUSIONIST`/`RESET`/`FRACTURE 专用线` 的 W 沿用上一轮实测值；`37b5d1e` 复核只重跑结算月/PASS，未变的行已逐行标注“未变”。
 - `DEATH` 的 `silo1_ultimatum` 前置是纯日历触发（126-01），不读 escape 窗口月份，因此不受本次时序改动影响；复跑结算月与前置断言均一致。
 - 证据入口：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[escape_chain_test.go](../../internal/service/escape_chain_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)、[time_chain_test.go](../../internal/service/time_chain_test.go)、[archetype_bedrock_test.go](../../internal/service/archetype_bedrock_test.go)、[exclusionist_endgame_test.go](../../internal/service/exclusionist_endgame_test.go)、[reset_endgame_test.go](../../internal/service/reset_endgame_test.go)、[silo1_reaction_chain_test.go](../../internal/service/silo1_reaction_chain_test.go)、[compromised_endgame_test.go](../../internal/service/compromised_endgame_test.go)、[fracture_endgame_test.go](../../internal/service/fracture_endgame_test.go)。
@@ -555,6 +555,57 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 - 超时截断：dump 只在 58 条全部跑完后写盘，且每条记录都带结算结局；被 `-timeout` 杀掉的进程不会产出 dump，不可能留下「58 条但分布不同」的结果。
 
 **结论**：22/35/1 是 `37b5d1e` 上「full 臂 × 连续 58 种子」的合法读数，不是错误数据；错误在于把它和仓库 harness 的 58 条记录混成一套前后对比。**跨口径绝对值不可比较**，引用时必须连同「提交 + harness + 种子集 + full/sparse 组合」一起写。
+
+**口径说明（2026-12-01 起）**：上表各行均为纯压力臂。`TestEscapeAcceptanceDump` 默认改为带基础维护（§10.2.2）；要用上表口径复跑，设置 `SILO40_ESCAPE_UPKEEP=0`。
+
+### 10.2.2 能源回路修正：通用基础维护（2026-12-01）
+
+**问题不是“每月只能做一件事”，而是唯一的维生动作净产出为负。**
+
+- 现行能源产消（[core_systems.js](../../events/mechanics/core_systems.js)）：Mechanical 满编约 3000 人 × 4.5 ≈ 13500 能源/年；全堡约 10000 人耗能 10000/年；农业按满产能把能源转成 Supplies，消耗 min(4.5×约 2499≈11245, 可用能源)/年。三项合计结构性净额 ≈ 13500−10000−11245 = **−7745/年 ≈ −645/月**。
+- 唯一的维护动作 `MECHANICAL_OVERHAUL`：+500 能源、`duration_months: 1`、仅 Mechanical、附带 Mechanical 生产力 +0.05（会扰动路线勘查）。**即便压力玩家每月大修，+500 仍低于当月约 645 的缺口，能源长期为 0。**
+- 对照实测（58 条记录、同一压力策略、改动前）：大修补能给 24《越岭》/ 27《断层》/ 7《除名》/ 0《无人裁决》，能源仍长期为 0。因此“每月只能做一件事”不是主因——让出整月后能源仍补不回来；问题是这条唯一回路的产出低于缺口，且非 Mechanical 职业完全没有回路。
+
+**为什么不选另外三种改法**
+
+| 方案 | 不选的理由 |
+| --- | --- |
+| 调高大修产出（如 +700）或把耗时改为 0 | 仍锁 Mechanical 职业；职业缺口没解；生产力 +0.05 的副作用还在 |
+| 改全局产消公式（被动维护、提高 Mechanical 效率等） | 所有结局基线一起漂移，玩家失去可操作的杠杆；等于用机制替代决策 |
+| 给全员基础配给/产粮动作 | 缺的是能源不是 Supplies；农业转化受可用能源封顶，加粮不产生能源 |
+| **通用基础维护（采纳）** | 任意职业、0 月、20 AP、+800、无生产力/怀疑副作用；只补回路，不改公式 |
+
+**改动**
+
+- [basic_energy_maintenance.js](../../events/player_actions/basic_energy_maintenance.js)：`BASIC_ENERGY_MAINTENANCE`，SOCIAL，REPEATABLE，`cooldown_months: 1`，`ap_cost: 20`，`duration_months: 0`，`siloResourceDelta("Energy", 800)`；不改变任何其它指标。
+- [action_gates.json](../../events/action_gates.json)：`stage_at_least: first_signal` 开放，不改变开局动作集（`TestActionGatesStartNarrowAndUnlockFromStoryStage` 仍只看到 Gather）。
+- 新回归测试 [basic_energy_maintenance_test.go](../../internal/service/basic_energy_maintenance_test.go)：六种职业各走真实 Gather+Share 打开 first_signal，断言动作可见、可执行、能源 +800。
+- 数值均标 `TODO(balance)`，是结构补洞的初始校准，不是平衡定稿。
+
+**58 条记录对照（同一压力策略，`TestEscapeAcceptanceDump`）**
+
+| 臂 | 《越岭》 | 《断层》 | 《无人裁决》 | 《深闭》 | 《除名》 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 纯压力（`SILO40_ESCAPE_UPKEEP=0`） | 15 | 43 | 0 | 0 | 0 | 与 `eabb7af` 基线逐结局一致；本提交复跑确认 |
+| 压力 + 大修（改动前对照，非本提交默认） | 24 | 27 | 0 | 0 | 7 | 能源仍长期为 0；这是“让出整月”也救不回的反例 |
+| 压力 + 基础维护（默认） | 21 | 11 | 26 | 0 | 0 | 《断层》11 ≪ 27；《越岭》21 局全部实际出发且群体存活（出发 5–25 / 幸存 3–20） |
+| 不主动煽动 + 基础维护（`SILO40_ESCAPE_NO_INCITE=1`） | 0 | 0 | 0 | 34 | 24 | 同压力臂去掉主动煽动；见下 |
+
+**读法与验收**
+
+- 默认臂《断层》11/58，明显低于大修对照的 27/58，也低于纯压力的 43/58；《越岭》21/58 高于纯压力 15/58，没有被挤出可达性。58 局全部至少执行过 1 次基础维护（10–82 次，均值 42.4），不是死动作。
+- 26 局落到《无人裁决》（时限）是“不再被断层截断”的直接结果，不是胜利率提升：这些局仍未能组织出逃。
+- **不主动煽动的对照组如实记录一个副作用**：《断层》保持 0/58，但《除名》由同臂去掉基础维护时的 14/58 升到 24/58。原因不在维护动作本身（它没有任何怀疑增量），而在既有的 `counter_investigate_player`：能源维持改变了地堡状态后，IT 反间谍更常触发，每次 +0.08 怀疑（其成本与 `Authority.W` 相关）。这是“让地堡继续运转”的既有耦合，不是新增暴露路径；本轮只确认了触发源是 IT 反间谍，未单独隔离 W/资源哪一项。修复它需要改 IT/身份系统或调怀疑门槛，超出本次“能源产消结构”范围，故未动，按实测记录。
+
+**复现命令**
+
+```
+SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc.json go test ./internal/service -run TestEscapeAcceptanceDump -count=1 -p 1 -timeout 60m
+SILO40_ESCAPE_UPKEEP=0 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-pressure.json go test ./internal/service -run TestEscapeAcceptanceDump -count=1 -p 1 -timeout 60m
+SILO40_ESCAPE_NO_INCITE=1 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-noincite.json go test ./internal/service -run TestEscapeAcceptanceDump -count=1 -p 1 -timeout 60m
+```
+
+确定性：`SILO40_DETERMINISM=1 go test ./internal/service -run TestDeterminismNewMonthlyBranches -count=1` 通过（59.4s）。整仓 `./scripts/verify-all.sh` 通过（build 4s / vet 1s / service 1699s / `ACCEPTANCE: PASSED`）。
 
 ## 11. 明确不做
 
