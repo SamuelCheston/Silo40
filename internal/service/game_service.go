@@ -57,6 +57,7 @@ type GameService struct {
 	silos               []*model.Silo
 	agents              map[uint]*model.Agent // siloID -> 该堡的操作者特工 (玩家堡 + AI 代理堡)
 	eventLogs           []model.StoryEventLog
+	eventLogCounter     uint           // append 时分配稳定递增 ID；新局从 0，读档取已有最大 ID
 	actionTypeCounts    map[string]int // 已执行动作类型计数 (只读观测，不进仲裁、不落档)
 	contentDefinitions  []engine.ContentEventDefinition
 	contentStates       map[uint]map[string]model.ContentEventState // siloID -> 事件触发状态
@@ -1171,6 +1172,7 @@ func (s *GameService) Resume() error {
 				s.silo = &snap.Silo
 				s.agent = &snap.Agent
 				s.eventLogs = snap.EventLogs
+				s.eventLogCounter = maxStoryEventLogID(snap.EventLogs)
 				s.contentStates = map[uint]map[string]model.ContentEventState{}
 				for _, state := range snap.ContentStates {
 					s.statesMapFor(state.SiloID)[state.EventKey] = state
@@ -1306,6 +1308,7 @@ func (s *GameService) Resume() error {
 	s.initDirectiveBudget(world.DirectiveBudgetEnforced)
 	s.resetAgendaBaseline()
 	s.eventLogs = eventLogs
+	s.eventLogCounter = maxStoryEventLogID(eventLogs)
 	s.contentStates = map[uint]map[string]model.ContentEventState{}
 	for _, state := range contentStates {
 		s.statesMapFor(state.SiloID)[state.EventKey] = state
@@ -1580,6 +1583,7 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 	s.currentAgent = nil
 	s.receivedSignals = map[uint][]string{}
 	s.eventLogs = nil
+	s.eventLogCounter = 0
 	s.contentStates = map[uint]map[string]model.ContentEventState{}
 	s.delayTasks = map[string]*delayTask{}
 	s.pendingOperation = nil
@@ -4372,6 +4376,18 @@ func (s *GameService) agentProfessionGroup() string {
 	return ""
 }
 
+// maxStoryEventLogID 读档/快照恢复时把 append 计数器推到已有最大 ID，
+// 保证后续日志 ID 严格递增、分页游标不倒退。
+func maxStoryEventLogID(logs []model.StoryEventLog) uint {
+	var max uint
+	for _, entry := range logs {
+		if entry.ID > max {
+			max = entry.ID
+		}
+	}
+	return max
+}
+
 func (s *GameService) recordStories(stories []*model.StoryEvent, source string) {
 	simSilo := s.simSilo()
 	if len(stories) == 0 || simSilo == nil {
@@ -4396,7 +4412,9 @@ func (s *GameService) recordStories(stories []*model.StoryEvent, source string) 
 			}
 			recorded = &perceived
 		}
+		s.eventLogCounter++
 		entry := model.StoryEventLog{
+			ID:          s.eventLogCounter,
 			SiloID:      siloID,
 			Timestamp:   gameTimestamp(simSilo.CurrentYear, simSilo.CurrentMonth),
 			Year:        simSilo.CurrentYear,
