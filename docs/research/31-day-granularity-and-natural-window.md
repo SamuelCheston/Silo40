@@ -665,3 +665,32 @@ COVENANT contention   ending=PERSONAL_RULE settled=26 beats=88  # 决策集中�
 
 三条线的门槛全部按月计数（W 2–3 月、约章 3 月窗、渗透 18 月、守卫 +6 月），日级窗口为 0。
 
+## 12. Phase 2 日窗口裁决：砍掉（2026-12-02，L4）
+
+**结论：判据 6 不成立——"开窗→发射→堡外最初 N 月"没有任何玩家日级选择，Phase 2 砍掉，不新增 `SILO40_DAY_WINDOW=1` spike。**
+
+证据（代码 + Phase 0 实测）：
+
+1. **时间颗粒度只有月，没有日推进入口。** 玩家侧唯一推进接口是
+   `GameService.PassTime(months int)`（`internal/service/game_service.go`），
+   `daysPerMonth=30` 只用于把月折算成内部时间戳；仓库内不存在 `AdvanceDay` /
+   `PassDay` / 日 tick 接口，也没有"第几天"的玩家输入。
+2. **该窗口内的全部玩家动作都是月级即时/月冷却动作**（`events/player_actions/`）：
+   - `escape_negotiation_guarantee`：`duration_months: 0`；
+   - `escape_window_orderly`：`duration_months: 0`；
+   - `escape_prep_suit_warehouse`：`duration_months: 0`，`cooldown_months: 1`；
+   - `escape_departure_launch`：`duration_months: 0`。
+   `events/player_actions` 全量 `duration_months` 只有整数 0/1/2，没有日级子选择。
+3. **Phase 0 实测的决策面本来就是月级相位。** §8.2：出逃局 3–5 个相位，
+   "开窗→发射"中位 ≈3.5 月、4/12 局 ≤1 月；堡外 0–1 月。§8.3：约章/人治/
+   竞争线各有 **0 个**日级窗口。决策点集中在"保障/有序/服库/发射"这些月级
+   动作上，把月 tick 拆成天不会多出一次玩家选择。
+4. **唯一可想象的日级张力不构成玩家选择**：窗口内所谓"等几个月再发射"是
+   月计数决策（发射月由玩家在本月点不点 `ESCAPE_DEPARTURE_LAUNCH` 决定），
+   堡外追踪也只有 0–1 个月且没有玩家日级输入。日循环只会把"等 1 个月"
+   变成"等 30 天"，不改变可选动作集合。
+
+因此按判据 6 的否定分支执行：写死"砍掉 Phase 2"，不做默认关闭 spike，也不做
+资源/淡忘/渗透/NPC/权威日化。若未来内容真的引入窗口内按天分配行动的选择，
+需重新裁决并另开任务，不在本次实现。
+
