@@ -60,7 +60,9 @@ func TestPlayerShareEntersRepropagationLayer(t *testing.T) {
 }
 
 // TestPlayerImprintBoostsSocialCandidates locks the P1 decision hook: a
-// department's share/build candidate weights scale by (1 + gain*imprint).
+// department's share/build candidate weights scale by
+// (1 + playerImprintDecisionGain*PlayerImprint). ChannelImprint 不参与权重
+// 倍率——它只抬高月度尝试率（见 Decide），两者不能混用。
 func TestPlayerImprintBoostsSocialCandidates(t *testing.T) {
 	silo := &model.Silo{
 		ID: 1, CurrentYear: 122, CurrentMonth: 1,
@@ -93,12 +95,12 @@ func TestPlayerImprintBoostsSocialCandidates(t *testing.T) {
 		t.Fatalf("fixture missing social candidates: share=%v build=%v", share0, build0)
 	}
 
-	silo.Professions[0].ChannelImprint = 1.0
+	silo.Professions[0].PlayerImprint = 1.0
 	share1, build1 := weights()
 	if math.Abs(share1/share0-(1.0+playerImprintDecisionGain)) > 1e-9 {
-		t.Fatalf("share weight did not scale by channel imprint: %v → %v (want ×%v)", share0, share1, 1.0+playerImprintDecisionGain)
+		t.Fatalf("share weight did not scale by player imprint: %v → %v (want ×%v)", share0, share1, 1.0+playerImprintDecisionGain)
 	}
-	if math.Abs(build1/build0-(1.0+playerImprintBuildGain)) > 1e-9 {
-		t.Fatalf("build weight did not scale by channel imprint: %v → %v (want ×%v)", build0, build1, 1.0+playerImprintBuildGain)
+	if math.Abs(build1/build0-(1.0+playerImprintDecisionGain)) > 1e-9 {
+		t.Fatalf("build weight did not scale by player imprint: %v → %v (want ×%v)", build0, build1, 1.0+playerImprintDecisionGain)
 	}
 }
