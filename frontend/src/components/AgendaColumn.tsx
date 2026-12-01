@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgendaCardView, FragmentChoice, OptionView, Receipt } from '../game/types';
+import type { AgendaCardView, FragmentChoice, OptionView, Raw, Receipt } from '../game/types';
 import { SHARE_FLOOR, fmtOne } from '../game/derive';
 
 interface Props {
@@ -12,7 +12,10 @@ interface Props {
   receipts: Record<string, Receipt>;
   executedKeys: Set<string>;
   unchanged?: Set<string>;
+  changed?: Set<string>;
   calmMonth?: boolean;
+  shareableCount?: number;
+  shareableFacts?: Raw[];
   onExecute: (
     option: OptionView,
     target: string | undefined,
@@ -31,7 +34,10 @@ export function AgendaColumn({
   receipts,
   executedKeys,
   unchanged,
+  changed,
   calmMonth,
+  shareableCount,
+  shareableFacts,
   onExecute,
 }: Props) {
   const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
@@ -136,6 +142,21 @@ export function AgendaColumn({
         </span>
       </div>
 
+      {typeof shareableCount === 'number' && (
+        <div className="player-materials" data-testid="player-materials">
+          <span className="pm-head">你的材料</span>
+          <span className={`pm-count ${shareableCount > 0 ? 'ok' : 'flat'}`}>
+            {shareableCount > 0 ? `${shareableCount} 份够格` : '还没有够格材料'}
+          </span>
+          {(shareableFacts || []).slice(0, 3).map((f: Raw) => (
+            <span className="pm-fact" key={String(f.fact_id || f.display_title)}>
+              {String(f.display_title || f.fact_id || '材料')}
+              {Number(f.b ?? f.belief) > 0 ? ` · ${fmtOne(Number(f.b ?? f.belief))}` : ''}
+            </span>
+          ))}
+        </div>
+      )}
+
       {calmMonth && (
         <div className="calm-banner" data-testid="calm-month">
           本月没有新的局势卡。世界仍在推进：看右栏「最近发生」与「待结算后果」。
@@ -209,6 +230,7 @@ export function AgendaColumn({
             <div className="card-headline">
               <div className="card-kicker">{card.kicker}</div>
               {unchanged?.has(card.id) && <span className="calm-tag">与上月相同</span>}
+              {changed?.has(card.id) && <span className="changed-tag">本月有变化</span>}
               {isDeferred && <span className="pressed">已按住</span>}
               {card.catalog && (
                 <button className="catalog-toggle inline" onClick={() => setCatalogOpen(false)}>
@@ -473,6 +495,11 @@ function ReceiptBlock({ receipt }: { receipt: Receipt }) {
         {receipt.timeAdvanced && <span>时间已推进至 {receipt.timeAdvanced}</span>}
       </div>
       <div className="receipt-msg">{receipt.message}</div>
+      {receipt.spawnedCount ? (
+        <div className="receipt-spawned" data-testid="receipt-spawned">
+          因此排期 {receipt.spawnedCount} 条后续后果 · 见右栏「待结算后果」
+        </div>
+      ) : null}
       {receipt.deltas.length > 0 && (
         <div className="deltas">
           {receipt.deltas.map((d) => (

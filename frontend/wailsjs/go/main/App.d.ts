@@ -20,11 +20,15 @@ export function GetEndingNarrative():Promise<string>;
 
 export function GetEventHistory(arg1:number):Promise<model.EventHistoryResult>;
 
+export function GetEventHistoryBefore(arg1:number,arg2:number):Promise<model.EventHistoryResult>;
+
 export function GetGameState():Promise<model.GameState>;
 
 export function GetAgendaView():Promise<any>;
 
 export function GetPendingConsequences():Promise<any>;
+
+export function GetPendingConsequencesFiltered(arg1:any):Promise<any>;
 
 export function GetLlmDecisions(arg1:number):Promise<Array<llm.DecisionLog>>;
 

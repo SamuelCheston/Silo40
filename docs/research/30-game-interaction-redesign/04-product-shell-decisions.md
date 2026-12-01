@@ -404,3 +404,119 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
   `components/{AgendaColumn,TimelineColumn,VictoryScreen}.tsx` 与 30 号卷记录。
 - 未改 Go、未跑全量 Go 测试、未改 Wails 绑定；所有新增内容都来自已有只读投影。
 - 桌面壳重打包仍未验证，浏览器验收走调试 HTTP，与第 9 节一致。
+
+## 11. 接引擎第二次只读补丁（c2f3f33）
+
+### 11.1 合并与边界
+
+- 合并 `origin/feat/l3-engine-readonly`（`c2f3f33`）到 `lane/L3-table-shell`，
+  合并提交 `cef94ea`；Go 侧代码原样带入，未做任何修改。
+- 本轮只改 `frontend/src/**`、`frontend/wailsjs/**` 与 30 号卷记录；只构建
+  `cmd/agenthost` 与前端，未跑全量 Go 测试。
+- Wails 绑定只补了两个方法：`GetPendingConsequencesFiltered` 与
+  `GetEventHistoryBefore`。
+
+### 11.2 逐条替换
+
+1. **待结算后果**
+   - `GetPendingConsequences()` 默认只返回未结算项；界面活动列表直接用 `items`，
+     不再在前端按 `status` 过滤。
+   - `active_count` / `resolved_count` 直接用；折叠行显示引擎计数，不再累计本地数组。
+   - 展开「查看最近 12 月」时调用 `GetPendingConsequencesFiltered({include_resolved:
+     true, since_year, since_month})`，按标题合并已结算条目；`applied_year/month`
+     直接显示，不再拿 `due_*` 代替。
+2. **分享 → 排期因果**
+   - `ActionResult.spawned_consequence_ids` 已接进回执：有值时显示
+     「因此排期 N 条后续后果」。
+   - 排期条目上的 `source_action` 已接进「来自：…」；没有 `source_action` 的
+     内容事件仍用 `source_event_id` 反查事件标题（如「源自：档案清洗令」）。
+3. **议程变化标记**
+   - 删除按标题比对的 `prevCards`/`calmState` 逻辑。
+   - 换月后的第一份议程采样 `changed_since_last_view` 与 `changed_card_ids`：
+     - `changed=false`：显示「本月没有新的局势卡」，非目录卡逐张标
+       「与上月相同」；
+     - `changed=true`：`changed_card_ids` 里的卡标「本月有变化」，其余标
+       「与上月相同」。
+   - 同月内动作触发的议程刷新不覆盖这份采样，避免把「你的动作改变了选项」
+     误当成跨月变化。
+4. **事件历史翻页**
+   - 初始 `GetEventHistory(8)`，右栏「最近发生」展示返回的全部条目；
+   - `has_more` 时显示「再往前看 12 条」，调用
+     `GetEventHistoryBefore(12, next_before_event_id)` 追加；
+   - 已加载列表放进限高滚动区，避免把「结束本月」推到很远。
+5. **材料账本**
+   - 「足够材料」计数改读 `InformationProgress.shareable_fact_count`；
+     材料标题/强度改读 `player_facts[]` 的 `display_title` / `b`。
+   - 议事桌新增「你的材料」条：份数 + 前三条可分享材料。
+   - 分享选项的已知材料也改从 `player_facts` 构建，`known_fragments` 只作旧档兜底。
+6. **座位信念层**
+   - 座位抽屉只展示 `departments[].facts[]`，使用 `kind` / `display_title` /
+     `permeating` / `months_left`：
+     - `normal` → 部门事实，`leak` → 泄漏情报，`faction` → 派系情报；
+     - 只有 `permeating=true` 才显示「渗透中，还差 N 月」，不再出现 `-1`；
+     - 去掉座位里的「可分享」标签，避免与玩家材料账本混淆。
+7. **结局归因**
+   - 优先使用 `decision.excluded_details[].text`，旧字段 `excluded` 仅兜底；
+     「没有成立的结局」现在是完整中文句，不再出现 `Mayor=1`、`gate=2` 这类内部计数。
+8. **收束时点**
+   - 顶栏接 `GameState.ending_horizon`：
+     - `source=none` 或已有 `victory_status` 时不显示；
+     - `months_to_horizon > 0` 显示「还剩 N 月自然收束」；
+     - `months_to_horizon = 0` 显示「本月可能自然收束」；
+     - `estimated=true` 统一追加「（估算）」；
+     - `title` 使用引擎 `ending_horizon_label`。
+
+### 11.3 浏览器验收
+
+- 开局：`ending_horizon.source=none`，顶栏不显示收束提示；「你的材料」显示
+  「2 份够格」：《解码参考书的批注》《空白门禁日志》，各 0.7。
+- 推进 1 月：顶栏出现「本月可能自然收束（估算）」；引擎标签为
+  「按当前净变化，能源约 0 个月后见底」。
+- 页内结束 1 月：引擎返回 `changed_since_last_view=true`，`changed_card_ids`
+  含 2 张卡；界面出现 2 个「本月有变化」、1 个「与上月相同」（目录卡不显示）。
+- 已结算：引擎 `resolved_count=8`；展开后按 12 个月窗口载入 8 条，分组为
+  「停电级联 ×3 / 底层结构事故 ×3 / 清洗反弹 ×2」，最近结算时间分别为
+  122 年 12 / 7 / 6 月。
+- 座位：司法部抽屉显示「越区执法的法警 · 部门事实 · 确信 0.77 · 渗透中，还差
+  18 月」，没有 `leak:` 前缀，也没有 `-1`。
+- 分享：回执显示「连锁反应：复制推进」及描述；本种子这次分享没有返回
+  `spawned_consequence_ids`，回执的排期提示未出现；当前 6 条活动后果
+  `source_action` 均为空，只能靠 `source_event_id` 溯源。
+- 结局：静置到 130 年 2 月触发《深闭》（2.54 分，1 个候选）；「没有成立的
+  结局」列出《共证》《人治》《越岭》《公议》《无人裁决》，原因均为完整中文句。
+- 截图：
+  - `1280x720-round5-table.png`、`1920x1080-round5-table.png`：顶栏收束提示、
+    材料条、待结算计数、最近发生
+  - `1280x720-resolved-loaded.png`、`1920x1080-resolved-loaded.png`：已结算按 12 月窗加载
+  - `1280x720-seat-facts.png`：座位 `kind/display_title/permeating`
+  - `1280x720-share-spawned.png`：真实分享回执（本种子无排期提示）
+  - `1280x720-history-expanded.png`：一次取回更多记录后的限高滚动区
+  - `1280x720-ending-excluded-details*.png`、`1920x1080-ending-excluded-details*.png`：
+    中文「没有成立的结局」
+
+### 11.4 新发现、仍需引擎侧处理
+
+1. **事件日志在同一进程里没有 ID，翻页游标失效。**
+   实测 8 年局里 `s.eventLogs` 有 43 条原始记录，但 `limit=5/8/20/50` 分别只
+   返回 5/7/16/43 条，且 `has_more=false`、`next_before_event_id=0`。原因是新建
+   对局后内存日志以 `ID=0` 追加，`eventHistoryPage` 的 `minID > 0` 判断永远不
+   成立。界面已加「一次取回更多记录」兜底（7 → 83 条），但真正的分页要等
+   引擎在 append 时分配稳定 ID（或改用时间戳/序号游标）。
+2. **`ending_horizon` 的 `months_to_horizon=0` 会长期停留。**
+   本局从 122 年 2 月到 130 年 2 月都报 `resource_depletion`、0 月，但并没有
+   自然收束。界面按契约显示「本月可能自然收束（估算）」，连续八年会变成噪音。
+   建议引擎区分「已越过阈值、等待结算」与「预计还有 N 月」，或补
+   `actionable/confidence`；`source=none` 的隐藏规则保持不变。
+3. **分享→排期的真实样本仍缺。**
+   `spawned_consequence_ids` 只在同步 `ExecuteAction` 里出现，本种子多次分享都
+   没有延迟排期；`scheduled_event` 的 `source_action` 也仍为空。建议补一个
+   确定的「分享触发延迟后果」内容夹具，或在排期条目上补 `source_action`，
+   让界面不依赖 `source_event_id` 反查。
+4. **`player_facts` 与部门 `facts[]` 已分源，开局 IT 座位为空是预期。**
+   玩家有 2 份材料，但 IT 部门信念层尚未持有同名事实；界面已按「玩家材料 /
+   部门信念」分开展示，不再互相冒充。
+
+### 11.5 本轮边界
+
+- 未改 Go、未跑全量 Go 测试；Wails 绑定为手工补齐，桌面壳重打包仍未验证。
+- 所有新展示都来自引擎只读投影；没有在前端生成局势、后果或结局原因。

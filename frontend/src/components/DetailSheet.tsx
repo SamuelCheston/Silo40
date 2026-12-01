@@ -56,13 +56,15 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   seat.facts.map((f) => (
                     <div className="beat flat" key={f.factId}>
                       <div className="beat-head">
-                        <span className="t">{f.title || f.factId}</span>
+                        <span className="t">{f.displayTitle || f.title || f.factId}</span>
                         <span className="kind">
-                          确信 {f.b.toFixed(2)}
-                          {f.matured ? ' · 已成熟' : f.monthsLeft ? ` · 还差 ${f.monthsLeft} 月` : ''}
-                          {f.shareable ? ' · 可分享' : ''}
-                          {f.leak ? ' · 泄漏' : ''}
-                          {f.faction ? ' · 派系' : ''}
+                          {factKindLabel(f.kind)}
+                          {` · 确信 ${f.b.toFixed(2)}`}
+                          {f.matured
+                            ? ' · 已成熟'
+                            : f.permeating && f.monthsLeft
+                              ? ` · 渗透中，还差 ${f.monthsLeft} 月`
+                              : ' · 未成事实'}
                         </span>
                       </div>
                     </div>
@@ -260,6 +262,12 @@ function KV({ k, v }: { k: string; v: string }) {
 
 function resourceLabel(type: string): string {
   return { Energy: '能源', Materials: '材料', Supplies: '补给' }[type] || type;
+}
+
+function factKindLabel(kind?: string): string {
+  if (kind === 'leak') return '泄漏情报';
+  if (kind === 'faction') return '派系情报';
+  return '部门事实';
 }
 
 function band(b: unknown): string {

@@ -32,12 +32,14 @@ interface VictoryView {
   is_won?: boolean;
 }
 
-const EMPTY_IDS = new Set<string>();
-
-function monthIndex(key: string): number {
-  const [year, month] = key.split('-').map((v) => Number(v));
-  return (year || 0) * 12 + (month || 0);
+interface AgendaChangeView {
+  month: string;
+  known: boolean;
+  changed: boolean;
+  ids: Set<string>;
 }
+
+const EMPTY_IDS = new Set<string>();
 
 function victoryOf(state: Raw | null): VictoryView | null {
   return state?.silo?.victory_status || state?.victory_status || null;
@@ -59,9 +61,17 @@ function App() {
   const [allFragments, setAllFragments] = useState<string[]>([]);
   const [agenda, setAgenda] = useState<Raw | null>(null);
   const [pending, setPending] = useState<Raw | null>(null);
+  const [resolvedPending, setResolvedPending] = useState<Raw | null>(null);
+  const [resolvedLoading, setResolvedLoading] = useState(false);
+  const [agendaChange, setAgendaChange] = useState<AgendaChangeView | null>(null);
+  const [historyCursor, setHistoryCursor] = useState(0);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | null>(null);
-  const prevCards = useRef<{ month: string; sig: Map<string, string> } | null>(null);
+  const agendaMonthRef = useRef<string | null>(null);
+  const resolvedMonthRef = useRef('');
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -114,6 +124,9 @@ function App() {
     if (!client || !state) {
       setAgenda(null);
       setPending(null);
+      setResolvedPending(null);
+      setAgendaChange(null);
+      agendaMonthRef.current = null;
       return () => {
         alive = false;
       };
@@ -125,6 +138,29 @@ function App() {
       if (!alive) return;
       setAgenda(nextAgenda);
       setPending(nextPending);
+      if (!nextAgenda) return;
+      const fresh =
+        Number(nextAgenda.year) === Number(state?.silo?.current_year) &&
+        Number(nextAgenda.month) === Number(state?.silo?.current_month);
+      if (!fresh) return;
+      const key = String(
+        nextAgenda.month_key || `${nextAgenda.year}-${nextAgenda.month}`,
+      );
+      if (agendaMonthRef.current === key) return;
+      const known = agendaMonthRef.current !== null;
+      agendaMonthRef.current = key;
+      // 服务端按上一次读取做权威比较；只在换月后的第一份议程里采样，
+      // 同月内的动作刷新不会把“与上月相同”翻成“变了”。
+      setAgendaChange({
+        month: key,
+        known,
+        changed: known && Boolean(nextAgenda.changed_since_last_view),
+        ids: new Set<string>(
+          known && Array.isArray(nextAgenda.changed_card_ids)
+            ? nextAgenda.changed_card_ids.map(String)
+            : [],
+        ),
+      });
     });
     return () => {
       alive = false;
@@ -158,62 +194,43 @@ function App() {
     }
     return buildAgenda(state, effectiveOccupancy, library, allFragments);
   }, [state, agenda, effectiveOccupancy, library, allFragments]);
-  // 换月后引擎议程会晚一拍到达；在它到达前不做「与上月相同」比较，
-  // 避免拿本地推导的卡组去和引擎卡组对比，误报变化。
-  const cardsReady = Boolean(
-    state &&
-      (!agenda ||
-        (Number(agenda.year) === Number(state?.silo?.current_year) &&
-          Number(agenda.month) === Number(state?.silo?.current_month))),
-  );
   const meters = useMemo(() => (state ? headMeters(state) : []), [state]);
   const info = useMemo(() => (state ? infoSummary(state) : null), [state]);
   const rumors = useMemo(() => (state ? neighborItems(state) : []), [state]);
 
-  // 连续几个月没有新局势时，议事桌看起来像在空转。这里只做「与上月相同」的
-  // 提示，并把世界侧的变化交给右栏事件流；不生成任何新局势。
+  // 材料账本与分享资格同源：优先读 InformationProgress.player_facts。
+  const shareableFacts = useMemo(() => {
+    const player = (state?.information_progress?.player_facts || []).filter(
+      (f: Raw) => Boolean(f?.shareable),
+    );
+    if (player.length > 0) return player;
+    return agenda?.shareable_facts || [];
+  }, [state, agenda]);
+  const shareableCount = useMemo(() => {
+    if (state?.information_progress?.shareable_fact_count !== undefined) {
+      return Number(state.information_progress.shareable_fact_count);
+    }
+    if (agenda?.shareable_fact_count !== undefined) return Number(agenda.shareable_fact_count);
+    return shareableFacts.length;
+  }, [state, agenda, shareableFacts]);
+
+  // 「与上月相同」改为引擎权威标记：换月后的第一份议程里采样
+  // changed_since_last_view / changed_card_ids，前端不再比标题。
   const mk = state ? monthKey(state) : '';
-  const cardSignatures = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const c of cards) {
-      map.set(c.id, c.title);
+  const changeKnown = Boolean(agendaChange && agendaChange.month === mk && agendaChange.known);
+  const changedCards =
+    changeKnown && agendaChange?.changed ? agendaChange.ids : EMPTY_IDS;
+  const unchangedCards = useMemo(() => {
+    if (!changeKnown) return EMPTY_IDS;
+    if (!agendaChange?.changed) {
+      return new Set<string>(cards.map((c) => c.id));
     }
-    return map;
-  }, [cards]);
-  const [calmState, setCalmState] = useState<{ month: string; unchanged: Set<string> }>({
-    month: '',
-    unchanged: new Set(),
-  });
-  useEffect(() => {
-    if (!state) {
-      prevCards.current = null;
-      setCalmState({ month: '', unchanged: new Set() });
-    }
-  }, [state]);
-  useEffect(() => {
-    if (!mk || cardSignatures.size === 0 || !cardsReady) return;
-    const prev = prevCards.current;
-    if (prev && prev.month !== mk) {
-      // 只有相邻月份才比较；重开一局或跨多月动作不冒充“与上月相同”。
-      if (monthIndex(mk) - monthIndex(prev.month) === 1) {
-        const out = new Set<string>();
-        for (const [id, sig] of cardSignatures) {
-          if (prev.sig.get(id) === sig) out.add(id);
-        }
-        setCalmState({ month: mk, unchanged: out });
-      } else {
-        setCalmState({ month: mk, unchanged: new Set() });
-      }
-    } else if (!prev || prev.month !== mk) {
-      setCalmState({ month: mk, unchanged: new Set() });
-    }
-    prevCards.current = { month: mk, sig: cardSignatures };
-  }, [mk, cardSignatures, cardsReady]);
-  const unchangedCards = calmState.month === mk ? calmState.unchanged : EMPTY_IDS;
+    return new Set<string>(cards.filter((c) => !agendaChange.ids.has(c.id)).map((c) => c.id));
+  }, [changeKnown, agendaChange, cards]);
   const calmMonth =
-    cardsReady &&
-    cards.filter((c) => !c.catalog).length > 0 &&
-    cards.filter((c) => !c.catalog).every((c) => unchangedCards.has(c.id));
+    changeKnown &&
+    !agendaChange?.changed &&
+    cards.some((c) => !c.catalog);
 
   const queued = useMemo(
     () =>
@@ -237,20 +254,89 @@ function App() {
     setReceipts({});
   }, []);
 
+  const HISTORY_INITIAL = 8;
+  const HISTORY_PAGE = 12;
+
   const refreshHistory = useCallback(async () => {
     if (!client) return;
     try {
-      const h = await client.getEventHistory(60);
+      const h = await client.getEventHistory(HISTORY_INITIAL);
       setHistory(h?.events || []);
+      setHistoryCursor(Number(h?.next_before_event_id || 0));
+      setHistoryHasMore(Boolean(h?.has_more));
+      setHistoryExpanded(false);
     } catch {
       // 记录是审计增强，读取失败不打断对局。
     }
   }, [client]);
 
+  const loadMoreHistory = useCallback(async () => {
+    if (!client || !historyHasMore || historyCursor <= 0 || historyLoading) return;
+    setHistoryLoading(true);
+    try {
+      const h = await client.getEventHistoryBefore(HISTORY_PAGE, historyCursor);
+      setHistory((prev) => [...prev, ...(h?.events || [])]);
+      setHistoryCursor(Number(h?.next_before_event_id || 0));
+      setHistoryHasMore(Boolean(h?.has_more));
+    } catch {
+      showToast('更早的记录没有读取成功');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [client, historyHasMore, historyCursor, historyLoading, showToast]);
+
+  // 兼容兜底：若引擎在同一进程里还没给事件日志分配游标（has_more 恒 false），
+  // 允许一次取回较长的历史，避免“最近发生”完全无法回溯。
+  const loadAllHistory = useCallback(async () => {
+    if (!client || historyLoading) return;
+    setHistoryLoading(true);
+    try {
+      const h = await client.getEventHistory(200);
+      setHistory(h?.events || []);
+      setHistoryCursor(Number(h?.next_before_event_id || 0));
+      setHistoryHasMore(Boolean(h?.has_more));
+      setHistoryExpanded(true);
+    } catch {
+      showToast('更早的记录没有读取成功');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [client, historyLoading, showToast]);
+
   useEffect(() => {
     if (!client || !state) return;
     void refreshHistory();
   }, [client, state, refreshHistory]);
+
+  const loadResolvedConsequences = useCallback(async () => {
+    if (!client || !state || resolvedLoading) return;
+    setResolvedLoading(true);
+    try {
+      const year = Number(state?.silo?.current_year || 0);
+      const month = Number(state?.silo?.current_month || 0);
+      const index = year * 12 + (month - 1) - 12;
+      const sinceYear = Math.floor(index / 12);
+      const sinceMonth = (index % 12) + 1;
+      const res = await client.getPendingConsequencesFiltered({
+        include_resolved: true,
+        since_year: sinceYear,
+        since_month: sinceMonth,
+      });
+      setResolvedPending(res);
+      resolvedMonthRef.current = monthKey(state);
+    } catch {
+      showToast('已结算历史没有读取成功');
+    } finally {
+      setResolvedLoading(false);
+    }
+  }, [client, state, resolvedLoading, showToast]);
+
+  useEffect(() => {
+    if (!resolvedPending) return;
+    if (resolvedMonthRef.current && resolvedMonthRef.current !== mk) {
+      setResolvedPending(null);
+    }
+  }, [mk, resolvedPending]);
 
   const onStarted = useCallback(
     (next: Raw) => {
@@ -300,6 +386,9 @@ function App() {
             category: s?.category ? String(s.category) : undefined,
             description: s?.description ? String(s.description) : undefined,
           })),
+          spawnedCount: Array.isArray(result.spawned_consequence_ids)
+            ? result.spawned_consequence_ids.length
+            : 0,
           timeAdvanced: monthChanged ? yearLabel(after) : undefined,
         };
         if (usedFake) {
@@ -453,16 +542,27 @@ function App() {
           receipts={receipts}
           executedKeys={executed}
           unchanged={unchangedCards}
+          changed={changedCards}
           calmMonth={calmMonth}
+          shareableCount={shareableCount}
+          shareableFacts={shareableFacts}
           onExecute={onExecute}
         />
         <TimelineColumn
           issued={issued}
           queued={queued}
           pending={pending}
+          resolved={resolvedPending}
+          resolvedLoading={resolvedLoading}
+          onLoadResolved={loadResolvedConsequences}
           rumors={rumors}
           history={history}
           monthKey={monthKey(state)}
+          historyHasMore={historyHasMore}
+          historyExpanded={historyExpanded}
+          historyLoading={historyLoading}
+          onLoadMoreHistory={loadMoreHistory}
+          onLoadAllHistory={loadAllHistory}
           suspicion={Number(state?.agent?.suspicion_level || 0)}
           busy={busy}
           clientKind={client?.kind || 'debug'}
