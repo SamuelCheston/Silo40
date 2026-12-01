@@ -166,6 +166,8 @@ legitimacy 轨迹改变（旧：6 种子恒为 1.000；新：0.9623–0.9698，�
   （转储 19505 字节，双跑 `cmp` 逐字节一致）。
 - 旧快照 `95b4afeff298ada2a5e5ab2c4e3ca4d58c4cb3023dd59b10c493e0f55d8442cb`
   （19172 字节）已作废，不作为任何验收依据。
+- `c3b9225`（L3 产品壳合入）上复跑同 harness，SHA 仍为 `1aac499c…`；确认该合并
+  的后端只读投影/归因展示不改变 parity 轨迹。
 
 **基线口径（[ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)）**：
 正式上线前 parity/轨迹基线不承担兼容义务——机制变化时旧基线可直接作废，
