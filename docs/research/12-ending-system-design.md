@@ -605,7 +605,7 @@ SILO40_ESCAPE_UPKEEP=0 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-pressure.json go t
 SILO40_ESCAPE_NO_INCITE=1 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-noincite.json go test ./internal/service -run TestEscapeAcceptanceDump -count=1 -p 1 -timeout 60m
 ```
 
-确定性：`SILO40_DETERMINISM=1 go test ./internal/service -run TestDeterminismNewMonthlyBranches -count=1` 通过（59.4s）。整仓 `./scripts/verify-all.sh` 通过（build 4s / vet 1s / service 1699s / `ACCEPTANCE: PASSED`）。
+确定性：`SILO40_DETERMINISM=1 go test ./internal/service -run TestDeterminismNewMonthlyBranches -count=1` 通过（60.9s，合并提交 `ec98eac` 复跑）。整仓 `./scripts/verify-all.sh` 通过（build 4s / vet 1s / service 1699s / `ACCEPTANCE: PASSED`）。
 
 ## 11. 明确不做
 
