@@ -1179,3 +1179,48 @@ func TestUpgradeChainV12ToV15Continuous(t *testing.T) {
 		t.Fatalf("v12→v15 chain-end save must be rejected by the v17 hard cut: %v", err)
 	}
 }
+
+// TestUpgradeStepsWriteFixedVersions 锁住 G8 纪律：v7–v14 调试迁移链的每一步
+// 只能写自己的固定目标版本，不得直接顶 model.CurrentSaveVersion。越级顶替会让
+// 后续步骤因版本不匹配而整体跳过（回填与回读校验全部丢失），所以这里同时做
+// 常量级与源码级两道断言——有人把任一目标改成 CurrentSaveVersion 时必须红。
+func TestUpgradeStepsWriteFixedVersions(t *testing.T) {
+	steps := []struct {
+		name string
+		got  int
+		want int
+	}{
+		{"legacy→v1", legacyMarkerVersion, 1},
+		{"v1→v2", worldModelSaveVersion, 2},
+		{"v2→v3", twoSiloSaveVersion, 3},
+		{"v3→v4", factionIdentitySaveVersion, 4},
+		{"v4→v5", playableWorldSaveVersion, 5},
+		{"v7→v8", authoritySaveVersion, 8},
+		{"v8→v9", endingsSaveVersion, 9},
+		{"v9→v10", preparationSaveVersion, 10},
+		{"v10→v11", outsideSaveVersion, 11},
+		{"v11→v12", lineShiftSaveVersion, 12},
+		{"v12→v13", negotiationSaveVersion, 13},
+		{"v13→v14", permeationSaveVersion, 14},
+		{"v14→v15", blackBoxSaveVersion, 15},
+	}
+	for _, step := range steps {
+		if step.got != step.want {
+			t.Fatalf("%s 目标版本 = %d, want 固定版本 %d", step.name, step.got, step.want)
+		}
+		if step.got >= model.CurrentSaveVersion {
+			t.Fatalf("%s 目标版本 %d 必须小于 CurrentSaveVersion %d：每步写自己的固定版本，不得越级顶替",
+				step.name, step.got, model.CurrentSaveVersion)
+		}
+	}
+
+	// 源码级防线：升级器里一旦出现 `SaveVersion: model.CurrentSaveVersion`，
+	// 该步骤就会跳过后续回填与回读校验，必须直接红。
+	src, err := os.ReadFile("save_upgrade.go")
+	if err != nil {
+		t.Fatalf("read save_upgrade.go: %v", err)
+	}
+	if strings.Contains(string(src), "SaveVersion: model.CurrentSaveVersion") {
+		t.Fatal("save_upgrade.go 必须写每步的固定目标版本，不得直接写 model.CurrentSaveVersion")
+	}
+}

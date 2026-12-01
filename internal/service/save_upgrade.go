@@ -320,7 +320,7 @@ func upgradeV3ToFactionIdentity(tx *gorm.DB) error {
 		return fmt.Errorf("post-write verification failed: meta missing: %w", err)
 	}
 	if checkMeta.SaveVersion != factionIdentitySaveVersion {
-		return fmt.Errorf("post-write verification failed: version = %d, want %d", checkMeta.SaveVersion, model.CurrentSaveVersion)
+		return fmt.Errorf("post-write verification failed: version = %d, want %d", checkMeta.SaveVersion, factionIdentitySaveVersion)
 	}
 	var checkFactions []model.Faction
 	if err := tx.Find(&checkFactions).Error; err != nil {
@@ -407,6 +407,17 @@ func upgradeV4ToPlayableWorld(tx *gorm.DB) error {
 	}
 	return nil
 }
+
+// DEBUG-ONLY 迁移链 (v7 → v8 → … → v15)
+//
+// 下面这一整段逐级迁移链仅服务调试复现与迁移机制验证，不是兼容义务：
+// 链尾 v15 已被 v17 硬切断拒绝（ADR-0017），真实玩家存档走到 v15 也无法续玩。
+// 保留它只为在调试环境复现每一跳的回填/回读过程；删除时必须同步
+// knowledge/07 §2、README/PLAYTEST 的版本说明与 save_upgrade_test.go。
+//
+// 每一步只能写自己的固定目标版本（下方 *SaveVersion 常量），不得直接写
+// model.CurrentSaveVersion——越级顶替会跳过后续所有回填与回读校验。
+// 该纪律由 TestUpgradeStepsWriteFixedVersions 锁住。
 
 // UpgradeV7ToAuthoritySave adds independent Mayor/IT/Judicial authority state.
 // It uses the same backup + one transaction + readback contract as earlier upgrades.
