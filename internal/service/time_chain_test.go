@@ -2,6 +2,7 @@ package service
 
 import (
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -296,14 +297,41 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 		}
 		return best
 	}
-
-	execute(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"})
-	if fact := bestFact(); fact != "" {
-		execute(model.AgentAction{Type: model.ActionShareInfo, TargetDept: "Mayor", FragmentIds: []string{fact}})
-		execute(model.AgentAction{Type: model.ActionShareInfo, TargetDept: "Supply", FragmentIds: []string{fact}})
+	deptPopulation := func(silo *model.Silo, professionID uint) float64 {
+		total := 0.0
+		for _, cohort := range silo.Cohorts {
+			if cohort.Count > 0 && cohort.ProfessionID == professionID {
+				total += float64(cohort.Count)
+			}
+		}
+		return total
+	}
+	weightedIdeology := func(silo *model.Silo, axis string) float64 {
+		total, sum := 0.0, 0.0
+		for _, cohort := range silo.Cohorts {
+			if cohort.Count <= 0 {
+				continue
+			}
+			total += float64(cohort.Count)
+			sum += cohort.Ideologies[axis] * float64(cohort.Count)
+		}
+		if total == 0 {
+			return 0
+		}
+		return sum / total
 	}
 
+	execute(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"})
 	shares, rations := 0, 0
+	if fact := bestFact(); fact != "" {
+		if execute(model.AgentAction{Type: model.ActionShareInfo, TargetDept: "Mayor", FragmentIds: []string{fact}}) {
+			shares++
+		}
+		if execute(model.AgentAction{Type: model.ActionShareInfo, TargetDept: "Supply", FragmentIds: []string{fact}}) {
+			shares++
+		}
+	}
+
 	for month := 1; month <= 100 && !svc.gameOver(); month++ {
 		if _, err := svc.PassTime(1); err != nil {
 			t.Fatalf("advance TIME line at month %d: %v", month, err)
@@ -342,7 +370,8 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 			}) {
 				rations++
 			}
-			continue
+			// 配给不是本月的终点：AP 充足时同月仍可完成一次真实流通，
+			// 否则资源长期低于 1200 会让流通永远排不上队（shares=0）。
 		}
 
 		fact := bestFact()
@@ -350,30 +379,50 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 			execute(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"})
 			continue
 		}
-		target := ""
-		leastOpen := 2.0
+		// 人口加权亲外已经压倒忠诚后就不再继续推：把问题留在桌面上，
+		// 让它随覆灭自行烂掉，不把 TIME 做成一条持续经营的主动线。
+		proForeign, loyalty := weightedIdeology(svc.silo, model.IdeologyProForeign), weightedIdeology(svc.silo, model.IdeologyLoyalty)
+		if proForeign >= loyalty+0.02 {
+			continue
+		}
+		// 快照按人口加权；只把材料交给人口最多的几个非观察者部门，
+		// 用最少的流通把加权亲外推过忠诚，而不是把每个部门都刷一遍。
+		// IT/Judicial 是反制观察者，交给他们只会提前换来《除名》
+		//（TIME 要的是问题被摆上桌，不是被抓）。
+		targets := make([]model.Profession, 0, len(svc.silo.Professions))
 		for _, profession := range svc.silo.Professions {
-			// T2-3：戒备 ≥ 0.50 的部门交接 AP 翻倍；时间线 AP 紧张，
-			// 优先找便宜的目标。
+			if profession.Name == "IT" || profession.Name == "Judicial" {
+				continue
+			}
 			if profession.Alertness >= 0.50 {
 				continue
 			}
-			if openness := professionProForeign(svc.silo, profession.Name); openness >= 0 && openness < leastOpen {
-				target, leastOpen = profession.Name, openness
+			if professionProForeign(svc.silo, profession.Name) >= 0.75 {
+				continue
 			}
+			targets = append(targets, profession)
 		}
-		if target == "" {
-			continue
-		}
-		share := model.AgentAction{Type: model.ActionShareInfo, TargetDept: target, FragmentIds: []string{fact}}
-		if err := svc.resolveActionCost(&share); err != nil {
-			t.Fatalf("resolve share cost for %s: %v", target, err)
-		}
-		if svc.agent.ActionPoints < share.Cost {
-			continue
-		}
-		if execute(share) {
-			shares++
+		sort.SliceStable(targets, func(i, j int) bool {
+			pi, pj := deptPopulation(svc.silo, targets[i].ID), deptPopulation(svc.silo, targets[j].ID)
+			if pi != pj {
+				return pi > pj
+			}
+			return targets[i].Name < targets[j].Name
+		})
+		for idx, profession := range targets {
+			if idx >= 4 {
+				break
+			}
+			share := model.AgentAction{Type: model.ActionShareInfo, TargetDept: profession.Name, FragmentIds: []string{fact}}
+			if err := svc.resolveActionCost(&share); err != nil {
+				t.Fatalf("resolve share cost for %s: %v", profession.Name, err)
+			}
+			if svc.agent.ActionPoints < share.Cost {
+				break
+			}
+			if execute(share) {
+				shares++
+			}
 		}
 	}
 	if shares == 0 || rations == 0 {
