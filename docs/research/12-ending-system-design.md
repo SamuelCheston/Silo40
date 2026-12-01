@@ -505,27 +505,28 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 
 ### 10.2 十条结局可达性实测（开发期基线）
 
-本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。基线为 `b3a4897`（harness-fix 已合入）。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。
+本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。初测基线为 `b3a4897`；**下表同时标注 `37b5d1e`（开窗/发射分离合入后）的复核读数**——未变的行明确写“未变”，只为可对比，不做整表重写。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。窗口/发射月为 runner 月序（自开局起算）。
 
-| 结局 | 可达 | 原型 | 结算月 | 结算 W | 卡点 / 门 |
-| --- | --- | --- | --- | --- | --- |
-| `INFORMATION` | 是 | bedrock / rift / famine | 125-03（通用被动线三档同月）；bedrock 原生被动线 125-07 | 未记录（W 非资格） | 每部门 ≥ `GateFactCount=2` 条成熟事实，且 ≥60% 居民对 2 条非泄漏事实达到 B≥0.75；两层都满足才请求 |
-| `REBELLION` | 是，但脆弱 | 严格三档里仅 famine；58 局 sweep 9/58 | 严格线 famine 发射第 57 月 → 第 59 月结算；sweep 126-03 ~ 127-02（9 局，W 83.45–95.55）；bedrock 严格线滑到 EXCLUSIONIST（第 48 月），rift 严格线 FRACTURE（第 48 月） | 未记录（W 非判据）；sweep W 83.45–95.55 | 必须实际出发且群体存活：famine 出发 24 人、19 人存活、堡外群体 18 人时结算《越岭》；sweep 中 44/58 被 FRACTURE 抢先、5/58 落《深闭》 |
-| `RULE_OF_LAW` | 是 | bedrock / rift / famine | 通用线三档 127-04；原生三档 122-12（bedrock 另一 seed 123-03）；bedrock 严格线 127-06；rift 严格线 124-06 | 通用 0.31 / 1.03 / 0.80；原生 0.41–3.67；bedrock 线 W_min=0.02 | 约章锁定 + 2 条独立公共事实 + W≤18 窗口；宪章锁定窗口内《深闭》不再抢先（公议窗口优先） |
-| `TIME` | 是 | bedrock / rift / famine | 130-01（三档同月） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.709/0.790/0.748 对 loyalty 0.316/0.303/0.305 |
-| `PERSONAL_RULE` | 是 | 分布 15/15；bedrock 线 | 分布相对 43–51；bedrock 线 127-03 | w_min 27.03–29.95；bedrock 线 28.15 | 具名 Mayor 接管秩序 + W≤30 + 警察服从/正统性 + 非 IT 体制；宪章窗口内被冻结 |
-| `EXCLUSIONIST` | 是 | bedrock / rift / famine | 130-02（三档同月） | 98.54 / 85.69 / 88.10（上轮实测，本轮未重打印） | 封闭秩序仍主导且没有其他合格新秩序；非胜利收敛，tie-break 最后 |
-| `RESET` | 是 | bedrock / rift / famine | 124-02（上轮实测；本轮确认 PASS） | 94.29 / 94.92 / 95.76（上轮实测，本轮未重打印） | 重置执行完成，且玩家未完成反制 |
-| `FRACTURE` | 是 | 专用 deceive 线三档；sweep 44/58 | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 124-04 ~ 127-06 | 专用线 93.62 / 82.96 / 83.61；sweep 83.96–97.96 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；harness-fix 后专用线已能真实达线，不再是坏路线；sweep 中仍以 P0 抢先为主 |
-| `DEATH` | 是 | bedrock / rift / famine | 125-01 / 129-01 / 128-11 | 未记录（P0，W 非判据） | Silo 1 远程终止/物理投送完成键；harness-fix 后死亡线能源保底生效，侦察早于终止，前置断言已通过 |
-| `AGENT_COMPROMISED` | 是 | bedrock / rift / famine | 123-09 / 128-01 / 126-07 | 未记录（P0，W 非判据） | 怀疑≥1.0 且至少 1 次真实渗透；实测 suspicion 1.008 / 1.008 / 1.015，渗透 1 次 |
+| 结局 | 可达 | 原型 | 结算月 | 结算 W | 卡点 / 门 | `37b5d1e` 复核 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `INFORMATION` | 是 | bedrock / rift / famine | 125-03（通用被动线三档同月）；bedrock 原生被动线 125-07 | 未记录（W 非资格） | 每部门 ≥ `GateFactCount=2` 条成熟事实，且 ≥60% 居民对 2 条非泄漏事实达到 B≥0.75；两层都满足才请求 | 未变 |
+| `REBELLION` | 是 | bedrock / rift / famine 严格线三档全通；58 局 sweep 22/58；cooperate 见证 2443 | 严格线（runner 月序）：bedrock 窗口 22 → 发射 29 → 结算 31；rift 窗口 18 → 发射 22 → 结算 24；famine 窗口 57 → 发射 57 → 结算 59。sweep 123-11 ~ 127-05（22 局，W 83.16–94.66） | 未记录（W 非判据）；sweep W 83.16–94.66 | 必须实际出发且群体存活：bedrock 出发 5 / 存活 5，rift 出发 19 / 存活 12，famine 出发 24 / 存活 19；见证 2443（mayor=cooperate）出发 19 / 存活 12、第 25 月结算。sweep 中 35/58 被 FRACTURE 抢先、1/58 落《深闭》 | **变更**：严格三档不再只有 famine；sweep 9/58 → 22/58 |
+| `RULE_OF_LAW` | 是 | bedrock / rift / famine | 通用线三档 127-04；原生三档 122-12（bedrock 另一 seed 123-03）；bedrock 严格线 127-06；rift 严格线 124-06 | 通用 0.31 / 1.03 / 0.80；原生 0.41–3.67；bedrock 线 W_min=0.02 | 约章锁定 + 2 条独立公共事实 + W≤18 窗口；宪章锁定窗口内《深闭》不再抢先（公议窗口优先） | 未变（通用 127-04、严格 127-06 / 124-06 均复跑一致） |
+| `TIME` | 是 | bedrock / rift / famine | 130-01（三档同月） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.7089/0.7897/0.7475 对 loyalty 0.3164/0.3027/0.3047 | 未变（130-01，pf/loyalty 同量级） |
+| `PERSONAL_RULE` | 是 | 分布 15/15；bedrock 线 | 分布相对 43–51；bedrock 线 127-03 | w_min 27.03–29.95；bedrock 线 28.15 | 具名 Mayor 接管秩序 + W≤30 + 警察服从/正统性 + 非 IT 体制；宪章窗口内被冻结 | 未变（分布仍 15/15，43–51；bedrock 127-03） |
+| `EXCLUSIONIST` | 是 | bedrock / rift / famine | 130-02（三档同月） | 98.54 / 85.69 / 88.10（上轮实测，本轮未重打印） | 封闭秩序仍主导且没有其他合格新秩序；非胜利收敛，tie-break 最后 | 未变（130-02） |
+| `RESET` | 是 | bedrock / rift / famine | 124-02（三档同月） | 94.29 / 94.92 / 95.76（上轮实测，本轮未重打印） | 重置执行完成，且玩家未完成反制 | 未变（124-02） |
+| `FRACTURE` | 是 | 专用 deceive 线三档；sweep 35/58 | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 123-11 ~ 127-08 | 专用线 93.62 / 82.96 / 83.61（沿用上轮）；sweep 82.20–95.19 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；专用线仍能真实达线，sweep 仍以 P0 抢先为主 | **sweep 变更**：44/58 → 35/58；专用线未变（124-08 / 124-07 / 124-07，各 9 次 deceive） |
+| `DEATH` | 是 | bedrock / rift / famine | 125-01 / 129-01 / 128-11 | 未记录（P0，W 非判据） | Silo 1 远程终止/物理投送完成键；`histories:silo1_ultimatum` 触发为 `timestampAtOrAfter(126,1)` 纯日历，不依赖 escape 窗口月份；物理投送前置断言通过 | 未变（125-01 / 129-01 / 128-11；ultimatum 126-01 稳定触发） |
+| `AGENT_COMPROMISED` | 是 | bedrock / rift / famine | 123-09 / 128-01 / 126-07 | 未记录（P0，W 非判据） | 怀疑≥1.0 且至少 1 次真实渗透；实测 suspicion 1.008 / 1.008 / 1.015，渗透 1 次 | 未变（123-09 / 128-01 / 126-07） |
 
 **读表注意**：
 
 - “可达”只表示该结局在当前开发期结构下能被真实新局结算，不代表它在实际玩家分布中常见；本表不做频率或强弱比较。
-- `REBELLION` 仍是脆弱结局：严格三档里只有 famine 能拿到（bedrock 严格线本轮滑到《深闭》，rift 仍被《断层》抢先）；非原型 58 局 sweep 只有 9 局结算《越岭》，44 局被《断层》抢先、5 局落《深闭》。这是实测现状，不是全绿。
-- `FRACTURE` 的专用 deceive 线在 harness-fix 后已能真实达线（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局，sweep 44/58 由它落下，不应当成主动经营路线。
-- 表中 `EXCLUSIONIST`/`RESET` 的 W 沿用上一轮实测值，本轮只重跑确认结算月与 PASS；其余行均为 `b3a4897` 新跑。
+- `REBELLION` 在 `37b5d1e` 后不再是“只有 famine 能拿到”：开窗只看叛乱赛跑（0.72），发射另读可存活容量门，严格线 bedrock/rift/famine 三档都能出发并结算，cooperate 见证 2443 成立。非原型 58 局 sweep 从 9/58 升到 22/58，仍有 35/58 被《断层》抢先、1/58 落《深闭》——改善是真实的，但仍不是全绿。
+- `FRACTURE` 的专用 deceive 线未变（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局。sweep 由 b3a4897 的 44/58 降到 35/58，下降来自开窗/发射分离、落地保底与窗口期能量保底，不是门槛放宽。
+- 表中 `EXCLUSIONIST`/`RESET`/`FRACTURE 专用线` 的 W 沿用上一轮实测值；`37b5d1e` 复核只重跑结算月/PASS，未变的行已逐行标注“未变”。
+- `DEATH` 的 `silo1_ultimatum` 前置是纯日历触发（126-01），不读 escape 窗口月份，因此不受本次时序改动影响；复跑结算月与前置断言均一致。
 - 证据入口：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[escape_chain_test.go](../../internal/service/escape_chain_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)、[time_chain_test.go](../../internal/service/time_chain_test.go)、[archetype_bedrock_test.go](../../internal/service/archetype_bedrock_test.go)、[exclusionist_endgame_test.go](../../internal/service/exclusionist_endgame_test.go)、[reset_endgame_test.go](../../internal/service/reset_endgame_test.go)、[silo1_reaction_chain_test.go](../../internal/service/silo1_reaction_chain_test.go)、[compromised_endgame_test.go](../../internal/service/compromised_endgame_test.go)、[fracture_endgame_test.go](../../internal/service/fracture_endgame_test.go)。
 
 ## 11. 明确不做
