@@ -246,6 +246,24 @@ func TestCovenantConvergenceDecisiveEventSucceeds(t *testing.T) {
 				}
 			}
 		}
+		// 决定性冲击后仲裁池一度只剩《深闭》(封闭秩序仍主导)。约章入窗需要 3 个
+		// 低月，这段空窗必须让封闭秩序失去人口加权主导，否则 EXCLUSIONIST 会
+		// 先结算。把核心事实持续喂给人口大部门 (与法治线同一动作)。
+		for _, dept := range []string{"Mechanical", "Supply", "Mines", "Agricultural"} {
+			for _, fact := range []string{"Judicial_1", "Judicial_2"} {
+				shareCost := model.ACTION_COSTS[model.ActionShareInfo]
+				if playerCoreBelief(svc, fact) < 0.6 || svc.agent.ActionPoints < 25+shareCost ||
+					shares[dept+":"+fact] >= 6 {
+					continue
+				}
+				outcome, err := svc.ExecuteAction(model.AgentAction{
+					Type: model.ActionShareInfo, TargetDept: dept, FragmentIds: []string{fact},
+				})
+				if err == nil && outcome.Result.Executed {
+					shares[dept+":"+fact]++
+				}
+			}
+		}
 		secondPublishReady := exposes >= 3 && svc.agent.ActionPoints >= 40 && gameMonth-lastExposeMonth >= 3 &&
 			judicialBelief("Judicial_1") >= beliefFloor && judicialBelief("Judicial_2") >= beliefFloor
 
@@ -335,8 +353,9 @@ func TestCovenantConvergenceDecisiveEventSucceeds(t *testing.T) {
 			station.PublicEvidence)
 	}
 	if !j.PactLocked {
-		t.Fatalf("decisive event did not converge the covenant: W=%.2f Q=%.4f facts=%d pact=%.3f shocks=%+v",
-			station.Authority.W, j.PublicEvidenceQ, j.IndependentPublicFacts, j.Pact, station.Authority.DecisiveShocks)
+		t.Fatalf("decisive event did not converge the covenant: W=%.2f Q=%.4f facts=%d pact=%.3f regime=%s ending=%s pool=%v shocks=%+v",
+			station.Authority.W, j.PublicEvidenceQ, j.IndependentPublicFacts, j.Pact, j.Regime,
+			svc.silo.VictoryStatus.Type, svc.silo.VictoryStatus.Decision.Pool, station.Authority.DecisiveShocks)
 	}
 	if j.Regime != "PACT" {
 		t.Fatalf("regime after lock = %q, want PACT", j.Regime)
