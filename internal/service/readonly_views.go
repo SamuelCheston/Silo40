@@ -1,6 +1,8 @@
 package service
 
 import (
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -45,15 +47,22 @@ func agendaDeptLabel(name string) string {
 	return name
 }
 
-// GetPendingConsequences 返回后果时间轴：已排期的驻地/1 号行动、延迟内容
-// 事件，以及当前进行中的同步操作。
+// GetPendingConsequences 返回后果时间轴：默认只给未结算项，避免一次返回
+// 上百条已结算历史。需要历史时用 GetPendingConsequencesFiltered。
 func (s *GameService) GetPendingConsequences() (*model.PendingConsequences, error) {
+	return s.GetPendingConsequencesFiltered(model.PendingConsequenceFilter{})
+}
+
+// GetPendingConsequencesFiltered 按只读过滤条件返回后果时间轴。
+// IncludeResolved=true 才带已结算项；SinceYear/SinceMonth 只裁剪已结算项
+// (按 applied 月)，未结算项始终返回。
+func (s *GameService) GetPendingConsequencesFiltered(filter model.PendingConsequenceFilter) (*model.PendingConsequences, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasSession() {
 		return nil, fmt.Errorf("no active game session")
 	}
-	return s.buildPendingConsequences(), nil
+	return s.buildPendingConsequences(filter), nil
 }
 
 // GetAgendaView 返回由引擎策展的本月局势议程。
@@ -68,11 +77,14 @@ func (s *GameService) GetAgendaView() (*model.AgendaView, error) {
 
 // ---------- 后果时间轴 ----------
 
-func (s *GameService) buildPendingConsequences() *model.PendingConsequences {
+func (s *GameService) buildPendingConsequences(filter model.PendingConsequenceFilter) *model.PendingConsequences {
 	out := &model.PendingConsequences{
-		Year:  s.silo.CurrentYear,
-		Month: s.silo.CurrentMonth,
-		Items: []model.PendingConsequence{},
+		Year:            s.silo.CurrentYear,
+		Month:           s.silo.CurrentMonth,
+		Items:           []model.PendingConsequence{},
+		IncludeResolved: filter.IncludeResolved,
+		SinceYear:       filter.SinceYear,
+		SinceMonth:      filter.SinceMonth,
 	}
 	if s.world != nil {
 		for _, op := range s.world.Silo1.Operations {
@@ -104,6 +116,29 @@ func (s *GameService) buildPendingConsequences() *model.PendingConsequences {
 		out.Items = append(out.Items, s.operationConsequence(s.pendingOperation))
 	}
 
+	// 先统计再过滤：ActiveCount/ResolvedCount 反映过滤前总量，便于前端
+	// 显示"还有 N 条历史"而不用请求全量。
+	active, resolved := 0, 0
+	kept := make([]model.PendingConsequence, 0, len(out.Items))
+	for _, item := range out.Items {
+		if isActiveConsequence(item.Status) {
+			active++
+			kept = append(kept, item)
+			continue
+		}
+		resolved++
+		if !filter.IncludeResolved {
+			continue
+		}
+		if filter.SinceYear > 0 && !consequenceOnOrAfter(item, filter.SinceYear, filter.SinceMonth) {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	out.ActiveCount = active
+	out.ResolvedCount = resolved
+	out.Items = kept
+
 	sort.SliceStable(out.Items, func(i, j int) bool {
 		ri, rj := pendingStatusRank(out.Items[i].Status), pendingStatusRank(out.Items[j].Status)
 		if ri != rj {
@@ -118,6 +153,31 @@ func (s *GameService) buildPendingConsequences() *model.PendingConsequences {
 		return out.Items[i].ID < out.Items[j].ID
 	})
 	return out
+}
+
+func isActiveConsequence(status string) bool {
+	switch status {
+	case "pending", "scheduled", "in_progress":
+		return true
+	default:
+		return false
+	}
+}
+
+// consequenceOnOrAfter 用 applied 月判断已结算项是否落在 since 之后；
+// 没有 applied 的老条目回退到 due 月。
+func consequenceOnOrAfter(item model.PendingConsequence, sinceYear, sinceMonth int) bool {
+	year, month := item.AppliedYear, item.AppliedMonth
+	if year <= 0 {
+		year, month = item.DueYear, item.DueMonth
+	}
+	if year <= 0 {
+		return false
+	}
+	if sinceMonth <= 0 {
+		sinceMonth = 1
+	}
+	return year*12+(month-1) >= sinceYear*12+(sinceMonth-1)
 }
 
 // pendingStatusRank 把未结算的排在最前，已结算的靠后，保证时间轴稳定。
@@ -148,6 +208,8 @@ func (s *GameService) silo1Consequence(kind string, op model.Silo1Operation) mod
 		RemainingMonths: s.monthsUntil(op.DueYear, op.DueMonth),
 		Rewritten:       rewritten,
 		RewrittenBy:     rewrittenByReason(rewritten),
+		AppliedYear:     op.AppliedYear,
+		AppliedMonth:    op.AppliedMonth,
 		Description:     op.Effect,
 		Resolution:      op.Resolution,
 		EffectsKnown:    len(effects) > 0,
@@ -318,17 +380,25 @@ func (s *GameService) buildAgendaView() *model.AgendaView {
 		Cards:                []model.AgendaCard{},
 		SuccessRateAvailable: false,
 		SuccessRateNote:      "引擎不建模动作成功率，不下发百分比；界面只能显示真实门槛与已知风险。",
+		EndingHorizon:        s.endingHorizon(),
 	}
 	if budget := s.directiveBudgetView(); budget != nil {
 		view.DirectiveBudget = *budget
 	}
+	for _, fact := range s.playerFactDetails() {
+		if !fact.Shareable {
+			continue
+		}
+		view.ShareableFactCount++
+		view.ShareableFacts = append(view.ShareableFacts, fact)
+	}
 	if s.engine == nil || s.engine.MechanicEngine == nil {
-		return view
+		return s.finalizeAgenda(view)
 	}
 
 	actions := s.availablePlayerActions()
 	if len(actions) == 0 {
-		return view
+		return s.finalizeAgenda(view)
 	}
 	byID := make(map[string]model.PlayerActionMeta, len(actions))
 	byType := make(map[string][]model.PlayerActionMeta)
@@ -349,7 +419,91 @@ func (s *GameService) buildAgendaView() *model.AgendaView {
 	if card := s.buildOfficeCard(actions); card != nil {
 		view.Cards = append(view.Cards, *card)
 	}
+	return s.finalizeAgenda(view)
+}
+
+// resetAgendaBaseline 在新局/读档时清空 UI 变化基线，避免跨局误报。
+func (s *GameService) resetAgendaBaseline() {
+	s.agendaRevision = ""
+	s.agendaCardRevisions = nil
+	s.agendaMonthKey = ""
+	s.agendaMonthBaseline = ""
+}
+
+// finalizeAgenda 计算确定性 revision，并与上一次服务端读取比较，给出权威
+// 的"有没有变化"标记。只维护进程内 UI 基线，不影响任何模拟状态。
+func (s *GameService) finalizeAgenda(view *model.AgendaView) *model.AgendaView {
+	prev := s.agendaCardRevisions
+	current := make(map[string]string, len(view.Cards))
+	changed := make([]string, 0)
+	for i := range view.Cards {
+		revision := agendaCardRevision(view.Cards[i])
+		view.Cards[i].Revision = revision
+		current[view.Cards[i].ID] = revision
+		if prev == nil {
+			continue
+		}
+		if old, ok := prev[view.Cards[i].ID]; !ok || old != revision {
+			view.Cards[i].Changed = true
+			changed = append(changed, view.Cards[i].ID)
+		}
+	}
+	if prev != nil {
+		for id := range prev {
+			if _, ok := current[id]; !ok {
+				changed = append(changed, id)
+			}
+		}
+	}
+	sort.Strings(changed)
+	view.ChangedCardIDs = changed
+	view.ChangedSinceLastView = prev != nil && len(changed) > 0
+	view.Revision = agendaViewRevision(view)
+	view.MonthKey = fmt.Sprintf("%d-%d", view.Year, view.Month)
+	if s.agendaMonthKey != view.MonthKey {
+		s.agendaMonthKey = view.MonthKey
+		s.agendaMonthBaseline = view.Revision
+	}
+	view.ChangedThisMonth = prev != nil && view.Revision != s.agendaMonthBaseline
+	s.agendaCardRevisions = current
+	s.agendaRevision = view.Revision
 	return view
+}
+
+func agendaCardRevision(card model.AgendaCard) string {
+	card.Revision = ""
+	card.Changed = false
+	payload, _ := json.Marshal(card)
+	sum := sha256.Sum256(payload)
+	return fmt.Sprintf("%x", sum[:8])
+}
+
+func agendaViewRevision(view *model.AgendaView) string {
+	type viewFingerprint struct {
+		Year           int                       `json:"year"`
+		Month          int                       `json:"month"`
+		Cards          []string                  `json:"cards"`
+		Budget         model.DirectiveBudgetView `json:"budget"`
+		ShareableCount int                       `json:"shareable_count"`
+		EndingSource   string                    `json:"ending_source"`
+		EndingMonths   int                       `json:"ending_months"`
+	}
+	fingerprint := viewFingerprint{
+		Year:           view.Year,
+		Month:          view.Month,
+		Budget:         view.DirectiveBudget,
+		ShareableCount: view.ShareableFactCount,
+	}
+	if view.EndingHorizon != nil {
+		fingerprint.EndingSource = view.EndingHorizon.Source
+		fingerprint.EndingMonths = view.EndingHorizon.MonthsToHorizon
+	}
+	for _, card := range view.Cards {
+		fingerprint.Cards = append(fingerprint.Cards, card.ID+":"+card.Revision)
+	}
+	payload, _ := json.Marshal(fingerprint)
+	sum := sha256.Sum256(payload)
+	return fmt.Sprintf("%x", sum[:8])
 }
 
 func (s *GameService) buildGroundCard(actions []model.PlayerActionMeta, byID map[string]model.PlayerActionMeta, byType map[string][]model.PlayerActionMeta) *model.AgendaCard {
@@ -440,7 +594,7 @@ func (s *GameService) buildPeopleCard(byID map[string]model.PlayerActionMeta, by
 	}
 	note := fmt.Sprintf("最高戒备 %s %.2f · 你的怀疑 %.2f · 可离手材料 %d 份", topAlertName, topAlertValue, suspicion, shareableCount)
 	if strongest != nil {
-		note += fmt.Sprintf("（最强「%s」确信 %.2f）", s.factTitle(strongest.FactID), strongest.B)
+		note += fmt.Sprintf("（最强「%s」确信 %.2f）", s.factTitle(strongest.FactID), strongest.Belief)
 	}
 	note += "。"
 
@@ -593,7 +747,7 @@ func (s *GameService) buildOfficeCard(actions []model.PlayerActionMeta) *model.A
 }
 
 func (s *GameService) earliestPlayerScheduledConsequence() (model.PendingConsequence, bool) {
-	snapshot := s.buildPendingConsequences()
+	snapshot := s.buildPendingConsequences(model.PendingConsequenceFilter{})
 	var best model.PendingConsequence
 	found := false
 	for _, item := range snapshot.Items {
@@ -760,21 +914,19 @@ func (s *GameService) topAlertDepartment() *model.Profession {
 	return s.findProfession(name)
 }
 
-func (s *GameService) strongestShareableFact() (*model.FactBelief, int) {
-	if s.agent == nil {
-		return nil, 0
-	}
-	floor := engine.DefaultInformationConfig().QualRumor
-	var strongest *model.FactBelief
+// strongestShareableFact 与 InformationProgress.player_facts 同源：
+// 直接读 playerFactDetails，避免议程与座位各算一套口径。
+func (s *GameService) strongestShareableFact() (*model.PlayerFactDetail, int) {
+	facts := s.playerFactDetails()
 	count := 0
-	for i := range s.agent.Beliefs {
-		belief := &s.agent.Beliefs[i]
-		if belief.B < floor {
+	var strongest *model.PlayerFactDetail
+	for i := range facts {
+		if !facts[i].Shareable {
 			continue
 		}
 		count++
-		if strongest == nil || belief.B > strongest.B || (belief.B == strongest.B && belief.FactID < strongest.FactID) {
-			strongest = belief
+		if strongest == nil {
+			strongest = &facts[i]
 		}
 	}
 	return strongest, count
@@ -793,10 +945,53 @@ func playerBelief(agent *model.Agent, factID string) *model.FactBelief {
 }
 
 func (s *GameService) factTitle(factID string) string {
-	if title := engine.FragmentTitle(factID); title != "" {
+	return factDisplayTitle(factID)
+}
+
+// factDisplayTitle 剥掉 leak:/faction: 内部前缀后再取标题；内容库未加载时
+// 回退到可读的基础 ID，保证界面不会看到内部键名。
+func factDisplayTitle(factID string) string {
+	if title := engine.FragmentTitle(factID); title != "" && title != factID {
 		return title
 	}
-	return factID
+	base := strings.TrimPrefix(factID, engine.LeakFactPrefix)
+	base = strings.TrimPrefix(base, engine.FactionFactPrefix)
+	if base == "" {
+		base = factID
+	}
+	if title := engine.FragmentTitle(base); title != "" && title != base {
+		return title
+	}
+	return base
+}
+
+// playerFactDetails 是玩家自己持有的材料账本，按 B 降序、FactID 升序。
+// Shareable 与 Share Info 的 B≥QualRumor 资格严格同源。
+func (s *GameService) playerFactDetails() []model.PlayerFactDetail {
+	if s.agent == nil {
+		return nil
+	}
+	floor := engine.DefaultInformationConfig().QualRumor
+	facts := make([]model.PlayerFactDetail, 0, len(s.agent.Beliefs))
+	for i := range s.agent.Beliefs {
+		belief := &s.agent.Beliefs[i]
+		if belief.B <= 0 {
+			continue
+		}
+		facts = append(facts, model.PlayerFactDetail{
+			FactID:       belief.FactID,
+			DisplayTitle: factDisplayTitle(belief.FactID),
+			Belief:       belief.B,
+			Shareable:    belief.B >= floor,
+		})
+	}
+	sort.SliceStable(facts, func(i, j int) bool {
+		if facts[i].Belief != facts[j].Belief {
+			return facts[i].Belief > facts[j].Belief
+		}
+		return facts[i].FactID < facts[j].FactID
+	})
+	return facts
 }
 
 func (s *GameService) nearestPermeationMonths() (int, bool) {
@@ -853,6 +1048,75 @@ func firstActionByTargetType(actions []model.PlayerActionMeta, targetType string
 		}
 	}
 	return model.PlayerActionMeta{}, false
+}
+
+// endingHorizon 只按真实状态里已知的收束约束计算最早可预告时点；没有就
+// 明确返回 source=none / months=-1。不读取也不写死任何日历锚点 (如 Y130)。
+func (s *GameService) endingHorizon() *model.EndingHorizon {
+	if s.silo == nil {
+		return nil
+	}
+	if s.silo.VictoryStatus != nil {
+		return &model.EndingHorizon{
+			Year:            s.silo.CurrentYear,
+			Month:           s.silo.CurrentMonth,
+			MonthsToHorizon: 0,
+			Source:          "resolved",
+			Label:           "结局已结算",
+		}
+	}
+
+	best := -1
+	source, label := "", ""
+	estimated := false
+	consider := func(months int, src, lbl string, est bool) {
+		if months < 0 {
+			return
+		}
+		if best < 0 || months < best {
+			best = months
+			source = src
+			label = lbl
+			estimated = est
+		}
+	}
+
+	if progress := s.informationProgress(); progress != nil && progress.ResetExecutionPending {
+		consider(progress.ResetExecutionMonthsLeft, "reset_execution",
+			fmt.Sprintf("重置执行令约 %d 个月后执行", progress.ResetExecutionMonthsLeft), false)
+	}
+	for _, resource := range []struct {
+		name string
+		view model.Resource
+	}{
+		{"补给", s.resourceView("Supplies")},
+		{"能源", s.resourceView("Energy")},
+	} {
+		if months := resourceMonthsLeft(resource.view.Amount, resource.view.NetBalance); months != nil {
+			consider(*months, "resource_depletion",
+				fmt.Sprintf("按当前净变化，%s约 %d 个月后见底", resource.name, *months), true)
+		}
+	}
+	if months, ok := s.nearestPermeationMonths(); ok {
+		consider(months, "permeation_maturity",
+			fmt.Sprintf("最近一条部门事实约 %d 个月后成熟（共证资格）", months), true)
+	}
+	if best < 0 {
+		return &model.EndingHorizon{
+			MonthsToHorizon: -1,
+			Source:          "none",
+			Label:           "引擎没有固定的结局月份；满足收束条件后的下一个月度评估即结算。",
+		}
+	}
+	year, month := s.deadlineIn(best)
+	return &model.EndingHorizon{
+		Year:            year,
+		Month:           month,
+		MonthsToHorizon: best,
+		Source:          source,
+		Label:           label,
+		Estimated:       estimated,
+	}
 }
 
 func bandRank(band string) int {
