@@ -778,6 +778,22 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 			decision.Pool = append(decision.Pool, outcome)
 		}
 	}
+	// 请求被拒 (12 §6.2 G9)：一次"我准备好了"的终局请求，只有在它自己
+	// 通过资格、进入 pool 时才进入加权。若请求指名的结局未入池（例如跨部门
+	// 成熟事实刚够、居民接受层还没过，却已请求《共证》；或叛乱到顶但没有
+	// 真实存续群体却请求《越岭》），这不是出局判决——放弃本次请求、继续
+	// 模拟，玩家仍留在游戏里。
+	//
+	// 例外：Silo 1 覆灭后的 TIME 请求是 130 地平线的收束。即使 TIME 自己的
+	// 思潮闸未过，也按原口径让封闭惯性落《深闭》，不把地平线无限推迟。
+	// P0（DEATH/RESET/FRACTURE/AGENT_COMPROMISED）在上面已经独立结算，
+	// 不受这条影响。
+	horizonRequest := trigger == endingTime && station.Silo1Destroyed
+	if trigger != "" && !horizonRequest && !pool[trigger] {
+		decision.Selected = ""
+		decision.Reason = "请求的结局尚未通过资格判定：继续模拟，不把未准备好的请求判成出局。"
+		return s.finishArbitration(decision, station)
+	}
 	if len(decision.Pool) == 0 {
 		decision.Selected = ""
 		decision.Reason = "无合格候选：继续模拟，不硬凑结局。"
