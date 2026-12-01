@@ -559,6 +559,10 @@ func TestOutsideSustenanceAfterDeparture(t *testing.T) {
 	}
 	station.TopStance = model.TopStanceState{Initialized: true, Mayor: model.TopStanceNonBlock, IT: model.TopStanceNonBlock}
 	svc.settleEscapeDeparture(station, nil)
+	// 本用例只测堡外维持曲线，不测终局仲裁。存续群体在堡外立住后会主动
+	// 请求一次《越岭》评估（会立即结算并停止推演），这里预置“已请求”把
+	// 维持行跑到 6 个月；评估时点由 TestFamineReachabilityRebellionLine 覆盖。
+	station.EscapedGroup.EvaluationRequested = true
 	if !station.EscapedGroup.SurvivingEscapeGroup() {
 		t.Fatalf("prepared nonblock departure must survive: %+v", station.EscapedGroup)
 	}

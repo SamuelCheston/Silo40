@@ -2120,10 +2120,42 @@ func (s *GameService) ProcessNextEvent() (*model.EventStepResult, error) {
 }
 
 func (s *GameService) runOneMonth(source string) ([]string, []model.StoryEvent) {
+	// 《越岭》评估时点：群体在堡外立住并存活后主动请求一次，不再等
+	// rebellion 到 1.0 或一号地堡覆灭才顺带进入仲裁。请求仍交给统一加权
+	// 仲裁，谁分数高谁结算；EvaluationRequested 保证一个窗口只请求一次。
+	s.maybeRequestEscapeEvaluation()
 	if s.multiSilo() {
 		return s.runOneMonthWorld(source)
 	}
 	return s.runOneMonthSingle(source)
+}
+
+// maybeRequestEscapeEvaluation 在逃出群体成立后主动发起一次终局评估请求。
+func (s *GameService) maybeRequestEscapeEvaluation() {
+	if s.silo == nil {
+		return
+	}
+	g := &s.silo.EscapedGroup
+	if !g.SurvivingEscapeGroup() || g.EvaluationRequested {
+		return
+	}
+	// “在堡外立住”至少走过一个完整的堡外月：出发当月不评估，避免
+	// 人刚出门、还没经历任何堡外维持结算就落《越岭》。
+	monthsOutside := s.silo.CurrentYear*12 + s.silo.CurrentMonth -
+		(g.DepartedYear*12 + g.DepartedMonth)
+	if monthsOutside < 1 {
+		return
+	}
+	g.EvaluationRequested = true
+	if s.silo.VictoryStatus != nil {
+		// 已有别的终局请求在场：让仲裁按池子比较，不覆盖原因。
+		return
+	}
+	s.silo.VictoryStatus = &model.VictoryStatus{
+		IsWon:       true,
+		Type:        "REBELLION",
+		Description: "终局评估请求：逃出群体已在堡外立住并存活。是否成立《越岭》须经统一资格与加权仲裁。",
+	}
 }
 
 // runOneMonthSingle 单堡 (空邻堡) 月度推进：与历史流水线逐位一致，是 P0.5 的

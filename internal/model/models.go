@@ -1222,7 +1222,11 @@ type EscapeGroup struct {
 	DepartedMonth int          `json:"departed_month,omitempty"`
 	Surviving     bool         `json:"surviving"`
 	Fragile       bool         `json:"fragile,omitempty"` // 脆弱存续标记 (维存缺口或追踪压力，供堡外月度检查)
-	Outside       OutsideState `json:"outside"`           // 堡外维持状态 (Layer 2)
+	// EvaluationRequested：本次出逃窗口已主动请求过终局评估。评估时点是
+	// “群体在堡外立住并存活”，不是等 rebellion 到 1.0 才顺带进入仲裁；
+	// 一个窗口只请求一次。
+	EvaluationRequested bool        `json:"evaluation_requested,omitempty"`
+	Outside             OutsideState `json:"outside"` // 堡外维持状态 (Layer 2)
 }
 
 // SurvivingEscapeGroup 报告是否存在真实可读的存续逃出群体 (结局体系 12 §6：

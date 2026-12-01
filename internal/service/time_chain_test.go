@@ -451,7 +451,6 @@ func testTimeLinePlayableFromNewGame(t *testing.T, archetype string) {
 				}
 			}
 		}
-		}
 	}
 	if shares == 0 || rations == 0 {
 		t.Fatalf("route did not exercise its real maintenance levers: shares=%d rations=%d", shares, rations)
