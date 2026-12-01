@@ -781,6 +781,10 @@ type Silo struct {
 	EscapeResponse     EscapeResponseState     `gorm:"type:text;serializer:json" json:"escape_response"`   // 筹备反制层 (20 修订/ADR-0014)：组织怀疑度与 IT 带权响应
 	Countermeasure     CountermeasureState     `gorm:"type:text;serializer:json" json:"countermeasure"`    // 20 分册第 5 批：T1-3/T2-4/T3-1b/T3-2 反制账本
 	PreFallSnapshot    PreFallIdeologySnapshot `gorm:"type:text;serializer:json" json:"pre_fall_snapshot"` // 覆灭前夕人口加权思潮快照 (G4)
+	// PublicOrderVacuum 玩家已主动放弃公开秩序承接（MAYOR_ALLY_BYPASS 的内容链
+	// 事实 mayor_bypass_drift 已点火）。《深闭》自足入口只读这个状态事实 + 封闭
+	// 秩序是否主导，不读任何日历。零值 = 未发生 = 旧档行为不变。
+	PublicOrderVacuum bool `gorm:"default:false" json:"public_order_vacuum,omitempty"`
 	// PublicEvidence 已公开证据登记 (§3.7)：Q 与独立公开事实资格只读这里，
 	// 私下确信 (玩家 B) 永远不直接进入曝光或公开证据。
 	PublicEvidence []PublicEvidenceRecord `gorm:"type:text;serializer:json" json:"public_evidence,omitempty"`

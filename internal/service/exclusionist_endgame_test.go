@@ -63,3 +63,66 @@ func testZeroInputRouteKeepsResetChainUnresolved(t *testing.T, archetype string)
 		t.Fatalf("terminal state accepted another action: %+v", outcome.Result)
 	}
 }
+
+// TestExclusionistReachableViaMayorBypass 验证《深闭》在无日历锚点的前提下
+// 仍有一条真实来路：玩家主动执行 MAYOR_ALLY_BYPASS（先完成 legitimacy_survey
+// 门槛），6 个月后 mayor_bypass_drift 在真实内容链点火；服务端读取这条内容
+// 事实请求一次统一加权评估。资格不足则模拟继续，资格成立才可能结算。
+//
+// 这里不直接写 VictoryStatus、不依赖 Y130，也不使用 fixture 伪造封闭秩序。
+func TestExclusionistReachableViaMayorBypass(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "exclusionist-bypass.db"))
+	if _, err := svc.CreateGame(threeSiloRequest(4611)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	if _, err := svc.PassTime(1); err != nil {
+		t.Fatalf("settle opening month: %v", err)
+	}
+	// 走真实动作链：首次 Gather 推进到 first_signal，再与 Mayor 圈层建联到
+	// 0.15 门槛，再做合法性调查，最后做 MAYOR_ALLY_BYPASS；
+	// 不手动完成门槛事件、不写结局状态。
+	if _, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err != nil {
+		t.Fatalf("first gather: %v", err)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Mayor"}); err != nil {
+			t.Fatalf("build Mayor connection %d: %v", i+1, err)
+		}
+	}
+	executePlayerEventAction(t, svc, "LEGITIMACY_SURVEY")
+	executePlayerEventAction(t, svc, "MAYOR_ALLY_BYPASS")
+
+	for month := 1; month <= 24 && !svc.gameOver(); month++ {
+		if _, err := svc.PassTime(1); err != nil {
+			t.Fatalf("advance bypass line at month %d: %v", month, err)
+		}
+	}
+
+	if !contentTriggered(svc, "special:mayor_bypass_drift") {
+		t.Fatalf("mayor_bypass_drift never fired through real play at %d-%02d",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth)
+	}
+	if !svc.gameOver() || svc.silo.VictoryStatus == nil {
+		t.Fatalf("bypass line did not settle within 24 months (at %d-%02d)",
+			svc.silo.CurrentYear, svc.silo.CurrentMonth)
+	}
+	decision := svc.silo.VictoryStatus.Decision
+	if decision == nil {
+		t.Fatalf("bypass line settled without arbitration decision: %+v", svc.silo.VictoryStatus)
+	}
+	if decision.Selected != endingExclusionist {
+		t.Fatalf("bypass inertia should select EXCLUSIONIST, got %s (pool=%v scores=%v)",
+			decision.Selected, decision.Pool, decision.Scores)
+	}
+	inPool := false
+	for _, outcome := range decision.Pool {
+		if outcome == endingExclusionist {
+			inPool = true
+		}
+	}
+	if !inPool {
+		t.Fatalf("selected EXCLUSIONIST absent from its own pool: %+v", decision)
+	}
+	t.Logf("EXCLUSIONIST reachable via real bypass play: date=%d-%02d pool=%v scores=%v",
+		svc.silo.CurrentYear, svc.silo.CurrentMonth, decision.Pool, decision.Scores)
+}

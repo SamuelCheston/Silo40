@@ -250,6 +250,32 @@ func TestCheckVictoryConditionsFallbackSemantics(t *testing.T) {
 		}
 	})
 
+	t.Run("public order vacuum with closed order requests EXCLUSIONIST", func(t *testing.T) {
+		silo := baseSilo()
+		silo.PublicOrderVacuum = true
+		silo.Cohorts = []model.PopulationCohort{{
+			ID: 1, SiloID: silo.ID, Count: 1000,
+			Ideologies: map[string]float64{model.IdeologyLoyalty: 0.7, model.IdeologyProForeign: 0.2},
+		}}
+		e.checkVictoryConditions(silo, agent)
+		if silo.VictoryStatus == nil || !silo.VictoryStatus.IsWon || silo.VictoryStatus.Type != "EXCLUSIONIST" {
+			t.Fatalf("expected EXCLUSIONIST evaluation request, got %+v", silo.VictoryStatus)
+		}
+	})
+
+	t.Run("public order vacuum without closed dominance does not request", func(t *testing.T) {
+		silo := baseSilo()
+		silo.PublicOrderVacuum = true
+		silo.Cohorts = []model.PopulationCohort{{
+			ID: 1, SiloID: silo.ID, Count: 1000,
+			Ideologies: map[string]float64{model.IdeologyLoyalty: 0.2, model.IdeologyProForeign: 0.6},
+		}}
+		e.checkVictoryConditions(silo, agent)
+		if silo.VictoryStatus != nil {
+			t.Fatalf("open order must not request EXCLUSIONIST, got %+v", silo.VictoryStatus)
+		}
+	})
+
 	t.Run("extinction loses DEATH", func(t *testing.T) {
 		silo := baseSilo()
 		silo.TotalPopulation = 0
