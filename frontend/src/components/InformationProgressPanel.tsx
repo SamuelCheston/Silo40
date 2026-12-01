@@ -138,6 +138,13 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
                 需要 {progress.resident?.required_facts ?? need} 条事实，每条都有
                 ≥ {Math.round((progress.resident?.required_share ?? 0.6) * 100)}% 的居民达到 0.75。
             </Text>
+            {progress.resident && progress.resident.accepted_facts < progress.resident.required_facts && (
+                <Text fontSize="xs" color="orange.700" mb={2}>
+                    还差 {progress.resident.required_facts - progress.resident.accepted_facts} 条：核验需要你对某条核心事实的确信 ≥ 0.85，
+                    发布需要它已核验且确信 ≥ 0.80。若另一条核心事实还不够，先与 Judicial「建立联系」，
+                    再用「定向调查」把它抬到 0.85，然后核验（15 AP）→ 公开发布（20 AP）。
+                </Text>
+            )}
             {progress.resident && progress.resident.total_residents > 0 ? (
                 <>
                     <HStack wrap="wrap" gap={2} mb={2}>
