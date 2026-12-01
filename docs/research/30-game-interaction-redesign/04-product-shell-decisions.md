@@ -567,3 +567,55 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
   `9176b1e` 修复，本节验收通过。
 - 11.4 第 3 条（分享→延迟排期的真实夹具与 `source_action` 传播）仍待
   引擎侧补样本；界面侧接入代码已就位，不再用前端推算替代。
+
+## 13. 第六轮：把关键路径固化成自动验收
+
+### 13.1 一条命令
+
+```bash
+npm --prefix frontend run test:acceptance
+```
+
+脚本是 `frontend/e2e/acceptance.mjs`，会自己：
+
+1. 从仓库根目录 `go build` 无头宿主 `cmd/agenthost`（不改 Go、不跑 Go 测试）；
+2. 在随机空闲端口 + 临时 SQLite 上启动宿主，另起静态服务托管 `frontend/dist`；
+3. 用 Playwright 无头 Chromium 走完五步；
+4. 无论成功失败都关闭浏览器/静态服务/宿主，并删除临时目录。
+
+可选环境变量：
+
+- `SILO40_HOST_URL=http://127.0.0.1:18091`：复用已启动的宿主，跳过 build/拉起；
+- `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome`：指定 Chromium；
+- 不指定时优先使用 `~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`。
+
+### 13.2 五步与断言
+
+1. **开局**：在开局页填种子 `2401`、勾选服务端预算、选 IT。断言页面显示
+   `种子 2401`、顶栏 `0/3`，并与宿主 `world.seed=2401`、
+   `directive_budget.enforced=true`、`limit=3` 对照。
+2. **写入 3 条**：从真实议程逐个点选零耗时指令，避开已占用部门；每一步都
+   等宿主 `directive_budget.used` 递增，再断言顶栏出现 `1/3`、`2/3`、`3/3`。
+3. **结束本月**：截获页面实际消费的那份 `/debug/game/agenda` 响应，按
+   `changed_since_last_view` / `changed_card_ids` 对照页面「本月有变化」标记；
+   再从宿主取 `/debug/game/events?limit=8`，对照事件流条数与每条标题。
+4. **已结算 + 翻页**：需要时继续结束本月，直到宿主出现已结算条目且
+   `has_more=true`；展开后断言「已结算 N 条」与 `resolved_count` 一致、
+   首条标题可见；再点「再往前看 12 条」，断言请求带正数 `before_event_id`、
+   返回事件 ID 全部小于游标，且事件流按返回条数追加。
+5. **结局**：用同一快进种子 `2401` 重建对局，按 12 个月批量推进到
+   `victory_status`；断言宿主 `decision.scores` 有候选、`excluded_details`
+   每项都有中文 `text`，页面「为什么是这个结局」「没有成立的结局」都有内容，
+   候选数与宿主一致，排除原因逐条出现且不再含内部计数键。
+
+### 13.3 失败可定位
+
+每一步有编号与名称；失败时输出当前步骤、页面 URL、宿主年月/指令数/结局、
+页面可见文本尾部，并以退出码 1 结束。脚本同时监听 `unhandledRejection`
+与 `SIGINT`，异常退出前也会清理临时宿主和数据库。
+
+### 13.4 本轮验证
+
+- 连续两次完整运行通过：
+  `开局 → 3 条指令 → 结束本月（2 张变化卡 / 5 条事件）→ 已结算 4 条 + 事件 7→16 → 结局《EXCLUSIONIST》（1 候选 / 5 条排除原因）`。
+- 仍然只改 `frontend/` 与本文档，未改 Go、未跑全量 Go 测试、未做截图比对。
