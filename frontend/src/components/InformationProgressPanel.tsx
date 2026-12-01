@@ -28,12 +28,38 @@ interface DepartmentCoverage {
     permeating?: PermeationProgress[];
 }
 
+interface ResidentFactAcceptance {
+    fact_id: string;
+    published: boolean;
+    holders: number;
+    accepted: number;
+    total: number;
+    share: number;
+    required_count: number;
+    qualifies: boolean;
+    months_left: number;
+    unheard: number;
+    at_risk: boolean;
+}
+
+interface ResidentAcceptance {
+    total_residents: number;
+    required_share: number;
+    required_facts: number;
+    accepted_facts: number;
+    missing_facts: number;
+    gate_open: boolean;
+    facts: ResidentFactAcceptance[];
+    warning?: string;
+}
+
 interface InformationProgress {
     nodes: ChainNode[];
     departments: DepartmentCoverage[];
     gate_fact_count: number;
     belief_floor: number;
     permeation_months: number;
+    resident: ResidentAcceptance;
 }
 
 interface Props {
@@ -101,6 +127,64 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
                 </Text>
             )}
             {!nextNode && <Box mb={3} />}
+
+            <Text fontSize="xs" fontWeight="bold" color="blue.700" mb={1}>居民接受（结局的另一半门槛）</Text>
+            <Text fontSize="xs" color="gray.600" mb={2}>
+                「分享事实」只喂部门，居民听不到。要让居民接受：核验 → 公开发布。发布让当时在场的居民先听到（约 0.5–0.6），
+                之后在居民中继续扩散到 0.75（约一年）。需要 {progress.resident?.required_facts ?? need} 条事实，
+                每条都有 ≥ {Math.round((progress.resident?.required_share ?? 0.6) * 100)}% 的居民达到 0.75。
+            </Text>
+            {progress.resident && progress.resident.total_residents > 0 ? (
+                <>
+                    <HStack wrap="wrap" gap={2} mb={2}>
+                        <Badge colorPalette={progress.resident.gate_open ? "green" : "gray"}
+                            variant={progress.resident.gate_open ? "solid" : "outline"}>
+                            已计入 {Math.min(progress.resident.accepted_facts, progress.resident.required_facts)}/{progress.resident.required_facts} 条
+                        </Badge>
+                        <Text fontSize="xs" color="gray.600">
+                            分母 {progress.resident.total_residents} 位居民
+                            {progress.resident.missing_facts > 0 ? `，还缺 ${progress.resident.missing_facts} 条` : "，已达门槛"}
+                        </Text>
+                    </HStack>
+                    {(progress.resident.facts || []).length === 0 && (
+                        <Text fontSize="xs" color="gray.600" mb={3}>
+                            还没有居民听到任何事实——这一层不会因「分享」而启动。请对核验过的核心事实执行「公开发布证据」。
+                        </Text>
+                    )}
+                    <SimpleGrid columns={2} gap={2} mb={3}>
+                        {(progress.resident.facts || []).map(fact => (
+                            <Box key={fact.fact_id} p={1.5} bg="white" borderRadius="sm" border="1px solid"
+                                borderColor={fact.at_risk ? "orange.300" : fact.qualifies ? "green.300" : "gray.200"}>
+                                <Text fontSize="xs" fontWeight="bold"
+                                    color={fact.at_risk ? "orange.700" : fact.qualifies ? "green.700" : "gray.700"}>
+                                    {fragmentTitle(fragmentLib, fact.fact_id)}
+                                    {fact.at_risk ? " · 压线" : fact.qualifies ? " · 已计入" : ""}
+                                </Text>
+                                <Text fontSize="2xs" color={fact.qualifies ? "green.600" : "gray.500"}>
+                                    接受 {fact.accepted}/{fact.total}（需 {fact.required_count} 人，{Math.round(fact.share * 100)}%）
+                                </Text>
+                                <Text fontSize="2xs" color={fact.at_risk ? "orange.600" : "gray.500"}>
+                                    {fact.qualifies
+                                        ? (fact.at_risk ? "再少一位接受者就会掉出计数" : "已过门槛")
+                                        : !fact.published
+                                            ? "未发布——居民不会继续扩散"
+                                            : fact.months_left > 0
+                                                ? `按当前人口约 ${fact.months_left} 个月后达门槛，还差 ${Math.max(0, fact.required_count - fact.accepted)} 人`
+                                                : "按当前人口结构达不到 60%"}
+                                    {fact.unheard > 0 ? `；${fact.unheard} 人从未听到` : ""}
+                                </Text>
+                            </Box>
+                        ))}
+                    </SimpleGrid>
+                    {progress.resident.warning && (
+                        <Text fontSize="xs" color="orange.700" mb={3}>{progress.resident.warning}</Text>
+                    )}
+                </>
+            ) : (
+                <Text fontSize="xs" color="gray.600" mb={3}>
+                    驻地没有可统计的存活居民，居民接受层无法成立。
+                </Text>
+            )}
 
             <Text fontSize="xs" fontWeight="bold" color="blue.700" mb={1}>部门渗透进度（成熟事实数 / 门槛 {need}）</Text>
             {absorbedTotal === 0 && (

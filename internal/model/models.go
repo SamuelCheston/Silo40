@@ -1807,6 +1807,55 @@ type InformationProgress struct {
 	ResetCountermeasureRequired int  `json:"reset_countermeasure_required"`
 	ResetExecutionPending       bool `json:"reset_execution_pending"`
 	ResetExecutionMonthsLeft    int  `json:"reset_execution_months_left"`
+	// Resident 居民接受层：部门成熟只完成结构门的一半，结局还要求居民
+	// 真正接受事实（ADR-0023 解耦）。此前这层只存在于结算口径里，玩家
+	// 看不到自己离 60% 还有多远，会误以为「分享到位 = 共证可成」。
+	Resident ResidentAcceptanceProgress `json:"resident"`
+}
+
+// ResidentAcceptanceProgress 居民接受层的只读进度快照。门槛口径与
+// residentsAcceptFacts 完全一致：一条非泄漏事实要被 ≥ RequiredShare 的
+// 存活居民达到 B ≥ AcceptB 才算一条；需要 RequiredFacts 条。
+type ResidentAcceptanceProgress struct {
+	// TotalResidents 参与统计的居民数 (存活且 Influence > 0)，即比例分母。
+	TotalResidents int     `json:"total_residents"`
+	RequiredShare  float64 `json:"required_share"`
+	RequiredFacts  int     `json:"required_facts"`
+	// AcceptedFacts 当前已过门槛的事实数；MissingFacts = 还差几条。
+	AcceptedFacts int `json:"accepted_facts"`
+	MissingFacts  int `json:"missing_facts"`
+	// GateOpen 居民层与部门层一起才构成《共证》资格；这里只报居民层。
+	GateOpen bool `json:"gate_open"`
+	// Facts 只列已发布或已有居民听到的事实，按「已计入→接受比例高→ID」排序。
+	Facts []ResidentFactAcceptance `json:"facts"`
+	// Warning 需要提前看见的跌破风险（人口变化导致比例滑出 60%）。
+	Warning string `json:"warning,omitempty"`
+}
+
+// ResidentFactAcceptance 一份事实在居民层的接受进度。
+type ResidentFactAcceptance struct {
+	FactID string `json:"fact_id"`
+	// Published 是否已进入公共登记簿（只有登记过的事实会被居民渗透放大）。
+	Published bool `json:"published"`
+	// Holders 已听到该事实的存活居民数（信念条目存在即算，不看强度）。
+	Holders int `json:"holders"`
+	// Accepted 已过 AcceptB 的居民数。
+	Accepted int `json:"accepted"`
+	// Total 分母，与 TotalResidents 同口径。
+	Total int `json:"total"`
+	// Share Accepted/Total。前端据此显示「离 60% 还差多少人」。
+	Share float64 `json:"share"`
+	// RequiredCount 过门槛所需的最少人数 ceil(RequiredShare*Total)。
+	RequiredCount int  `json:"required_count"`
+	Qualifies     bool `json:"qualifies"`
+	// MonthsLeft 按当前人口与真实渗透机制推算，还需几个月达到门槛；
+	// 已达标为 0，当前人口结构下达不到为 -1（有居民从未听到该事实）。
+	MonthsLeft int `json:"months_left"`
+	// Unheard Total-Holders：从未听到该事实的居民数。发布只覆盖发布时
+	// 在场的居民，后续新增居民不会自动补听。
+	Unheard int `json:"unheard"`
+	// AtRisk 已达标但没有任何人数余量：再损失一位接受者就会掉出计数。
+	AtRisk bool `json:"at_risk"`
 }
 
 // 线信息架构：一局只有一条主线，其余是"还开着的路"。五条可玩结局线各由

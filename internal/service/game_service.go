@@ -3830,6 +3830,8 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			progress.ResetExecutionMonthsLeft = left
 		}
 	}
+	// 居民接受层：部门成熟之外的另一半资格。只读派生，投影不写状态。
+	progress.Resident = buildResidentAcceptance(s.silo, infoCfg)
 	return progress
 }
 
