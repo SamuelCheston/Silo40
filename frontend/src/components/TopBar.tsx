@@ -1,17 +1,29 @@
 import type { MeterView, Raw } from '../game/types';
-import { SLOT_LIMIT, yearLabel } from '../game/derive';
+import { yearLabel } from '../game/derive';
 
 interface Props {
   state: Raw;
   meters: MeterView[];
   slotsUsed: number;
+  slotLimit: number;
+  enforced: boolean;
   clientKind: 'engine' | 'debug';
   busy: boolean;
   onOpenDrawer: () => void;
   onSave: () => void;
 }
 
-export function TopBar({ state, meters, slotsUsed, clientKind, busy, onOpenDrawer, onSave }: Props) {
+export function TopBar({
+  state,
+  meters,
+  slotsUsed,
+  slotLimit,
+  enforced,
+  clientKind,
+  busy,
+  onOpenDrawer,
+  onSave,
+}: Props) {
   const seed = state?.world?.seed;
   const place = state?.silo?.name || '驻地';
   const archetype = state?.silo?.archetype;
@@ -37,14 +49,14 @@ export function TopBar({ state, meters, slotsUsed, clientKind, busy, onOpenDrawe
           </div>
         ))}
         <div className="slotbar" data-testid="slot-count">
-          <span>本月指令</span>
-          <span className="pips" aria-label={`已用 ${slotsUsed} / ${SLOT_LIMIT}`}>
-            {Array.from({ length: SLOT_LIMIT }).map((_, i) => (
+          <span>本月指令{enforced ? ' · 服务端' : ''}</span>
+          <span className="pips" aria-label={`已用 ${slotsUsed} / ${slotLimit}`}>
+            {Array.from({ length: slotLimit }).map((_, i) => (
               <i key={i} className={`pip ${i < slotsUsed ? 'on' : ''}`} />
             ))}
           </span>
           <b>
-            {slotsUsed}/{SLOT_LIMIT}
+            {slotsUsed}/{slotLimit}
           </b>
         </div>
       </div>

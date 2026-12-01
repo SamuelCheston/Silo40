@@ -48,6 +48,15 @@ async function httpJSON<T>(base: string, path: string, init?: RequestInit): Prom
     } catch {
       /* 忽略读取失败，保留状态码 */
     }
+    // 引擎错误体是 {"error":"中文原因"}；直接展示原因，不把 JSON 壳丢给玩家。
+    try {
+      const parsed = JSON.parse(detail);
+      if (parsed && typeof parsed.error === 'string' && parsed.error.trim()) {
+        detail = parsed.error.trim();
+      }
+    } catch {
+      /* 非 JSON 错误体按原文展示 */
+    }
     throw new Error(detail || `引擎返回 HTTP ${resp.status}`);
   }
   return (await resp.json()) as T;
@@ -61,6 +70,8 @@ const wailsClient: GameClient = {
   executeAction: (action: Raw) => wails.ExecuteAction(action as never) as Promise<Raw>,
   passTime: (months: number) => wails.PassTime(months) as Promise<Raw>,
   getEventHistory: (limit: number) => wails.GetEventHistory(limit) as Promise<Raw>,
+  getPendingConsequences: async () => (await wails.GetPendingConsequences()) as Raw,
+  getAgendaView: async () => (await wails.GetAgendaView()) as Raw,
   getAllFragments: () => wails.GetAllFragments(),
   getFragmentLibrary: () => wails.GetFragmentLibrary() as Promise<Raw[]>,
   saveGame: () => wails.SaveGame(),
@@ -84,6 +95,8 @@ function makeDebugClient(base: string): GameClient {
         body: JSON.stringify({ months }),
       }),
     getEventHistory: (limit) => httpJSON<Raw>(base, `/debug/game/events?limit=${limit}`),
+    getPendingConsequences: () => httpJSON<Raw>(base, '/debug/game/pending-consequences'),
+    getAgendaView: () => httpJSON<Raw>(base, '/debug/game/agenda'),
     // 调试端点没有全量碎片库；分享面板只列玩家已知材料，不伪造未核实列表。
     getAllFragments: async () => [],
     getFragmentLibrary: async () => [],

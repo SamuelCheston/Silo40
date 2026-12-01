@@ -22,6 +22,10 @@ export function GetEventHistory(arg1:number):Promise<model.EventHistoryResult>;
 
 export function GetGameState():Promise<model.GameState>;
 
+export function GetAgendaView():Promise<any>;
+
+export function GetPendingConsequences():Promise<any>;
+
 export function GetLlmDecisions(arg1:number):Promise<Array<llm.DecisionLog>>;
 
 export function GetLlmStatus():Promise<service.LlmStatus>;

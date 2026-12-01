@@ -56,17 +56,19 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   seat.facts.map((f) => (
                     <div className="beat flat" key={f.factId}>
                       <div className="beat-head">
-                        <span className="t">{f.factId}</span>
+                        <span className="t">{f.title || f.factId}</span>
                         <span className="kind">
-                          确信 {f.b.toFixed(2)} {f.matured ? '· 已成熟' : ''}
+                          确信 {f.b.toFixed(2)}
+                          {f.matured ? ' · 已成熟' : f.monthsLeft ? ` · 还差 ${f.monthsLeft} 月` : ''}
+                          {f.shareable ? ' · 可分享' : ''}
+                          {f.leak ? ' · 泄漏' : ''}
+                          {f.faction ? ' · 派系' : ''}
                         </span>
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="empty">
-                    部门快照只下发计数；你已经交出去的材料逐条记在「态势 · 信息链」。
-                  </div>
+                  <div className="empty">该部门还没有够格的信念材料。</div>
                 )}
               </div>
             </>

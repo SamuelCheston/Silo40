@@ -15,6 +15,7 @@ export interface CreateReq {
   seed?: number;
   include_silo1?: boolean;
   neighbor?: Record<string, unknown>;
+  enforce_directive_budget?: boolean;
 }
 
 // GameClient 是前端唯一的引擎边界。生产用 Wails 绑定，浏览器联调用同一进程
@@ -27,6 +28,8 @@ export interface GameClient {
   executeAction(action: Raw): Promise<Raw>;
   passTime(months: number): Promise<Raw>;
   getEventHistory(limit: number): Promise<Raw>;
+  getPendingConsequences(): Promise<Raw>;
+  getAgendaView(): Promise<Raw>;
   getAllFragments(): Promise<string[]>;
   getFragmentLibrary(): Promise<Raw[]>;
   saveGame(): Promise<void>;
@@ -60,7 +63,16 @@ export interface SeatView {
   channelImprint: number;
   aboveFloor: number;
   matured: number;
-  facts: { factId: string; b: number; matured: boolean }[];
+  facts: {
+    factId: string;
+    title?: string;
+    b: number;
+    matured: boolean;
+    shareable?: boolean;
+    monthsLeft?: number;
+    leak?: boolean;
+    faction?: boolean;
+  }[];
 }
 
 export interface TargetChoice {
@@ -98,6 +110,8 @@ export interface OptionView {
   presetFragments?: string[];
   defer?: boolean;
   tag?: string;
+  expectedEffect?: string;
+  knownRisk?: string;
 }
 
 export interface AgendaCardView {
@@ -108,6 +122,7 @@ export interface AgendaCardView {
   options: OptionView[];
   severity?: Tone;
   catalog?: boolean;
+  deadline?: string;
 }
 
 export interface TimelineItem {
