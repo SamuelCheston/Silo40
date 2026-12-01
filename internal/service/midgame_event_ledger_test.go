@@ -43,6 +43,9 @@ const (
 	midgameWindowStart  = 25
 	midgameWindowEnd    = 85
 	midgameMaxMonths    = 90
+	// midgameMonthlyAPBudget：观测账的月动作预算，避免开发期 AP=10000 把
+	// 同一策略放大成每月数千次动作；60 ≈ 旧版开局 50 + 一个月恢复量。
+	midgameMonthlyAPBudget = 60.0
 )
 
 var midgameEventIDs = []string{
@@ -125,9 +128,14 @@ type midgameSample struct {
 	OrderBreachCount   int
 	CharterAcceptCount int
 
-	HasBelief045         bool
-	HasMaturedBelowFloor bool
-	JudicialBothMatured  bool
+	HasBelief045        bool
+	HasMaturedNearFloor bool // matured 且 0<B<0.35：接近分享地板，info_fact_fading 的可读信号
+	JudicialBothMatured bool
+
+	// 淡忘轨迹诊断：成熟事实数、成熟事实里的最低正 B 及其来源。
+	MaturedFacts  int
+	MaturedMinB   float64
+	MaturedMinRef string
 }
 
 type midgameCMEvent struct {
@@ -294,8 +302,15 @@ func (r *midgameRecorder) takeSample(month int) *midgameSample {
 			if b.B >= 0.45 {
 				snap.HasBelief045 = true
 			}
-			if b.Matured && b.B > 0 && b.B < 0.30 {
-				snap.HasMaturedBelowFloor = true
+			if b.Matured && b.B > 0 && b.B < 0.35 {
+				snap.HasMaturedNearFloor = true
+			}
+			if b.Matured {
+				snap.MaturedFacts++
+				if b.B > 0 && (snap.MaturedMinRef == "" || b.B < snap.MaturedMinB) {
+					snap.MaturedMinB = b.B
+					snap.MaturedMinRef = prof.Name + "/" + b.FactID
+				}
 			}
 			if prof.Name == "Judicial" && b.Matured {
 				if b.FactID == "Judicial_1" {
@@ -486,6 +501,32 @@ func (r *midgameRecorder) bestBelief(min float64) (string, bool) {
 	return best, best != ""
 }
 
+// bestUnmaturedBelief 选取目标部门尚未成熟的最强事实；全部成熟时返回 false，
+// 让策略停止重复灌输，旧事实才有机会按月度淡忘自然跌破分享地板。
+func (r *midgameRecorder) bestUnmaturedBelief(target string, min float64) (string, bool) {
+	matured := map[string]bool{}
+	for i := range r.svc.silo.Professions {
+		if r.svc.silo.Professions[i].Name != target {
+			continue
+		}
+		for _, b := range r.svc.silo.Professions[i].Beliefs {
+			if b.Matured {
+				matured[b.FactID] = true
+			}
+		}
+	}
+	best := ""
+	bestB := min - 1e-9
+	for i := range r.svc.agent.Beliefs {
+		b := &r.svc.agent.Beliefs[i]
+		if b.B < min || b.B <= bestB || matured[b.FactID] {
+			continue
+		}
+		best, bestB = b.FactID, b.B
+	}
+	return best, best != ""
+}
+
 func (r *midgameRecorder) pickTarget(preferred []string) (string, bool) {
 	for _, name := range preferred {
 		for i := range r.svc.silo.Professions {
@@ -508,7 +549,9 @@ func (r *midgameRecorder) pickTarget(preferred []string) (string, bool) {
 }
 
 func (r *midgameRecorder) tryShare(target string, minB float64) bool {
-	fact, ok := r.bestBelief(minB)
+	// 只分享目标部门尚未成熟的事实：反复把同一条已成熟的旧事实塞回去，
+	// 等于人为阻止淡忘，会让 info_fact_fading 在真实策略里永远不出现。
+	fact, ok := r.bestUnmaturedBelief(target, minB)
 	if !ok || target == "" {
 		return false
 	}
@@ -827,7 +870,12 @@ func (r *midgameRecorder) run() {
 		}
 		startAbs := r.svc.silo.CurrentYear*12 + r.svc.silo.CurrentMonth
 		r.observe()
-		for {
+		// 开发期 AP=10000 (ADR-0023) 下前端可无限刷动作；观测账必须按一个
+		// 现实月度预算截断，否则同一策略会在一个月里把数千点 AP 全灌进同一个
+		// 部门，既失真又跑不完。60 点 ≈ 旧版开局 50 + 一个月恢复量。
+		spentAP := 0.0
+		for spentAP < midgameMonthlyAPBudget {
+			apBefore := r.svc.agent.ActionPoints
 			var acted bool
 			switch r.Strategy {
 			case "info", "info-pinned":
@@ -843,6 +891,9 @@ func (r *midgameRecorder) run() {
 			}
 			if !acted {
 				break
+			}
+			if delta := apBefore - r.svc.agent.ActionPoints; delta > 0 {
+				spentAP += delta
 			}
 			if r.svc.gameOver() {
 				break
@@ -948,7 +999,7 @@ func (r *midgameRecorder) eventReady(id string, m int, s *midgameSample) bool {
 	case "first_receiver_verifies":
 		return m >= 30 && s.ShareCount > 0 && s.HasBelief045
 	case "info_fact_fading":
-		return m >= 37 && s.ShareCount > 0 && s.HasMaturedBelowFloor
+		return m >= 37 && s.ShareCount > 0 && s.HasMaturedNearFloor
 	case "judicial_crosscheck":
 		return m >= 37 && s.JudicialBothMatured
 	case "line_routine_checksum":
@@ -1008,8 +1059,8 @@ func (r *midgameRecorder) blockers(id string) []string {
 	case "info_fact_fading":
 		add(r.maxOf(func(s *midgameSample) int { return s.ShareCount }) > 0,
 			"action_share_info 未点火（事实需先经分享进入部门信念层）")
-		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.HasMaturedBelowFloor }),
-			"观测期内未同时出现 matured 且 B 跌破 0.30 的部门信念")
+		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.HasMaturedNearFloor }),
+			"观测期内未同时出现 matured 且 B 跌破 0.35 (接近分享地板) 的部门信念")
 		add(r.MaxMonth >= 37, "时间门（125-01）未到")
 	case "judicial_crosscheck":
 		add(r.anySample(1, r.MaxMonth, func(s *midgameSample) bool { return s.JudicialBothMatured }),
@@ -1152,6 +1203,26 @@ func TestMidgameEventLedger(t *testing.T) {
 		{"covert", 2401},
 		{"covert", 2402},
 	}
+	// 诊断用可选过滤：SILO40_MIDGAME_LEDGER_CASES="pact-open/2401,covert"。
+	// 只影响本次观测的运行集合，不改变任何机制或断言口径。
+	filteredRun := strings.TrimSpace(os.Getenv("SILO40_MIDGAME_LEDGER_CASES")) != ""
+	if raw := strings.TrimSpace(os.Getenv("SILO40_MIDGAME_LEDGER_CASES")); raw != "" {
+		wanted := map[string]bool{}
+		for _, part := range strings.Split(raw, ",") {
+			wanted[strings.TrimSpace(part)] = true
+		}
+		filtered := cases[:0]
+		for _, tc := range cases {
+			if wanted[tc.strategy] || wanted[fmt.Sprintf("%s/%d", tc.strategy, tc.seed)] ||
+				wanted[fmt.Sprintf("%s:%d", tc.strategy, tc.seed)] {
+				filtered = append(filtered, tc)
+			}
+		}
+		if len(filtered) == 0 {
+			t.Fatalf("%s=%q matched no ledger case", "SILO40_MIDGAME_LEDGER_CASES", raw)
+		}
+		cases = filtered
+	}
 	for _, tc := range cases {
 		profession := "Judicial"
 		switch tc.strategy {
@@ -1172,6 +1243,28 @@ func TestMidgameEventLedger(t *testing.T) {
 			t.Fatalf("write ledger report: %v", err)
 		}
 	}
+
+	// G2 常驻断言：只有跑满 12 局时才检查覆盖率 (诊断用的子集过滤不承担
+	// 全量口径)。12 个中期事件每个都必须至少一次由真实动作在 25–85 月点火；
+	// 不允许静默跳过，缺哪个就直接列出来。
+	if !filteredRun {
+		missing := []string{}
+		for _, id := range midgameEventIDs {
+			covered := false
+			for _, r := range runs {
+				if len(r.firedInWindow(id)) > 0 {
+					covered = true
+					break
+				}
+			}
+			if !covered {
+				missing = append(missing, id)
+			}
+		}
+		if len(missing) > 0 {
+			t.Errorf("G2: %d 个中期事件未在 25–85 月由真实动作点火: %v", len(missing), missing)
+		}
+	}
 }
 
 func renderMidgameLedger(runs []*midgameRecorder) string {
@@ -1179,7 +1272,8 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 	fmt.Fprintf(&b, "# 中期 12 事件 × 反制四档联跑观测账\n\n")
 	fmt.Fprintf(&b, "> 生成：`SILO40_MIDGAME_LEDGER=1 go test ./internal/service -run '^TestMidgameEventLedger$' -v`。\n")
 	fmt.Fprintf(&b, "> 只读观测：固定种子、真实建档/动作/月度结算；不写机制状态、不新增 RNG。\n")
-	fmt.Fprintf(&b, "> 月序号以开局 Y122M1 = 第 1 月计；中期窗口 25–85。\n\n")
+	fmt.Fprintf(&b, "> 月序号以开局 Y122M1 = 第 1 月计；中期窗口 25–85。\n")
+	fmt.Fprintf(&b, "> 动作预算 %.0f AP/月：开发期 AP=10000 (ADR-0023) 下按月截断，否则同一策略会在一个月内把数千 AP 灌进同一部门，读数失真且跑不完。与历史账本对比前先确认预算口径。\n\n", midgameMonthlyAPBudget)
 
 	fmt.Fprintf(&b, "## 一、逐局总览\n\n")
 	fmt.Fprintf(&b, "| 策略 | 种子 | 观测月 | 结束 | 中期事件(去重) | 事件数 |\n")
@@ -1309,6 +1403,46 @@ func renderMidgameLedger(runs []*midgameRecorder) string {
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %d/%d | %d/%d |\n", pair.Chain, pair.Label,
 			midgameOrDash(strings.Join(seens, "；")), len(seens), len(runs), enabledRuns, len(runs))
+	}
+
+	fmt.Fprintf(&b, "\n## 二之三之二、淡忘与身份线观测（逐局）\n\n")
+	fmt.Fprintf(&b, "> 只读诊断：成熟事实的最低正 B (含首次跌破 0.35 的月，0.35 是 info_fact_fading 的预警线)、演员怀疑峰值、`archive_review_opened` 首次点火月。月号带 `*` 表示早于中期窗口 (25–85)。\n\n")
+	fmt.Fprintf(&b, "| 策略 | 种子 | 成熟事实峰值 | 成熟最低正 B | 首次 matured&0<B<0.35 | 怀疑峰值 | archive_review 首次 |\n")
+	fmt.Fprintf(&b, "| --- | --- | --- | --- | --- | --- | --- |\n")
+	monthLabel := func(m int) string {
+		if m <= 0 {
+			return "—"
+		}
+		if m < midgameWindowStart {
+			return fmt.Sprintf("%d*", m)
+		}
+		return fmt.Sprintf("%d", m)
+	}
+	for _, r := range runs {
+		maturedMax, minB, minRef := 0, 0.0, ""
+		suspMax := 0.0
+		for _, s := range r.Samples {
+			if s.MaturedFacts > maturedMax {
+				maturedMax = s.MaturedFacts
+			}
+			if s.MaturedMinRef != "" && (minRef == "" || s.MaturedMinB < minB) {
+				minB, minRef = s.MaturedMinB, s.MaturedMinRef
+			}
+			if s.Suspicion > suspMax {
+				suspMax = s.Suspicion
+			}
+		}
+		fading := r.firstMonth(func(s *midgameSample) bool { return s.HasMaturedNearFloor })
+		archive := 0
+		if months := r.Fires["archive_review_opened"]; len(months) > 0 {
+			archive = months[0]
+		}
+		minText := "—"
+		if minRef != "" {
+			minText = fmt.Sprintf("%.3f (%s)", minB, minRef)
+		}
+		fmt.Fprintf(&b, "| %s | %d | %d | %s | %s | %.3f | %s |\n",
+			r.Strategy, r.Seed, maturedMax, minText, monthLabel(fading), suspMax, monthLabel(archive))
 	}
 
 	fmt.Fprintf(&b, "\n## 二之四、未回应代价点火（12 局）\n\n")
