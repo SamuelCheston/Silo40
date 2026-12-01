@@ -503,6 +503,31 @@ Silo 1 的贡献是**外部权力结构对历史可能性的影响**，不是参
 
 对应的呈现要求：界面与叙事必须把“投入—成果”的因果说清楚（用原生界面元素，不用教程弹窗），让玩家知道自己为什么没有成果、以及押注意味着什么。该立场**不**改变任何资格判定、事件阈值或仲裁顺序；它约束的是内容与评审判读，不是放宽或新增门槛。
 
+### 10.2 十条结局可达性实测（开发期基线）
+
+本节是**开发期结构可达性证据**，不是平衡结论，也不用于调系数或门槛。基线为 `b3a4897`（harness-fix 已合入）。口径固定为：新局行动点 `AP=10000`、`InformationConfig.GateFactCount=2`、`PermeationMonths=18`；每条都由固定种子的真实新局推进，不白盒注入状态。`结算 W` 是该局结算月的 `Authority.W`；`DEATH`/`FRACTURE`/`RESET`/`AGENT_COMPROMISED` 属 P0 硬失败，W 不参与判据，未记录处如实标注。
+
+| 结局 | 可达 | 原型 | 结算月 | 结算 W | 卡点 / 门 |
+| --- | --- | --- | --- | --- | --- |
+| `INFORMATION` | 是 | bedrock / rift / famine | 125-03（通用被动线三档同月）；bedrock 原生被动线 125-07 | 未记录（W 非资格） | 每部门 ≥ `GateFactCount=2` 条成熟事实，且 ≥60% 居民对 2 条非泄漏事实达到 B≥0.75；两层都满足才请求 |
+| `REBELLION` | 是，但脆弱 | 严格三档里仅 famine；58 局 sweep 9/58 | 严格线 famine 发射第 57 月 → 第 59 月结算；sweep 126-03 ~ 127-02（9 局，W 83.45–95.55）；bedrock 严格线滑到 EXCLUSIONIST（第 48 月），rift 严格线 FRACTURE（第 48 月） | 未记录（W 非判据）；sweep W 83.45–95.55 | 必须实际出发且群体存活：famine 出发 24 人、19 人存活、堡外群体 18 人时结算《越岭》；sweep 中 44/58 被 FRACTURE 抢先、5/58 落《深闭》 |
+| `RULE_OF_LAW` | 是 | bedrock / rift / famine | 通用线三档 127-04；原生三档 122-12（bedrock 另一 seed 123-03）；bedrock 严格线 127-06；rift 严格线 124-06 | 通用 0.31 / 1.03 / 0.80；原生 0.41–3.67；bedrock 线 W_min=0.02 | 约章锁定 + 2 条独立公共事实 + W≤18 窗口；宪章锁定窗口内《深闭》不再抢先（公议窗口优先） |
+| `TIME` | 是 | bedrock / rift / famine | 130-01（三档同月） | 未记录（按 pf/loyalty 判定） | 覆灭前人口加权 `pro_foreign ≥ loyalty`，且 ≥2 个部门 `pro_foreign≥0.55`；实测 pf 0.709/0.790/0.748 对 loyalty 0.316/0.303/0.305 |
+| `PERSONAL_RULE` | 是 | 分布 15/15；bedrock 线 | 分布相对 43–51；bedrock 线 127-03 | w_min 27.03–29.95；bedrock 线 28.15 | 具名 Mayor 接管秩序 + W≤30 + 警察服从/正统性 + 非 IT 体制；宪章窗口内被冻结 |
+| `EXCLUSIONIST` | 是 | bedrock / rift / famine | 130-02（三档同月） | 98.54 / 85.69 / 88.10（上轮实测，本轮未重打印） | 封闭秩序仍主导且没有其他合格新秩序；非胜利收敛，tie-break 最后 |
+| `RESET` | 是 | bedrock / rift / famine | 124-02（上轮实测；本轮确认 PASS） | 94.29 / 94.92 / 95.76（上轮实测，本轮未重打印） | 重置执行完成，且玩家未完成反制 |
+| `FRACTURE` | 是 | 专用 deceive 线三档；sweep 44/58 | 专用线 bedrock 124-08、rift 124-07、famine 124-07（各 9 次 deceive）；sweep 124-04 ~ 127-06 | 专用线 93.62 / 82.96 / 83.61；sweep 83.96–97.96 | P0 条件为 `Energy≤0` 且 `Rebellion≥0.9`；harness-fix 后专用线已能真实达线，不再是坏路线；sweep 中仍以 P0 抢先为主 |
+| `DEATH` | 是 | bedrock / rift / famine | 125-01 / 129-01 / 128-11 | 未记录（P0，W 非判据） | Silo 1 远程终止/物理投送完成键；harness-fix 后死亡线能源保底生效，侦察早于终止，前置断言已通过 |
+| `AGENT_COMPROMISED` | 是 | bedrock / rift / famine | 123-09 / 128-01 / 126-07 | 未记录（P0，W 非判据） | 怀疑≥1.0 且至少 1 次真实渗透；实测 suspicion 1.008 / 1.008 / 1.015，渗透 1 次 |
+
+**读表注意**：
+
+- “可达”只表示该结局在当前开发期结构下能被真实新局结算，不代表它在实际玩家分布中常见；本表不做频率或强弱比较。
+- `REBELLION` 仍是脆弱结局：严格三档里只有 famine 能拿到（bedrock 严格线本轮滑到《深闭》，rift 仍被《断层》抢先）；非原型 58 局 sweep 只有 9 局结算《越岭》，44 局被《断层》抢先、5 局落《深闭》。这是实测现状，不是全绿。
+- `FRACTURE` 的专用 deceive 线在 harness-fix 后已能真实达线（三档 124-07/08，各 9 次 deceive）；它仍主要是 P0 抢先型结局，sweep 44/58 由它落下，不应当成主动经营路线。
+- 表中 `EXCLUSIONIST`/`RESET` 的 W 沿用上一轮实测值，本轮只重跑确认结算月与 PASS；其余行均为 `b3a4897` 新跑。
+- 证据入口：[info_endgame_test.go](../../internal/service/info_endgame_test.go)、[escape_chain_test.go](../../internal/service/escape_chain_test.go)、[rule_of_law_chain_test.go](../../internal/service/rule_of_law_chain_test.go)、[time_chain_test.go](../../internal/service/time_chain_test.go)、[archetype_bedrock_test.go](../../internal/service/archetype_bedrock_test.go)、[exclusionist_endgame_test.go](../../internal/service/exclusionist_endgame_test.go)、[reset_endgame_test.go](../../internal/service/reset_endgame_test.go)、[silo1_reaction_chain_test.go](../../internal/service/silo1_reaction_chain_test.go)、[compromised_endgame_test.go](../../internal/service/compromised_endgame_test.go)、[fracture_endgame_test.go](../../internal/service/fracture_endgame_test.go)。
+
 ## 11. 明确不做
 
 1. 不增加第四条玩家胜利路线；《公议》《人治》只是中性收束。
