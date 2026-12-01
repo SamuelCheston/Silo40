@@ -55,3 +55,36 @@ jobs:
       # internal/service 全量接近默认 10m 上限；显式放宽到 30m，避免机器速度决定成败。
       # -count=1 关闭结果缓存，确保每次 CI 都真跑。
       run: go test -count=1 -timeout 30m ./...
+
+  # 门禁验收：parity 基线比对、A2–A9 黑箱纪律、确定性回归。这三组默认被
+  # 环境变量跳过，放在独立 job 里显式开闸，失败必须让 PR 变红。
+  acceptance:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+
+    - name: Parity baseline comparison
+      env:
+        GOGC: "50"
+        GOMEMLIMIT: 4GiB
+        SILO40_PARITY_COMPARE: "1"
+      run: go test -p 1 -count=1 -timeout 30m ./internal/service -run '^TestParityHarnessCompare$'
+
+    - name: Stewardship acceptance A2-A9
+      env:
+        GOGC: "50"
+        GOMEMLIMIT: 4GiB
+        SILO40_STEWARD_ACCEPTANCE: "1"
+      run: go test -p 1 -count=1 -timeout 30m ./internal/service -run 'TestStewardshipAcceptanceA[2-9]'
+
+    - name: Determinism regression
+      env:
+        GOGC: "50"
+        GOMEMLIMIT: 4GiB
+        SILO40_DETERMINISM: "1"
+      run: go test -p 1 -count=1 -timeout 30m ./internal/service -run '^TestDeterminismNewMonthlyBranches$'
