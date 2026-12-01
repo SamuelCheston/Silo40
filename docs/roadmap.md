@@ -1,99 +1,167 @@
-# Silo40 路线图 · 下次开工从哪开始
+# Silo40 路线图（2026-12-02 重建）
 
-> **搁置点**：main `4e353c6`（2026-11-29 02:22），工作区干净、与 `origin/main` 同步，11 个 `archive/*` tag 已推送；全量 `go test ./... -timeout 40m` 绿（`internal/service` 540.7s，距默认 10 分钟只剩一分钟余量）。
-> 本文件**只有一个清单**：G1–G9，编号、顺序与判据和 [HANDOVER.md](HANDOVER.md) 第 3 节逐条一致——**状态细节只写在 HANDOVER，本文件只写"从哪下手"**，两份文档不各立一份会互相矛盾的表。
-> 想知道"已经有什么"看 [HANDOVER §2](HANDOVER.md)；想知道"哪些结论是旧的、哪些绿灯是假的"看 [HANDOVER §6](HANDOVER.md)；照抄不要重议的裁决看 [HANDOVER §4](HANDOVER.md)；长期产品缺口只在 [KNOWN_GAPS.md](../KNOWN_GAPS.md) 维护，本文件不重复。
-> 动手前先读 [agents.md](../agents.md) 的长期约束与硬约束，以及 [knowledge/README.md 维护约定 5](../knowledge/README.md)：命令与验证失败要如实记录，**不得用跳过测试、删除断言或静默降级制造绿灯**。
+> **核对基线**：`5adf3f1`（detached HEAD，2026-12-02 00:13）。
+> **当前 `origin/main`**：`44d6502`（比核对基线只多品牌资产 `81cb1fd` / `44d6502`，不改机制）。
+> **旧 roadmap 停在** `4e353c6`（2026-11-29），到核对基线已 **207 个提交**。本文件按代码与实跑重写，不照抄旧清单。
+> **操作细则**（文件归属、worktree、验收分级、回报格式、自动派工）见 [spec/unattended-6lanes.md](spec/unattended-6lanes.md)。本文件只回答"还欠什么、判据是什么、归哪一路"。
 
-## 0 一句话总纲
+## 0 一句话状态
 
-主线内容的机制与脚本都已落 main 且全量绿，**搁置期欠的不是功能而是证据**：验收门禁在 CI 里不可见、11-28 落地的中期事件零测试引用、共证可达性只在脚本层与固定种子上成立、三条 1 号侧新线生产不生效。下次开工按 G1→G9 先把证据补硬，再谈数值校准与接入；G9 纯文档债已于 2026-11-29 清账。
+机制与内容主链已在 main，真正的欠账是两类：
 
-## 1 开工顺序（G1–G9）
+1. **证据债**：A1 parity 仍只 dump 不比对；CI 仍看不见 A2–A9 与确定性回归；结局权重/可达性分布没有常驻读数。G1、G6。
+2. **产品债**：前端仍是"月份按钮 + 报表"，交互范式研究与可点原型已就绪但未接入。G5 + 新 L3。
 
-| 序 | 项 | 为什么排这里 | 依赖 |
-| --- | --- | --- | --- |
-| G1 | A8 黑箱纪律验收（红）＋ A1 无实现 ＋ 门控进 CI | main 上唯一红的测试，且 CI 看不见；成本最低、卡住一切 1 号侧后续 | 无（A1 的比对依赖 G6 的新基线，可拆开先做 A8／CI） |
-| G2 | 中期 12 事件 × 反制四档 联跑观测 | 内容 11-28 才落地、全仓按事件 id 零测试引用；越晚越难归因 | 无 |
-| G3 | 共证线原型可达性的机制层余量 | 三原型现在绿在脚本层＋固定种子，反制／黑箱开启后未复跑 | G2（同一批长局账） |
-| G4 | 反制四档之后的摊子（校准／呈现不对称／死代码／白盒测试账） | 功能闭环但 10 处 `TODO(balance)`、bedrock 观测账只记日志不断言 | G2 的长局夹具可复用 |
-| G5 | 黑箱／守夜／盲区三线的生产接入 | 先要一个产品裁决，再谈动作与面板 | G1（纪律验收绿了才该往外开） |
-| G6 | parity 基线重建 ＋ 结局权重分布验收 | 基线停在 11-16、无比对断言；是 G1 里 A1 的前置 | 与 G1 的 A1 互为前后件 |
-| G7 | 外溢承载缺口（实体交接顺带携带；`Attention` 累积语义已裁决） | 投递侧已落；`Attention` 已定「当月观测读数、不承载累积」（00 卷裁决 14），剩实体交接 | 无 |
-| G8 | 存档链收尾（死代码清理 ＋ 目标常量防越级） | 硬切断本身已裁决，欠的是两件小活；改动小、不阻塞任何人 | 无（可与 G1–G7 并做） |
-| G9 | ~~时长窗口分册叙述复核~~ **已清（2026-11-29）**：18 份分册口径已改，公开扫描过 | 纯文档债已了结，判据与改动清单见 §1 G9 | — |
+内容侧只剩 2 个中期事件结构性点不着、三原型独立性不足（G2/G3），以及外溢实体携带缺口（G7）。
+时间侧：**Y130 锚点已由所有者明确裁决必须移除**，L4 负责接线清点、移除 `timestampAtOrAfter(130,1)` 与 N9 `DueYear:130/DueMonth:1` 点火、并实测无操作局的收束方式；[31 号卷](research/31-day-granularity-and-natural-window.md) 的"不做全局日 tick"结论不变。移除后若出现永不结束，如实登记为已知风险，但仍保持移除。
+平衡侧当前不是调参问题，而是结构 bug：怀疑度"永久税"（见 §3.5）。
 
-### G1 A8 黑箱纪律验收与门控常态化
+## 1 G1–G8 逐条核对
 
-- **先读**：[22-silo1-stewardship-design.md §8](research/22-silo1-stewardship-design.md)、[HANDOVER §3 G1](HANDOVER.md)、[stewardship_acceptance_test.go](../internal/service/stewardship_acceptance_test.go)、[silo1_blackbox_test.go](../internal/service/silo1_blackbox_test.go)。
-- **做**：定 A8 的性质（参数调偏 vs 判据口径写错）。参数路线按 [22-00 裁决 13](research/22-silo1-blackbox-learning/00-index.md) 与 [22-01 §1.2](research/22-silo1-blackbox-learning/01-dynamics-and-pseudocode.md) 重算伪装量（`q_fc=0.75`／`g_max=0.12`／`τ=15`）对后验指派偏离份额的实际影响；口径路线改 §8 判据表述。顺手把 AST 守卫的扫描面从 `silo1_blackbox.go` 扩到 `blackbox_behavior.go`／`blackbox_channels.go`／`silo1_stewardship.go`／`silo1_blackbox_audit.go`；把 `SILO40_STEWARD_ACCEPTANCE=1` 写进 [go.yml](../.github/workflows/go.yml)；A8 现在靠每月直设 `Theta=0.60` 造状态，重做时改成由真实动作链驱动。
-- **判据**：开闸跑 `A2–A9` 全绿，且 A8 的偏离份额与平均偏离两项都过；CI job 里 A2–A9 不再 SKIP。
-- **禁止**：放宽 `>0.30`／`<0.05` 阈值变绿。
+| 序 | 旧 roadmap 说法 | 当前事实（核对基线 `5adf3f1`） | 结论 | 泳道 |
+| --- | --- | --- | --- | --- |
+| G1 | A8 黑箱纪律验收红、A1 无实现、门控不进 CI | **A8 已 PASS**（`ce51a06` 于 2026-11-30 按 22-05 v2 重定判据；2026-12-02 开闸实跑 A2–A9 全绿，整组 77.95s，A8 28.13s）。但 `.github/workflows/go.yml` 仍只有 build/vet/test，**不设 `SILO40_STEWARD_ACCEPTANCE`**，CI 里 A2–A9 仍 SKIP；`parity_harness_test.go` 仍只在 `SILO40_PARITY_DUMP` 时导出，**A1 无比对断言** | **部分清账**：A8 清；CI 可见门禁 + A1 仍活 | L1 |
+| G2 | 中期 12 事件全仓零测试引用 | 12 个 id 已被 `midgame_event_ledger_test.go` 与 `countermeasure_event_coupling_test.go` 引用；[27 号卷](research/27-midgame-event-observation.md) §0–§9 已落观测账。但 ledger 只输出报告、**不置断言**；`archive_access_trail` 与 `info_fact_fading` 在 12 局里 **0/12** 点火（结构缺口，非反制压制） | **观测清账**：断言化 + 2 个缺口仍活 | L2 |
+| G3 | 三原型共证绿在脚本层 + 固定种子，机制层余量未证 | 荒年仍**逐字复刻** `runSilentProbeInformationRoute`（[archetype_famine_test.go:538](../internal/service/archetype_famine_test.go)）；反制四档开 + 淡忘 0.005 生效 + `gate=2`/`PermeationMonths=18` 之后，**未重跑三原型独立长局账** | 活 | L2 |
+| G4 | 四档闭环，10 处 `TODO(balance)`、bedrock 只 Logf、T1-3/T3-1b 无故事 | 反制**后果**的玩家可见回应链已补：8 条第二批后续链 + 玩家可见动作 + 未回应代价（`331fc4c`/`6651be5`/`9d3bdc6`）。但 [countermeasures.go:36-46](../internal/service/countermeasures.go) 的直接故事分支仍只有 T3-2/T2-4，**T1-3/T3-1b 仍无直接故事**。仍欠：`engine.RelationCooling()` 零调用方；bedrock 反制首触发仍只 `t.Logf`（`-1=全程未触发` 也算过）；`countermeasures.go` 仍 **10 处** `TODO(balance)` | **部分清账**：直接故事/死代码/断言/数值读数仍活 | L1（死代码+断言）<br>L2（直接故事）<br>L5（数值读数） |
+| G5 | 黑箱/守夜/盲区三线默认关、无环境变量、前端无入口 | 确认：开关只有建档请求字段 `Silo1BlackBoxEnabled`（[models.go:611](../internal/model/models.go)）；`frontend/src` 无 `silo1_black_box`；非测试 `os.Getenv` 只有 LLM/debug/headless/dev-defer。生产 GUI 仍无法开启三线 | 活 | L3（产品裁决 + 入口） |
+| G6 | parity 基线停在 11-16、无比对；8 处 `TODO(balance)` | `references/parity-v8-three-silo.json` 实际 SHA-256 = `f23f3ab2014924…`，但 [knowledge/08 §5](../knowledge/08-determinism-known-issues.md) 仍写 `c63e0a57b9e3…`；`references/known-issues.md` 只在新 SHA 注释里出现；parity 仍只 dump；`weighted_endings.go` 现有 **11 处** `TODO(balance)` | 活 | L1（基线/断言）<br>L5（分布读数） |
+| G7 | 投递侧已落，实体交接与逃出群体"顺带携带"缺 | `escape_settlement.go` 中无 `spillover`/实体携带实现；`Silo1State.Attention` 已裁为当月观测读数、不承载累积 | 活（只剩实体携带） | L2 |
+| G8 | 硬切断已裁，欠死链清理 + 防越级 | `CurrentSaveVersion = 17`；升级链止于 v14→v15，v15/v16 显式拒载；[knowledge/07 §2](../knowledge/07-save-compatibility.md) 仍写"死代码可删"；无"每步写固定版本、不得直接顶 `CurrentSaveVersion`"的断言型测试 | 活 | L6 |
+| G9 | 已清（2026-11-29） | 18 份分册已改"覆灭锚点到达"口径；`scripts/check_public_content.py --all` PASS | 清账 | — |
 
-### G2 中期事件 × 反制联跑观测
+### 1.1 勘误：与旧 roadmap 不一致（六处主要）
 
-- **先读**：[20 §7.3](research/20-world-countermeasures-design.md)、[25 §13](research/25-v16-test-debt.md)、[内容手册·冷却、延迟与事件 ID](research/07-content-authoring-guide/04-cooldown-delay-id.md)、[06 卷 05 验证与回归](research/06-silo40-event-plan/05-validation-and-regression.md)。
-- **做**：在现成 rift／bedrock 长局夹具上加一份共用的月度观测账（12 个事件 id 的出现月、同月同类计数、反制叙事条数、邻堡危机经谣言/信号到达玩家的条数），先跑 100 月读分布，再决定收紧 `once`／`cooldown`（如 `procedural_wall.js` 现值 once:true／cooldown:1／月窗 46–121）还是合并成带来源汇总的单条叙述。不新增机制、不新增随机源。
-- **判据**：出现"同月同类多堡重复"即断言失败；12 个事件里至少各有一次由真实玩家动作点火的断言（不能只验加载）。
+1. **A8 状态过期**。旧文："main 上唯一红的测试"。实情：2026-11-30 `ce51a06` 按 22-05 v2 重定判据后 A8 已过；2026-12-02 开闸复跑 A2–A9 全绿（整组 77.95s，A8 28.13s）。仍活的是 CI 不跑 A2–A9、A1 parity 无断言。
+2. **"12 个中期事件零测试引用"过期**。实情：`midgame_event_ledger_test.go` 与 `countermeasure_event_coupling_test.go` 已引用，[27 号卷](research/27-midgame-event-observation.md) §0–§9 有观测账。真问题变成 ledger 不置断言，以及 `archive_access_trail`、`info_fact_fading` 在 12 局里 0/12 点火。
+3. **"Y130 锚点移除"在核对时并未发生，但所有者现已裁决必须移除**。核对事实：分支 `feat/remove-y130-anchor` 指向已合并的 `5adf3f1`，代码仍是 `timestampAtOrAfter(130, 1)`（[silo1_destroyed_signal.js:7](../events/histories/silo1_destroyed_signal.js)）与 N9 `DueYear:130, DueMonth:1`（[silo18_chain.go:164](../internal/service/silo18_chain.go)），无操作局仍在第 97 月结算。**现行指令：移除上述点火，并按移除后的真实收束重测；不得以"复核/保持现状"保留它。**
+4. **G4 呈现只清了一半，且 TODO 数量变了**。旧文说 T1-3/T3-1b 无故事、`countermeasures.go` 10 处 `TODO(balance)`、`weighted_endings.go` 8 处。实情：8 条反制后续链 + 玩家可见回应动作 + 未回应代价已落，反制**后果**可见；但 `runCountermeasureMonth` 的直接故事分支仍只有 T3-2/T2-4，T1-3/T3-1b 本身仍无直接故事。`countermeasures.go` 仍 10 处；`weighted_endings.go` 已是 11 处；全仓 `TODO(balance)` 共 356 处，不能再拿"10 处/8 处"当总量。
+5. **G6 的 SHA 不一致是文档漂移，不是基线已重建**。文件实际 `f23f3ab2014924…`，[knowledge/08 §5](../knowledge/08-determinism-known-issues.md) 仍写 `c63e0a57b9e3…`；`known-issues.md` 只在新 SHA 注释里出现；parity 仍只 dump 不比对，"基线绿"仍无机器证据。
+6. **耗时口径与近期工作都过期**。旧文写 `internal/service` 540.7s；近期实测 19–21 分钟与 1699s 两种读数，CI 已显式 `-count=1 -timeout 30m`。另外交互范式研究（`b33520a`）、能源回路（`b81d7d2`/`ec98eac`）、怀疑预警（`178af04`）、内容厚度（`05ca0e2`）、锚点 spike（`2615a4b`/`4506403`/`5dbf223`/`61496e5`）、ADR-0023（`6a515d8`/`9536968`）、品牌资产（`81cb1fd`/`44d6502`）都没进过旧 roadmap，本文件已按泳道归位。
 
-### G3 共证线原型可达性余量
+补记（不属于"六处"，但同样要按现状读）：G7 只剩实体携带；G8 仍是 v17 + 死链 + 无防越级断言。
 
-- **先读**：[17 §3.2.1／§8](research/17-information-economy-design.md)、[26 全篇](research/26-information-route-redesign.md)、[25 §12](research/25-v16-test-debt.md)、[ADR-0011](../knowledge/adr/0011-opening-bias-needs-test-retuning.md)。
-- **做**：在"反制四档开＋淡忘 0.005 生效＋部门覆盖不再靠冻结"的新参数下重跑三原型共证长局，取实测月；把荒年《共证》那条逐字复刻无声探查矩阵的路线（seed 2404，[archetype_famine_test.go:533-537](../internal/service/archetype_famine_test.go)）换成原型独有路线；按 [knowledge/06 §8 最低验收](../knowledge/06-extending.md) 扩种子（含 `-race` 与同 seed parity diff，优先改参数不新建文件）。要补难度只动原型旋钮（初始资源／部门构成／资源曲线），禁止新增随机源，同种子复现必须逐字节不变。
-- **判据**：三原型各自在 ≥2 个种子上达成共证，且同种子双跑一致。
+## 2 泳道与活项
 
-### G4 反制摊子
+六路职责与文件边界见 [spec/unattended-6lanes.md](spec/unattended-6lanes.md)。这里只列判据与依赖。
 
-- **先读**：[20 §4／§7／§9](research/20-world-countermeasures-design.md)、[ADR-0012](../knowledge/adr/0012-world-countermeasures-read-public-facts-only.md)、[ADR-0014](../knowledge/adr/0014-countermeasures-cost-suspicion-org-only.md)。
-- **做**：先删掉零调用方的 `engine.RelationCooling()` 或把它接成真实读路径（真实读路径是 [engine/mechanics.go:679](../internal/engine/mechanics.go) 的 `relation_cooldown` ctx 指标，且 [common_actions.js:159](../events/mechanics/common_actions.js) 带 `kind === "PLAYER"` 门）；把 [archetype_bedrock_test.go:1036-1037](../internal/service/archetype_bedrock_test.go) 里纯 `t.Logf` 的反制观测账升级成与 rift 同级的断言（`-1=未触发` 不该算通过），并把 25 §13 那张人工读出来的首触发月表变成测试里的常驻断言——注意 §13 已裁决**不调参**，别顺手改数值；按 [20 §7.3](research/20-world-countermeasures-design.md) 补齐缺账的两项（失败结局触发率；对无固定时钟宿主的结算漂移按口径只记实测月、不设断言）；处理"呈现不对称"——T1-3 与 T3-1b 在 `runCountermeasureMonth` 的 switch 里没有故事分支（只有 T3-2／T2-4 有，[service/countermeasures.go:37-46](../internal/service/countermeasures.go)），要么补可读的账、要么在 20 号卷写死"不给"；再单独评估要不要做反制面板（现仅 [LinesPanel.tsx:304-308](../frontend/src/components/LinesPanel.tsx) 两行先兆文案）——做面板属新增，先确认不违反 [ADR-0012](../knowledge/adr/0012-world-countermeasures-read-public-facts-only.md)。
-- **判据**：`countermeasures.go` 的 `TODO(balance)` 有实测区间支撑；反制分布断言在不开 `SILO40_*` 时也进 CI。
+### L1 证据与门禁
 
-### G5 三线生产接入
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| A1 parity 比对 | 基线在记录提交上重建；`knowledge/08 §5`、`references/known-issues.md` KI-3、文件 SHA 三处一致；新增比对模式在 diff 时失败 | 无 |
+| CI 可见验收 | `.github/workflows/go.yml` 新增 acceptance job，显式 `SILO40_STEWARD_ACCEPTANCE=1`、`SILO40_DETERMINISM=1`；A2–A9 在该 job 里不再 SKIP；失败必须红 | 无 |
+| 结局分布读数 | 58 条 escape 记录 + 70 局审计矩阵输出 P10/P50/P90 与结局占比；写入 12 号卷 §10.2；不得只写"可达" | 58 sweep 口径（12 §10.2.1） |
+| G4 死代码/断言 | `RelationCooling` 要么删除并同步 knowledge/08，要么接真实读路径；bedrock 首触发与 rift 同级（越窗即 `t.Fatalf`），`-1` 不再自动通过 | 无 |
 
-- **先读**：[22-silo1-stewardship-design.md §3／§8](research/22-silo1-stewardship-design.md)、[22-00 §5.4](research/22-silo1-blackbox-learning/00-index.md)、[22-03 卷](research/22-silo1-blackbox-learning/03-exploration-and-cost.md)、[23-00](research/23-it-blindspot-cultivation/00-index.md)、[ADR-0015](../knowledge/adr/0015-silo1-blackbox-learning.md)／[ADR-0016](../knowledge/adr/0016-it-blindspot-cultivation.md)。
-- **先问**：这三线要不要进正式发布？现在生产路径默认关，且**没有环境变量入口**（开关只在建档请求 `silo1_black_box`，GUI 传不进去，只有 `POST /debug/game/create` 能带）。要进：按 22-03 卷排玩家主动稽查动作与 parent-only 扩展，并在开局流程加开关落点＋界面呈现；不进：把三线在 HANDOVER §2 标成"实验轨、默认关"，别让玩家以为在玩。
-- **判据**：要么有玩家动作＋界面证据，要么有明确的"默认关"裁决记录。
+**不做什么**：不改平衡常数、不加机制、不动前端、不改内容、不放宽/删除断言。
 
-### G6 parity 基线与结局权重
+### L2 内容与中期事件
 
-- **先读**：[knowledge/08 §5](../knowledge/08-determinism-known-issues.md)、[references/known-issues.md KI-3](../references/known-issues.md)、[12 §7.2／§7.3](research/12-ending-system-design.md)。
-- **做**：按 §5 的重建口径重出三堡基线（`SILO40_PARITY_DUMP` 给绝对路径、跑完核对 SHA），固定名覆盖并 `git add -f`，同步改 [knowledge/08 §5](../knowledge/08-determinism-known-issues.md) 与 [references/known-issues.md](../references/known-issues.md) 里的文件名＋SHA＋基准提交三处；然后给 [parity_harness_test.go](../internal/service/parity_harness_test.go) 加真正的比对断言（这条就是 G1 的 A1）。结局权重分布另开一轨，不与基线混一个提交。
-- **判据**：基线 SHA 与文件同批入库、断言失败可见；[weighted_endings.go:50-106](../internal/service/weighted_endings.go) 那 8 处 `TODO(balance)` 至少有一批同 seed 实测读数可对账（读数记进 25 号卷新节——12 号卷 §7 只有四类主体的定性口径，全篇没有验收小节）。
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| G2 断言化 | 12 个事件各有至少一次由真实玩家动作在 25–85 月点火的常驻断言；同月同类多堡重复为 0；`archive_access_trail`/`info_fact_fading` 要么点火，要么以明确 `TODO(content)` + 失败断言暴露，不得静默跳过 | L1 基线 |
+| G3 三原型独立 | 荒年不再逐字复刻无声探查路线；三原型各 ≥2 种子独立达成《共证》；同种子双跑逐字节一致 | L1 基线 |
+| G7 实体携带 | 出发结算把外溢包裹交给逃出群体；不升存档版本（零值安全）；同种子双跑逐字节一致 | 无 |
+| G4 直接故事收尾 | T1-3/T3-1b 要么补可读故事分支，要么在 20 号卷写死"不给"并用断言锁住；不得继续无声 | L1 的 G4 断言 |
+| 反制后续链 | 8 条后续链的可见/可执行/未回应代价继续全绿；不得因收紧内容而破坏 | — |
 
-### G7 外溢承载缺口
+**不做什么**：不新增随机源、不改门槛、不做平衡、不动前端、不重写既有设定。
 
-- **先读**：[16 §3.5／§6.4／§6.5](research/16-preparation-outcome-design.md)、[ADR-0006](../knowledge/adr/0006-spillover-as-fallback.md)、[KNOWN_GAPS §1.2](../KNOWN_GAPS.md)。
-- **做**：实体交接与逃出群体的"顺带携带"耦合落在出发结算（[escape_settlement.go](../internal/service/escape_settlement.go)）而不是投递侧。`Silo1State.Attention` 已裁决按「不承载累积」结案（[00 卷裁决 14](research/22-silo1-blackbox-learning/00-index.md)）：逐月覆写是设计，字段只作当月观测读数，暴露走 `Silo1.Exposure` 与组织怀疑度；不再新增累积字段、不升存档版本。
-- **判据**：实体交接落地后不留半个字段；同种子双跑仍逐字节一致。
+### L3 产品化重做
 
-### G8 存档链收尾
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| 3a 可点原型 | 浏览器内连续 12 个月可点通，无控制台错误；每个动作有"前/后"后果；无教程弹窗；1280×720 与 1920×1080 截图各一套 | 31 号卷 + 30 号卷 |
+| 3b 只读接入 | 通过既有 Wails 绑定或新增只读 DTO 读真实局面；DTO 变更先登记契约库、升版本、跑 drift | 3a |
+| 3c 替换前端 | 现有 6 块界面逐块给出"保留/删除/替换"理由；顶栏指标压到 4–6 个；全部中文；无死按钮；锁定态必须说明真实未满足条件 | 3b + L1 绿灯 |
+| G5 三线入口 | 要么给出可玩入口与界面证据，要么在 roadmap/HANDOVER 明确"实验轨、默认关"；不得让玩家以为在玩 | 3c |
 
-- **先读**：[knowledge/07 §2／§3／§8](../knowledge/07-save-compatibility.md)、[ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)、[save_upgrade.go](../internal/service/save_upgrade.go)、[models.go](../internal/model/models.go)。
-- **做**：**不要重开"要不要补 v15→v16→v17 迁移步"这个已裁过的口子**（ADR-0017 已裁决：上线前硬切断不是义务）。欠的只有两件：① v7–v14 逐级迁移链的链尾已被 v17 闸拒绝＝死代码，要么删干净并同步改 knowledge/07 §2 与对应测试，要么留一句"仅服务调试复现"的注释；② 给"每步写自己的固定版本、不得直接顶 `CurrentSaveVersion`"这条口径加一条断言型测试（现有测试是否覆盖越级顶替要现场确认）。
-- **判据**：死链要么消失要么有名分；越级顶替会被测试挡下。
+**不做什么**：不改引擎语义、不改平衡、不加教程/强制引导、不为了好看伪造数值。
 
-### G9 时长窗口分册叙述复核 —— ✅ 已清（2026-11-29）
+### L4 时间与终局
 
-- **裁决已定，不要重开**：[ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md) 已落 `knowledge/adr/` 并进 [README 索引](../knowledge/adr/README.md)——不设时长窗口、终局事件发生即结算、96 月不是标准窗口、也不以别的月数顶替。落库前已逐个核过草案引用的锚点与常量，全部对得上现网代码（`silo1_destroyed_signal` Y130M1、N9 Y130M1、`pre_fall_choice` 代码 129/1＋兜底 129/10、`charter_lock_day` 代码 127/1、`acceptanceMaxMonths = 1200` 已标注为防死循环护栏）。
-- **已做**：`docs/` **叙述口径**复核完成——旧 HANDOVER/roadmap 清单写"16 份"，实际按当前内容扫出 **18 份**分册仍以"96 个月窗口／标准窗口／窗口走完"作前提（原"16 份"清单实列 17 份含 endings 34，另补 [research/26 号卷](research/26-information-route-redesign.md)，合计 18），全部改完：**research/06 卷 [01](research/06-silo40-event-plan/01-time-window-and-game-calendar.md)、[18 号卷](research/18-time-permeation-design.md)、[26 号卷](research/26-information-route-redesign.md)、endings [08](story/endings/08-cross-lines.md)／[09](story/endings/09-setting-self-check.md)／[10](story/endings/10-chain-foundation.md)／[11](story/endings/11-chain-common-trunk.md)／[14](story/endings/14-chain-time.md)／[22](story/endings/22-chain-cross-arbitration.md)／[25](story/endings/25-information-endgame.md)／[26](story/endings/26-rule-of-law-nodes.md)／[33](story/endings/33-time-nodes.md)／[34](story/endings/34-time-event-spec.md)／[35](story/endings/35-time-endgame.md)、good-endings [00](story/good-endings/00-common.md)／[03](story/good-endings/03-time.md)、[silo40-endings.md](story/silo40-endings.md)、[silo40-good-endings.md](story/silo40-good-endings.md)**。改法：把"窗口走完"统一改写为"覆灭锚点到达"一类事件口径、涉及窗口前提处改为引用 [ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)；机制描述、数值、锚点与相对历映射（Y0＝代码 122 … Y8＝代码 130）一律未动，26 号卷的 AP/日历预算月数保留为"锚点跨度账"并挂 ADR 引用。未动的一处说明：[06 卷 05 §5](research/06-silo40-event-plan/05-validation-and-regression.md) 的"96+1 个月推进"是 11-12 批次一次性无头探针的历史执行记录、非规范前提，按"不顺手重写内容"保留。tag `archive/docs/duration-window-adr` 的旧改写未参考、未 cherry-pick。
-- **禁止**：因本条改动固定时点仲裁、`acceptanceMaxMonths`、事件时间戳等任何实际数值与结算时序；不得借裁决移动锚点（锚点取值复核是 ADR-0022 内另立的待裁项）；不得另发明一个总月数当新窗口。
-- **判据**：全仓不再有"96 月＝标准窗口"与"另发明的总时长数字"两种写法并存——**已满足**：`docs/` 下"窗口走完／标准窗口"零命中（余命中均为"不留内容窗口／撤离窗口"一类机制窗口或否定式引用），`python3 scripts/check_public_content.py` 通过（707 文件，PASS）。
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| Y130 锚点接线清点 | 列出所有 `timestampAtOrAfter(130,1)`、N9 `DueYear:130/DueMonth:1`、`Silo1Destroyed` 读写点；写进 29/31 号卷，作为移除清单 | 无 |
+| Y130 锚点移除 | 删除上述定时点火；`silo1_destroyed_signal` 与 N9 不再在 130/1 自动置位；保留 `Silo1Destroyed` 作为其他事件可写的状态，不得留隐性 130/1 兜底 | 接线清点 |
+| 移除后收束实测 | 无操作局 ≥5 种子跑到结算或 1200 月护栏；记录结算月/结局/是否永不结束；若永不结束，登记为已知风险，但**保持移除** | 锚点移除 |
+| Phase 0 时钟解剖 | 只读 harness 输出结算月 P10/P50/P90、内容利用率、AP 闭合度、终局诱因占比；≥58 局矩阵；`censored` 如实计数 | L1 基线 |
+| 自然窗口 | 不新增 `MaxMonths`；不把"几十年"坐实成数字；只把 31 号卷的验证顺序落成可复跑 harness | Phase 0 |
+| 日窗口 | 31 号卷已裁决"不做全局日 tick"；只在 "开窗→发射→堡外最初 N 月" 做默认关闭的 `SILO40_DAY_WINDOW` spike；关闭时逐位等于现状 | Phase 0 |
 
-## 2 已关闭、不要重开（只留指针，细节在 HANDOVER 与设计卷）
+**不做什么**：不做全局日 tick；不把资源/淡忘/渗透/NPC/权威窗口日化；不恢复 Y130 点火的任何隐性写法；不新增总时长窗口；不改平衡常数。
 
-| 议题 | 结论落点 |
+### L5 平衡与可玩性
+
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| 怀疑度永久税 | 用默认跑回归测试复现"首次分享后 `PublicEvidence` 粘性 → 每月 +0.08 反调查"；**结构性修根因**，不得给玩家加"降怀疑"动作，不得抬门槛迁就；克制线 58 局《除名》必须低于现状 18/58 | L1 + L2 |
+| 能源回路复核 | 默认臂 58 局《断层》≤27（现状 11），非煽动+基础维生组《断层》=0，《越岭》≥15；记录在 12 §10.2.2 | L1 |
+| 寿命/结算分布 | 5 职业 × 3 原型 × 2 策略矩阵，输出结算月分布与可达结局；写清"玩家实际能走多远" | L1 + L2 |
+| G4 数值读数 | `countermeasures.go` 的 10 处 `TODO(balance)` 至少一批有实测区间支撑；不调参，只登记读数 | L1 |
+
+**不做什么**：不改平衡常数（除非有裁决）；不加玩家反制怀疑的动作；不做赛季/Elo/匹配；不删内容换绿。
+
+### L6 发布工程
+
+| 活项 | 判据（可测量） | 依赖 |
+| --- | --- | --- |
+| 构建/安装 | 干净 checkout 下 `./scripts/verify-all.sh` 全绿；`wails build` 产出 `build/bin/silo40`；`start-playable.sh` 在空数据目录可开局；Linux amd64 包 + 依赖说明 | L1 + L3 |
+| 存档收尾（G8） | v7–v14 死链删除并同步 knowledge/07 §2，或注释"仅调试复现"；新增"每步固定版本、不得直接顶 `CurrentSaveVersion`"断言测试 | 无 |
+| 性能预算 | 15 年一局 ≤20s（现状 15.4s）；月 tick p95 ≤200ms（现状 p99 159ms）；58 sweep ≤15min（`GOGC=50 GOMEMLIMIT=4GiB -p 1`） | L1 + L5 |
+| 上手路径 | 启动到第一次有意义的抉择 ≤3 分钟；无教程弹窗；脚本化 playtest 清单 + 截图 | L3 |
+
+**不做什么**：不改玩法/平衡；不重做前端（消费 L3）；不主动扩 Windows/macOS。
+
+## 3 已清账（带提交或证据）
+
+| 项 | 证据 |
 | --- | --- |
-| 淡忘速率 | **0.005／月已定**，依据与实测表在 [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md)；0.01 落选轨**只有 11 个不可整打的 patch**（档案仓无 tag、无全源码快照）与失效原因见同一篇与 [HANDOVER §4](HANDOVER.md) |
-| 存档向后兼容 | [ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)：上线前不承担兼容义务，v15／v16 硬切断是有意的。**只剩 G8 那两件收尾活**，别再提"补迁移步" |
-| 开局可变性"原型 × 结局线矩阵仍红（10 组）" | 已清账（[25 §12](research/25-v16-test-debt.md)），`retune/*` 两分支已删、末端只在 tag `archive/feat/ov-matrix-retune`（`5aae3d8`）。剩余真问题是 G3 |
-| 单局时长窗口 | **裁决已定并已入库**——[ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)：不设时长窗口，终局事件发生即结算；96 月不是标准窗口，也不以别的月数顶替。代码侧常数已删、`acceptanceMaxMonths = 1200` 是纯防死循环护栏。剩的只是 `docs/` 分册的叙述复核（G9），**不是待裁决项，别再重开口径讨论**；详见 [HANDOVER §4 第 5 条](HANDOVER.md) |
-| 《越岭》「逃出群体与原驻地后续关系」「散逃者尾声」 | 设计者裁决移除，不再排期（理由：逃出时原堡已毁、没赶上的人必死），口径见 [16 §3.2 裁决 3](research/16-preparation-outcome-design.md)、[36 §5／§8](story/endings/36-rebellion-nodes.md)、[37 §3](story/endings/37-rebellion-event-spec.md) |
-| 二次勘察／窗口稀缺 | 已作为内容落地（`b301d88` 批的 `3441a26`／`d4432dd`／`884ae0c`，11-29 由 `4350be0` 收账），窗口稀缺是既定方向、不是本轮改动；**没有对应的 ADR**，别去 `knowledge/adr/` 找 |
-| 不做的方向 | 赛季功能、Elo 结算参数、匹配核心语义、把世界观设定里的小队规模/流散后代/内应规则写进机制 |
+| G9 时长窗口分册叙述复核 | `cb3eebd`/`2ad1d0e`；18 份分册；`python3 scripts/check_public_content.py --all` PASS |
+| G1-A8 黑箱纪律验收 | `ce51a06`（22-05 v2）；2026-12-02 开闸实跑 A2–A9 全绿 77.95s，A8 28.13s |
+| G2 中期事件观测账 | `609c7e7`（ledger 首版）、`6651be5`（补未回应代价）；[27 号卷](research/27-midgame-event-observation.md) §0–§9 |
+| G4 反制后果的玩家可见回应链（部分） | `331fc4c`（玩家可见回应动作）、`9d3bdc6`（第二批余波链）、`6651be5`（未回应代价）；`countermeasure_event_coupling_test.go` 全绿。**T1-3/T3-1b 直接故事分支仍未补** |
+| 锚点复核 A/B/C/D | `2615a4b`（复核）、`4506403`（D spike harness）、`5dbf223`/`61496e5`（实测与复跑）；研究结论：A 为临时现状，B 拒绝，C 需完整重设计，D 当前收益 0。**该研究已被 2026-12-02 所有者裁决覆盖：锚点必须移除，见 L4** |
+| 交互范式研究 | `b33520a`；[30 号卷](research/30-game-interaction-redesign/00-index.md) + 可点原型（假数据，未接前端） |
+| 能源回路修复 | `b81d7d2`（通用基础维护）、`ec98eac`（合并）、`6e3b381`（58 局对照）；默认臂《断层》11/58，《越岭》21/58 |
+| 怀疑度可见预警 | `178af04`；`TestSuspicionWarningAppearsInMonthlyStories` |
+| 内容厚度补点 | `05ca0e2`（三条中期分歧链 + 回查到期） |
+| 开发期 AP 放开 | `6a515d8`（ADR-0023）、`9536968`（AP 回收后的 23 月硬竞争记录） |
+| 《越岭》开窗/发射分离 | `37b5d1e`、`2238e26`、`b3a4897`；58 条记录口径钉死在 12 §10.2.1 |
+| 品牌资产 | `81cb1fd`、`44d6502`（只加 `brand/` 与构建脚本，不改机制） |
 
-## 3 搁置期留下的卫生活（不排号，接续当天顺手做）
+## 4 已裁决、不要重开
 
-1. ~~4 个 stash 未清~~ **已清账（2026-11-29）**：逐条打开判定后全部 drop，完整导出（含 untracked）入备份仓 `local-archive/patches/stash-triage-2026-11-29/`。4 条对现网 main 正反向 `git apply --check` 都失败（main 领先 239 提交），故逐行核对而非整份 pop。结论：`stash@{0}`≡`{1}` 是 G9 文档债的早期改写尝试、main 未采纳（唯一可复用的线索）；`stash@{2}` 所记 `IsFinishing` 机制已随 `2fac67e` 删除、只剩入侵留档；`stash@{3}` 实质内容**已在 HEAD**（`weighted_endings.go:70/76/113` 的 TODO(balance) 注释与取值形态均可检出），余下只是 gofmt 对齐漂移——注意这是**全仓 42 文件**的既有状态、门禁里没有 gofmt 检查，不是那批 stash 独有的欠账。详见 [HANDOVER §6.1](HANDOVER.md) 末行。
-2. 顺手修过期文档：[KNOWN_GAPS.md](../KNOWN_GAPS.md) §1.2 仍写"剩余反制档待做"、[docs/features.md](features.md) 停在 11-16、[knowledge/08 §5](../knowledge/08-determinism-known-issues.md) 基线 SHA 与实际文件不符、[README.md](../README.md) 配置表缺黑箱口径、[20 §4.3.2 状态行](research/20-world-countermeasures-design.md) 仍写"T3-1b／T2-2／T2-4 待做"——一律以代码为准，改前用 [HANDOVER §6](HANDOVER.md) 对照。
-3. 档案仓 `~/Silo40-Backup`（远端 `SamuelCheston/Silo40-backup`，main＝`d56b246`）**只有敏感资料与 patch 存档、零 tag、零全源码快照**——别指望从那里回滚 0.01；要复现对照只能逐条人工移植，规则见 [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md) 与该仓 `local-archive/patches/adr-0021-forgetting-0.01-track/README.md`。档案仓只追加、禁止 force-push。
-4. 本文件与 [HANDOVER.md](HANDOVER.md) 同批入库；将来状态变了**只改 HANDOVER**，本文件只调 G 序与判据。
+| 议题 | 落点 |
+| --- | --- |
+| 时长窗口 | [ADR-0022](../knowledge/adr/0022-no-duration-window-settle-on-terminal-event.md)：不设窗口，终局事件发生即结算；96 月不是标准窗口；锚点已另行裁决为"移除"，不得用新窗口替它 |
+| 开发期平衡 | [ADR-0023](../knowledge/adr/0023-dev-stage-mechanics-must-not-block-content.md)：内容做完前不做平衡；玩家 AP 开发值 10000；内容仍不可达按结构缺陷处理 |
+| 淡忘速率 | [ADR-0021](../knowledge/adr/0021-forgetting-rate-adjudication.md)：0.005/月；改速率必须重跑 0.005↔0.01 对照 |
+| 存档兼容 | [ADR-0017](../knowledge/adr/0017-no-backward-compat-before-release.md)：上线前硬切断不是义务；只剩 G8 两件收尾 |
+| 反制只读公开事实 | [ADR-0012](../knowledge/adr/0012-world-countermeasures-read-public-facts-only.md)/[ADR-0014](../knowledge/adr/0014-countermeasures-cost-suspicion-org-only.md)：反制藏进日常，代价只抬组织怀疑 |
+| 怀疑度方向 | 怀疑度是 IT 对玩家的单向风险；玩家不得有"降怀疑"动作；平衡形态是谨言慎行，不是洗掉怀疑 |
+| 日 tick | [31 号卷](research/31-day-granularity-and-natural-window.md)：不做全局日 tick；只给出逃窗口做默认关闭 spike |
+| Y130 锚点 | 所有者 2026-12-02 明确裁决：**必须移除**，不是"复核/保持现状"。不得恢复 `timestampAtOrAfter(130,1)` 或 N9 130/1 点火；移除后若永不结束，登记风险但不回滚。研究卷 [29](research/29-silo1-destruction-anchor-review.md) 的 A/B/C/D 只作历史依据 |
+| 不做方向 | 赛季、Elo 结算参数、匹配核心语义、把设定里的小队规模/流散后代/内应规则写进机制 |
+
+## 5 自动派工顺序
+
+- **Wave 0（并行 2 路）**：L1 证据与门禁 + L3 产品化重做。L3 只动 `frontend/` 与原型，不和 L1 抢 Go 文件。
+- **Wave 1**：L1 交基线后派 L2 内容与中期事件；同批派 L4 时间与终局（**第一件事是锚点接线清点与移除**，然后才做移除后收束实测与 Phase 0）。
+- **Wave 2**：L2 交断言后派 L5 平衡与可玩性。
+- **Wave 3**：L3 交产品壳 + L5 交性能读数后派 L6 发布工程。
+
+硬规则：同一时刻最多 2 路；两路都不得同时跑整仓 `verify-all`；一路受阻（缺裁决/缺数据）必须立刻交"阻塞回报"并派下一路，不允许所有路空转。详见 [spec/unattended-6lanes.md](spec/unattended-6lanes.md) §8。
+
+## 6 已知风险（必须随进度更新）
+
+| 风险 | 现状 | 处置 |
+| --- | --- | --- |
+| 锚点移除后 idle 局永不结束 | 未实测 | L4 跑 ≥5 种子 idle 到结算/1200 护栏；撞护栏就写明"永不结束"，仍保持移除；真实对局也要抽测 |
+| 移除锚点使旧 parity/58 局/70 局读数作废 | 全部依赖 `Silo1Destroyed` | L1 重建 parity；L4 重跑矩阵；旧读数标记作废，不得与旧结论直接对比 |
+| TIME/《深闭》可能只在锚点存在时可达 | 29 号卷：到锚点 10 局里 9 局《深闭》、TIME 0 | L4 给出移除后可达性；不可达就登记并交 L2 补内容/硬事实，不得恢复锚点 |
+| 中期 2 事件结构不可达 | `archive_access_trail`/`info_fact_fading` 0/12 | L2 修或明确登记，不得静默通过 |
+| 怀疑度永久税 | 未修 | L5 修根因；不得抬门槛或给玩家"降怀疑"动作 |
+| 开发期 AP=10000 | ADR-0023 脚手架 | 不是平衡结论；L5 读数必须标注"开发期 AP" |
+| 31 号卷未跟踪 | 当前未入库 | 本次提交一并纳入 |
