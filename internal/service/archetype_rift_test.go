@@ -33,8 +33,9 @@ import (
 //
 // 边界证据 (既有可玩宿主复现 + 本格复探，2026-11-15)：
 //   - amp 1.2：TestInformationEndingPlayableFromNewGame (共证 2401) 塌成
-//     FRACTURE @128-02 (全部门恐慌 0.93)；TestTimeLinePlayableFromNewGame
-//     (无人裁决 3401) 塌成 FRACTURE @130-01——恐慌→维生螺旋成立。
+//     FRACTURE @128-02 (全部门恐慌 0.93)；TIME 路线 (无人裁决 3401，锚点移除后
+//     由 TestTimeLineUnreachableAfterAnchorRemoval 覆盖) 曾在 @130-01 塌成
+//     FRACTURE——恐慌→维生螺旋成立。
 //   - amp 1.05/1.045：TestExclusionistEndingPlayableFromNewGame (深闭 2801
 //     零输入) 以 RESET @125-02 结算，输掉与重置链的同月竞速。机制：放大把
 //     征用前兆 (crisis:reset_omen_requisition) 从 124-06 提前到 124-05，
