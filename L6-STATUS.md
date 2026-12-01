@@ -1,0 +1,38 @@
+# Lane L6 · 发布工程 · STATUS（接手补派 2026-12-02）
+
+- 基线：origin/main=44d6502 · 分支：lane/L6-release-eng · worktree：/home/lnb/Silo40-worktrees/lane-l6
+- 接手安全门：工作树干净；最近文件改动 2925s 前（>180s，原 L6 未醒，可接手）；available 7GiB（≥3GiB）。
+- 本会话未跑 `./scripts/verify-all.sh` / `go test ./internal/service` / `go test ./...`（L4 正独占整仓，load≈12）。
+
+## 已完成（本会话）
+
+1. **重打 Linux amd64 包**（任务 A 核心缺口）：原 `/tmp/silo40-release-l6/silo40-linux-amd64.tar.gz`
+   构建于 fbc15cb 之前，包内 README 缺「GTK3/WebKitGTK 4.1 依赖说明」、PLAYTEST 缺「发布前验证清单」。
+   按 README 记录的配方从当前 worktree 重打；二进制与 events 未变（BuildID `b56c9341…` 与 build/bin/silo40
+   同源；events 238 文件与源码 `diff -rq` 为空），仅同步最新文档。
+   新 tar.gz sha256 = `748d3ee66f8f21396906d94b5bde5cb7fc5a45a81c439a89bd6b2474d92cb2af`。
+2. **包体齐全性核对**：包含 `silo40` + `events/`(238) + `start-playable.sh` + `README.md` + `PLAYTEST.md`；
+   README 含 GTK3/WebKitGTK 4.1 依赖说明；`start-playable.sh` `bash -n` 通过；`ldd` 解析
+   `libgtk-3.so.0` / `libwebkit2gtk-4.1.so.0` 无缺失（印证依赖说明属实）；包内 `action_gates.json`
+   含 `action_gather_info` / `arrival` / `first_signal`。
+3. **上手路径包体级核对**（任务 B，用已有证据，未假装跑通）：`/tmp/silo40-inv` 为 idle 局——
+   启动首启日志正常、debug 端口就绪（冷启动 682ms，见 /tmp/silo40-perf-l6.log）；开局 `create.json`
+   显示 `available_actions` 仅 `action_gather_info`，印证 PLAYTEST「开局只出现 Gather Info」；
+   `ticks.csv` 跑 97 个月结到结局，`data/silo40.db` 落库 1.2MB。
+4. **文档防过期**（任务 C）：README 打包段补一行「文档改动后必须重打 tarball」提醒；
+   `CurrentSaveVersion=17` 与代码（`internal/model/models.go:86`）及 README/PLAYTEST/KNOWN_GAPS 三处一致。
+
+## 未完成 / 待后续（诚实标注，未假装跑通）
+
+- **首个动作实跑 + 中文回执 + 截图**：`/tmp/silo40-inv` 是 idle 局（只 tick 未执行玩家动作），缺这一项实证。
+  需在**机器空闲**（L4 释放 verify-all、load 降下来）且有显示器会话时补跑：启动 → 执行 action_gather_info
+  → 核对回执为中文 → 推进 1 月 → 截图。当前 load≈12、L4 独占整仓，按 §4.2 不启动 GUI 争用。
+- **性能预算**：15 年一局 28.5s（load≈13 下测，超 20s 预算，需空闲机复测）；月 tick p95 182ms 达标；
+  58 sweep、整仓 verify-all 本会话均未跑（L4 独占）。复跑命令见 /tmp/silo40-perf-l6.log。
+- 已知偏差（归 L3 前端，不阻塞打包）：顶栏 `Year 122 Month 1`、部门名 `Mayor/IT/...`、`COMMONER CLASS`
+  等仍有英文标签（PLAYTEST 已登记）。
+
+## 下一步（给 coordinator）
+
+L4 释放 verify-all 后，L6 在空闲机补做：①首个动作实跑 + 截图；②15 年一局空闲复测（目标 ≤20s）；
+③58 局 sweep（≤15min）；④整仓 `verify-all`。四项到位后 L6 完成判据 1/3/4/5 才齐，再申请合并。

@@ -75,6 +75,8 @@ tar --sort=name --owner=0 --group=0 --numeric-owner \
     -czf /tmp/silo40-linux-amd64.tar.gz -C /tmp silo40-linux-amd64
 ```
 
+> 注意：README/PLAYTEST 等仓库文档改动后，必须重跑上述命令重打 tarball，否则包内文档会过期——包体以本仓库当前文档为准，不得直接复用旧包。
+
 包内应包含 `silo40`、`events/`、`start-playable.sh`、`README.md`、`PLAYTEST.md`；解包后在空数据目录执行 `./start-playable.sh` 即可开局。缺少 GTK/WebKitGTK 依赖时二进制会报动态库缺失，不能只发裸二进制。
 
 普通开局中，你是 **40 号派出的特工**，不是 40 号内部居民。世界只有三个模拟实体：随机分配的驻地（2–17 号）、Silo 1、Silo 18；40 号只作为叙事中的派出方存在。行动由 `events/action_gates.json` 按剧情节点、阶段、属性和关系逐步解锁，开局不再平铺全部按钮；非灾难结局由玩家、驻地派系、关键人物与 Silo 1 加权分流，配置参数集中且尚待实测调整。Silo 18 只运行原著链条且不可干预。详见 [三分钟试玩说明](PLAYTEST.md) 与 [已知缺口](KNOWN_GAPS.md)。
