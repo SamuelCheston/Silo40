@@ -100,15 +100,22 @@ func TestContentFragmentEffectValidation(t *testing.T) {
 	}
 }
 
-// TestFragmentBridgeMakesInformationEndingReachable proves the end-to-end
-// path: repeated laggard-targeted fragment grants (the content effect
-// semantics) lift every department to >= 5 known fragments, which the
-// victory check then resolves as INFORMATION.
+// TestFragmentBridgeMakesInformationEndingReachable proves the structural
+// reachability of INFORMATION after the evidence/共证 decoupling. Content
+// fragment grants are private knowledge and no longer satisfy the gate
+// directly: the gate reads MATURED department beliefs, and the service
+// arbitration additionally requires resident acceptance
+// (allDepartmentsHoldFragments -> residentsAcceptFacts). This engine test
+// owns the department/request half: fragments -> shared beliefs -> the full
+// permeation window -> victory check request. The resident-acceptance half
+// is locked by the service acceptance tests, e.g.
+// TestInformationEndingPlayableFromNewGame.
 func TestFragmentBridgeMakesInformationEndingReachable(t *testing.T) {
 	SetRNG(rand.New(rand.NewSource(7)))
 	silo := CreateInitialSilo("FragmentReach", 122, nil)
 	agent := CreateInitialAgent("Agent", "IT", nil, silo)
 
+	// 1. 内容桥输入：连发 laggard 补给，把全部门已知碎片抬到 ≥5。
 	for i := 0; i < 60; i++ {
 		allReady := true
 		for _, p := range silo.Professions {
@@ -131,8 +138,53 @@ func TestFragmentBridgeMakesInformationEndingReachable(t *testing.T) {
 	}
 
 	e := NewGameEngine()
+	// 2. 私人收藏不等于公共证据：只有碎片、没有成熟确信时不得发请求。
+	e.checkVictoryConditions(silo, agent)
+	if silo.VictoryStatus != nil {
+		t.Fatalf("known fragments alone must not satisfy the matured-fact gate, got %+v", silo.VictoryStatus)
+	}
+
+	// 3. 真实结构路径：每个部门把两条非泄漏事实变成确信（相当于 SHARE_INFO），
+	// 再走满 PermeationMonths 的渗透窗成熟。
+	cfg := DefaultInformationConfig()
+	for i := range silo.Professions {
+		prof := &silo.Professions[i]
+		facts := make([]string, 0, cfg.GateFactCount)
+		for _, fact := range prof.KnownFragments {
+			if IsLeakFact(fact) || IsFactionFact(fact) {
+				continue
+			}
+			facts = append(facts, fact)
+			if len(facts) >= cfg.GateFactCount {
+				break
+			}
+		}
+		if len(facts) < cfg.GateFactCount {
+			t.Fatalf("department %s lacks %d non-leak fragments: %v", prof.Name, cfg.GateFactCount, prof.KnownFragments)
+		}
+		for _, fact := range facts {
+			if belief := BeliefIn(&prof.Beliefs, fact); belief != nil {
+				if belief.B < cfg.QualRumor+0.1 {
+					belief.B = cfg.QualRumor + 0.1
+				}
+				continue
+			}
+			prof.Beliefs = append(prof.Beliefs, model.FactBelief{FactID: fact, B: cfg.QualRumor + 0.1})
+		}
+	}
+	for month := 0; month < cfg.PermeationMonths; month++ {
+		ApplyPermeation(silo, cfg)
+	}
+	for _, p := range silo.Professions {
+		if got := MaturedFactCount(&p); got < cfg.GateFactCount {
+			t.Fatalf("department %s matured %d facts < gate %d after %d months of permeation",
+				p.Name, got, cfg.GateFactCount, cfg.PermeationMonths)
+		}
+	}
+
 	e.checkVictoryConditions(silo, agent)
 	if silo.VictoryStatus == nil || silo.VictoryStatus.Type != "INFORMATION" {
-		t.Fatalf("expected INFORMATION ending once all departments hold >= 5 fragments, got %+v", silo.VictoryStatus)
+		t.Fatalf("expected INFORMATION once every department matured %d facts, got %+v",
+			cfg.GateFactCount, silo.VictoryStatus)
 	}
 }
