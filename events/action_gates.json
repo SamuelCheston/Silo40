@@ -136,8 +136,55 @@
     {
       "id": "RECEIVER_VERIFY_ACCOMPANY",
       "unlock": { "event_completed": "player_action:action_share_info" },
-      "available": { "relation": "Judicial", "min": 0.1 },
-      "reason": "需要先完成一次分享，并与司法侧建立最低信任（Judicial 关系 ≥ 0.10）"
+      "available": {
+        "all": [
+          { "relation": "Judicial", "min": 0.1 },
+          { "not": { "event_completed": "special:receiver_window_closes" } }
+        ]
+      },
+      "reason": "需要先完成一次分享，并与司法侧建立最低信任（Judicial 关系 ≥ 0.10）；回查窗口已关闭"
+    },
+    {
+      "id": "SUPPLY_DISPUTE_AUDIT",
+      "unlock": { "event_completed": "special:supply_ledger_dispute" },
+      "available": { "not": { "event_completed": "player_actions:supply_dispute_bury" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "SUPPLY_DISPUTE_BURY",
+      "unlock": { "event_completed": "special:supply_ledger_dispute" },
+      "available": { "not": { "event_completed": "player_actions:supply_dispute_audit" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "RECORDS_REQUEST_COPY",
+      "unlock": { "event_completed": "special:records_window_narrows" },
+      "available": { "not": { "event_completed": "player_actions:records_let_go" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "RECORDS_LET_GO",
+      "unlock": { "event_completed": "special:records_window_narrows" },
+      "available": { "not": { "event_completed": "player_actions:records_request_copy" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "HEARING_OPEN_SCHEDULE",
+      "unlock": { "event_completed": "special:public_hearing_scheduling" },
+      "available": { "not": { "event_completed": "player_actions:hearing_closed_schedule" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
+    },
+    {
+      "id": "HEARING_CLOSED_SCHEDULE",
+      "unlock": { "event_completed": "special:public_hearing_scheduling" },
+      "available": { "not": { "event_completed": "player_actions:hearing_open_schedule" } },
+      "hide_when_unavailable": true,
+      "reason": "同一组抉择已选定其他项"
     },
     {
       "id": "CHARTER_CONTACT_OFFER",
