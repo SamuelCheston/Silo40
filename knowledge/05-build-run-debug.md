@@ -34,6 +34,14 @@ go test ./...
 go test -race ./...
 ```
 
+**「验收全绿」的口径是整仓三项全过**：`go build ./...`、`go vet ./...`、`go test ./...` 全部成功。任何一项失败，或只跑了单个包（例如 `go test ./internal/service`），都不算全绿。一条命令：
+
+```bash
+./scripts/verify-all.sh
+```
+
+脚本依次跑三项并汇总，`test` 用 `-count=1` 强制真跑，并把单包超时放宽到 `30m`（`internal/service` 全量约 9–10 分钟，默认 `10m` 余量过小，容易把慢跑误报成失败）。为避免整包测试把机器打崩，脚本默认 `GOGC=50`、`GOMEMLIMIT=4GiB`，并用 `-p 1` 串行跑包；不要与其它测量线同时起重编译或全量测试。CI（`.github/workflows/go.yml`）已在 push/PR 到 main 时覆盖整仓 `go vet ./...` 与 `go test ./...`；本地脚本额外包含 `go build ./...`，不另建一套 CI。
+
 行动门控、加权结局和 Agent 专项：
 
 ```bash
