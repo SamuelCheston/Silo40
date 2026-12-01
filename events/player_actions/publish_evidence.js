@@ -1,7 +1,7 @@
 defineEvent({
   id: "publish_evidence",
   title: "公开发布证据",
-  description: "把核验过的材料放进公共可查的位置：档案室、公告板、每个能读到字的人手里。发布是单向的——从这一刻起，它不再只属于你。",
+  description: "把核验过的材料放进公共可查的位置：档案室、公告板、每个能读到字的人手里。发布是单向的——从这一刻起，它不再只属于你。一条发布完，若还缺另一条核心事实，就回到建立联系与定向调查，把那一条也核验、发布走完。",
   type: "SOCIAL",
   fire_mode: "REPEATABLE",
   cooldown_months: 2,
