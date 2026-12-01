@@ -1237,6 +1237,10 @@ type EscapeGroup struct {
 	// 一个窗口只请求一次。
 	EvaluationRequested bool         `json:"evaluation_requested,omitempty"`
 	Outside             OutsideState `json:"outside"` // 堡外维持状态 (Layer 2)
+	// CarriedPackage：出发时随群体带走的外溢包裹质量 (实体交接顺带携带)。
+	// 只记录携带事实，不进入 World.OutboundSignals——逃出者带走的材料首先归
+	// 《越岭》幸存事实，要计入外溢须有显式再传递动作 (16 §2.3，不能自动双算)。
+	CarriedPackage float64 `json:"carried_package,omitempty"`
 }
 
 // SurvivingEscapeGroup 报告是否存在真实可读的存续逃出群体 (结局体系 12 §6：
