@@ -328,9 +328,13 @@ function App() {
     const drainOperation = useCallback(async () => {
         let last: any = null;
         let deathLine: string | null = null;
+        // 一次操作可能跨多个事件步；界面只保留最后一步，但中间步的故事
+        // 也必须回到玩家眼前（否则预警/阶段故事会被"最后一步"吞掉）。
+        const collectedStories: any[] = [];
         for (let i = 0; i < 256; i++) {
             const step = await ProcessNextEvent();
             last = step;
+            for (const story of step.stories || []) collectedStories.push(story);
             // 死亡归因行由后端月度结算写入 logs；一次操作可能跨多步，取最后一条。
             for (const line of step.logs || []) {
                 if (line.startsWith('[人口]')) deathLine = line;
@@ -340,6 +344,7 @@ function App() {
         if (!last || !last.operation_complete) {
             throw new Error('Operation exceeded 256 event steps; save was not attempted.');
         }
+        last = { ...last, stories: collectedStories };
         // 只在最终步应用状态：中间事件步不触发整树重渲染，避免一次操作多次重渲染。
         setDeathNote(deathLine);
         applyEventState(last);
