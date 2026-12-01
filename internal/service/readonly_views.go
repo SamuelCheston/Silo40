@@ -1063,27 +1063,42 @@ func (s *GameService) endingHorizon() *model.EndingHorizon {
 			MonthsToHorizon: 0,
 			Source:          "resolved",
 			Label:           "结局已结算",
+			Confidence:      "hard",
 		}
 	}
 
-	best := -1
-	source, label := "", ""
-	estimated := false
-	consider := func(months int, src, lbl string, est bool) {
-		if months < 0 {
+	type horizonCandidate struct {
+		months    int
+		source    string
+		label     string
+		estimated bool
+	}
+	var best *horizonCandidate
+	var overdue *horizonCandidate
+	consider := func(months int, source, label, overdueLabel string, estimated bool) {
+		if months <= 0 {
+			// 阈值已越过但引擎没有结算：不是"还有 0 个月"，不能再当倒计时。
+			if overdue == nil {
+				overdue = &horizonCandidate{
+					months:    -1,
+					source:    source,
+					label:     overdueLabel,
+					estimated: estimated,
+				}
+			}
 			return
 		}
-		if best < 0 || months < best {
-			best = months
-			source = src
-			label = lbl
-			estimated = est
+		if best == nil || months < best.months {
+			best = &horizonCandidate{months: months, source: source, label: label, estimated: estimated}
 		}
 	}
 
 	if progress := s.informationProgress(); progress != nil && progress.ResetExecutionPending {
-		consider(progress.ResetExecutionMonthsLeft, "reset_execution",
-			fmt.Sprintf("重置执行令约 %d 个月后执行", progress.ResetExecutionMonthsLeft), false)
+		months := progress.ResetExecutionMonthsLeft
+		consider(months, "reset_execution",
+			fmt.Sprintf("重置执行令约 %d 个月后执行", months),
+			"重置执行令已到执行月，已越过阈值；等待月度结算",
+			false)
 	}
 	for _, resource := range []struct {
 		name string
@@ -1094,28 +1109,55 @@ func (s *GameService) endingHorizon() *model.EndingHorizon {
 	} {
 		if months := resourceMonthsLeft(resource.view.Amount, resource.view.NetBalance); months != nil {
 			consider(*months, "resource_depletion",
-				fmt.Sprintf("按当前净变化，%s约 %d 个月后见底", resource.name, *months), true)
+				fmt.Sprintf("按当前净变化，%s约 %d 个月后见底", resource.name, *months),
+				fmt.Sprintf("%s已见底，已越过阈值；引擎不承诺收束倒计时", resource.name),
+				true)
 		}
 	}
 	if months, ok := s.nearestPermeationMonths(); ok {
 		consider(months, "permeation_maturity",
-			fmt.Sprintf("最近一条部门事实约 %d 个月后成熟（共证资格）", months), true)
+			fmt.Sprintf("最近一条部门事实约 %d 个月后成熟（共证资格）", months),
+			"部门事实已到成熟门槛，已越过阈值；等待引擎结算",
+			true)
 	}
-	if best < 0 {
+	if best != nil {
+		year, month := s.deadlineIn(best.months)
 		return &model.EndingHorizon{
-			MonthsToHorizon: -1,
-			Source:          "none",
-			Label:           "引擎没有固定的结局月份；满足收束条件后的下一个月度评估即结算。",
+			Year:            year,
+			Month:           month,
+			MonthsToHorizon: best.months,
+			Source:          best.source,
+			Label:           best.label,
+			Estimated:       best.estimated,
+			Confidence:      horizonConfidence(best.source),
 		}
 	}
-	year, month := s.deadlineIn(best)
+	if overdue != nil {
+		return &model.EndingHorizon{
+			MonthsToHorizon: -1,
+			Source:          overdue.source,
+			Label:           overdue.label,
+			Estimated:       overdue.estimated,
+			Confidence:      horizonConfidence(overdue.source),
+			Overdue:         true,
+		}
+	}
 	return &model.EndingHorizon{
-		Year:            year,
-		Month:           month,
-		MonthsToHorizon: best,
-		Source:          source,
-		Label:           label,
-		Estimated:       estimated,
+		MonthsToHorizon: -1,
+		Source:          "none",
+		Label:           "引擎没有固定的结局月份；满足收束条件后的下一个月度评估即结算。",
+		Confidence:      "none",
+	}
+}
+
+func horizonConfidence(source string) string {
+	switch source {
+	case "resolved", "reset_execution":
+		return "hard"
+	case "none":
+		return "none"
+	default:
+		return "estimated"
 	}
 }
 

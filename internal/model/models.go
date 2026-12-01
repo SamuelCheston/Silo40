@@ -1917,7 +1917,14 @@ type EndingHorizon struct {
 	MonthsToHorizon int    `json:"months_to_horizon"`
 	Source          string `json:"ending_horizon_source"`
 	Label           string `json:"ending_horizon_label,omitempty"`
-	Estimated       bool   `json:"ending_horizon_estimated"`
+	// Estimated 兼容旧字段；新界面优先读 Confidence。
+	Estimated bool `json:"ending_horizon_estimated"`
+	// Confidence: hard | estimated | none。hard = 引擎排期倒计时；
+	// estimated = 按当前净变化/渗透进度外推；none = 无已知收束约束。
+	Confidence string `json:"ending_horizon_confidence"`
+	// Overdue=true 表示该约束的阈值已经越过，但引擎尚未结算。此时
+	// MonthsToHorizon=-1，界面不得把 0 当成"还有 0 个月"的倒计时。
+	Overdue bool `json:"ending_horizon_overdue,omitempty"`
 }
 
 // AgendaCard 一张局势卡。标题/风险/到期由引擎根据真实状态策展。
