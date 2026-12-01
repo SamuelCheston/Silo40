@@ -411,7 +411,7 @@ func TestActionGateAPReasonKeepsFraction(t *testing.T) {
 	}
 }
 
-func TestSyncRootContentConfigsRefreshesExistingDirectory(t *testing.T) {
+func TestSyncExtractedEventsRefreshesRootConfigs(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"action_gates.json", "relics.json"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("stale"), 0o644); err != nil {
@@ -424,7 +424,7 @@ func TestSyncRootContentConfigsRefreshesExistingDirectory(t *testing.T) {
 		"events/action_gates.json": {Data: gateContent},
 		"events/relics.json":       {Data: relicContent},
 	}
-	if err := syncRootContentConfigs(embedded, dir); err != nil {
+	if _, err := syncExtractedEvents(embedded, dir, filepath.Join(t.TempDir(), "manifest.json")); err != nil {
 		t.Fatalf("sync configs: %v", err)
 	}
 	for name, content := range map[string][]byte{"action_gates.json": gateContent, "relics.json": relicContent} {
@@ -435,10 +435,11 @@ func TestSyncRootContentConfigsRefreshesExistingDirectory(t *testing.T) {
 	}
 }
 
-func TestSyncRootContentConfigsFailsClosedOnMissingEmbeddedFile(t *testing.T) {
+func TestSyncExtractedEventsFailsClosedOnMissingEmbeddedRootConfig(t *testing.T) {
 	dir := t.TempDir()
 	embedded := fstest.MapFS{"events/action_gates.json": {Data: []byte(`{"version":1}`)}}
-	if err := syncRootContentConfigs(embedded, dir); err == nil || !strings.Contains(err.Error(), "relics.json") {
+	_, err := syncExtractedEvents(embedded, dir, filepath.Join(t.TempDir(), "manifest.json"))
+	if err == nil || !strings.Contains(err.Error(), "relics.json") {
 		t.Fatalf("missing embedded relic catalog must fail the sync, got: %v", err)
 	}
 }

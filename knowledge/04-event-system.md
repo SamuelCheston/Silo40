@@ -14,7 +14,9 @@ Silo 18 N1–N9 不是普通 `defineEvent`，而是 Go 中的强制正典节点�
 
 ## 2. 加载与发布约束
 
-启动时优先使用二进制同目录 events；缺失才释放嵌入副本。`syncRootContentConfigs` 还会把内嵌根级配置（`action_gates.json`、`relics.json`）同步到已有 events 目录，所以修改源配置后要重新构建。
+启动时把内嵌 events 同步到二进制同目录（`ensureEventsExtracted`）：旧包残留的副本按哈希自动覆盖，
+构建后被手改的文件保留并在启动日志点名，首次升级无同步清单时覆盖前备份到 `events/.silo40-backup-<时间戳>/`。
+因此修改源脚本后重新构建即可生效，不需要手删 `build/bin/events`。
 
 内容定义经校验 upsert 到 SQLite，失效定义禁用，启用项按分组/文件/ID 排序。普通内容白名单不含 mechanics；action_gates.json 与 relics.json 作为根级配置单独读取，不被当作剧情文件。
 
