@@ -111,15 +111,21 @@ export function VictoryScreen({ state, onRestart }: Props) {
             </div>
           )}
 
-          {decision && candidates.length > 0 && (
+          {decision && (
             <div className="ending-block" data-testid="ending-why">
               <h3>为什么是这个结局</h3>
               <p className="body">
-                引擎在 {candidates.length} 个候选结局里选中了{endingTitle(selected)}
-                {selectedScore !== undefined ? `（${selectedScore.toFixed(2)} 分）` : ''}
-                {runnerUp
-                  ? `，第二名是${endingTitle(runnerUp.id)}（${runnerUp.value.toFixed(2)} 分）。`
-                  : '。'}
+                {candidates.length > 0 ? (
+                  <>
+                    引擎在 {candidates.length} 个候选结局里选中了{endingTitle(selected)}
+                    {selectedScore !== undefined ? `（${selectedScore.toFixed(2)} 分）` : ''}
+                    {runnerUp
+                      ? `，第二名是${endingTitle(runnerUp.id)}（${runnerUp.value.toFixed(2)} 分）。`
+                      : '。'}
+                  </>
+                ) : (
+                  <>本局没有达标的加权候选：{endingTitle(selected)}由硬失败条件直接成立，加权仲裁未参与。</>
+                )}
               </p>
               {excluded.length > 0 && (
                 <div className="ending-excluded">

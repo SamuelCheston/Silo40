@@ -613,7 +613,8 @@ async function main() {
   });
 
   await runStep(5, total, '快进到结局：为什么 + 没有成立的结局', async () => {
-    // 快进种子固定为 2401：只靠时间推进也会在 130 年 2 月收束。
+    // 快进种子固定为 2401：Y130 终局锚点移除后不再有固定的收局日历，
+    // 这一局靠零输入的维生压力自然走向《断层》（P0 硬失败，本种子约 192 月）。
     await postJSON(`${host.base}/debug/game/create`, {
       silo_name: 'ASSIGNED_STATION',
       start_year: 122,
@@ -626,20 +627,24 @@ async function main() {
       enforce_directive_budget: true,
     });
     let state = await getStateWithVictory();
-    for (let i = 0; i < 12 && !victoryOf(state); i += 1) {
+    for (let i = 0; i < 20 && !victoryOf(state); i += 1) {
       await postJSON(`${host.base}/debug/game/pass-time`, { months: 12 });
       state = await getStateWithVictory();
     }
     const victory = victoryOf(state);
-    assert(victory, '快进 144 个月后仍未触发结局');
+    assert(victory, '快进 240 个月后仍未触发结局');
     const decision = victory.decision || {};
     const candidates = Object.entries(decision.scores || {})
       .map(([id, value]) => [id, Number(value || 0)])
       .filter(([, value]) => value > 0);
-    assert(candidates.length > 0, '结局 decision.scores 没有正分候选');
     const excludedDetails = decision.excluded_details || {};
     const excludedEntries = Object.entries(excludedDetails);
-    assert(excludedEntries.length > 0, '结局 decision.excluded_details 为空');
+    // 无锚点后零输入局由 P0 硬失败收尾，加权候选为空；此时仍要交代
+    // 「为什么是这个结局」与「没有成立的结局」，而不是留白。
+    assert(
+      candidates.length > 0 || excludedEntries.length > 0,
+      '结局 decision 既没有正分候选也没有排除原因',
+    );
     for (const [id, detail] of excludedEntries) {
       assert(
         String(detail?.text || '').trim(),
@@ -653,10 +658,17 @@ async function main() {
     const whyText = (await why.innerText()).replace(/\s+/g, ' ');
     assert(whyText.includes('为什么是这个结局'), '结局页缺少「为什么是这个结局」');
     assert(whyText.includes('没有成立的结局'), '结局页缺少「没有成立的结局」');
-    assert(
-      whyText.includes(`在 ${candidates.length} 个候选结局里`),
-      `结局页候选数与宿主不一致：宿主 ${candidates.length} 个`,
-    );
+    if (candidates.length > 0) {
+      assert(
+        whyText.includes(`在 ${candidates.length} 个候选结局里`),
+        `结局页候选数与宿主不一致：宿主 ${candidates.length} 个`,
+      );
+    } else {
+      assert(
+        whyText.includes(`没有达标的加权候选`) && whyText.includes('硬失败条件直接成立'),
+        '结局页没有交代 P0 硬失败为何未进入加权仲裁',
+      );
+    }
     assert(!/gate=|Mayor=\d|IT=\d/.test(whyText), '结局原因仍含内部计数键');
     for (const [id, detail] of excludedEntries) {
       const text = String(detail.text);
