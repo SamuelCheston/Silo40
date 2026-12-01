@@ -17,6 +17,8 @@ interface ChainNode {
 interface PermeationProgress {
     fact_id: string;
     months_left: number;
+    // 当前信念强度：低于地板会中断渗透、计数清零。
+    belief: number;
 }
 
 interface DepartmentCoverage {
@@ -64,6 +66,7 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
             <Heading size="xs" color="blue.800" mb={2}>《共证》进度</Heading>
             <Text fontSize="xs" color="gray.600" mb={3}>
                 结局门槛：每个部门有 {need} 份事实「渗透成熟」——浓度 ≥ {progress.belief_floor.toFixed(2)} 并连续保持 {progress.permeation_months} 个月才算数。刚分享的事实还没成熟，看下方「还差几月」。
+                同一条事实要反复讲：停讲后信念会淡忘，跌破 {progress.belief_floor.toFixed(2)} 就从 0 重新渗透。
             </Text>
 
             {freshStart && (
@@ -120,15 +123,18 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
                                 成熟 {Math.min(matured, need)}/{need}{matured > need ? ` (+${matured - need})` : ""}
                             </Text>
                             {!done && permeating.length > 0 && (
-                                <Text fontSize="2xs" color="blue.600" mt={0.5}
+                                <Text fontSize="2xs" color={permeating.some(p => p.belief - progress.belief_floor <= 0.06) ? "orange.600" : "blue.600"} mt={0.5}
                                     title={permeating.slice(0, 3).map(p => fragmentTooltip(fragmentLib, p.fact_id)).join("\n\n")}>
-                                    渗透中：{permeating.slice(0, 3).map(p => `${fragmentTitle(fragmentLib, p.fact_id)} 差${p.months_left}月`).join("、")}
+                                    渗透中：{permeating.slice(0, 3).map(p =>
+                                        `${fragmentTitle(fragmentLib, p.fact_id)} 信念${p.belief.toFixed(2)}/差${p.months_left}月` +
+                                        (p.belief - progress.belief_floor <= 0.06 ? "（将掉出，补讲同一条）" : "")
+                                    ).join("、")}
                                     {permeating.length > 3 ? ` 等${permeating.length}项` : ""}
                                 </Text>
                             )}
                             {!done && permeating.length === 0 && dept.above_floor > 0 && (
                                 <Text fontSize="2xs" color="orange.600" mt={0.5}>
-                                    有 {dept.above_floor} 份过地板，但渗透刚起步（差约 {progress.permeation_months} 月）
+                                    有 {dept.above_floor} 份过地板，但渗透刚起步（差约 {progress.permeation_months} 月）——中途跌破地板会重新计时
                                 </Text>
                             )}
                         </Box>

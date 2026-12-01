@@ -1776,9 +1776,12 @@ type DepartmentFactCoverage struct {
 }
 
 // PermeationProgress 一条部门信念的渗透进度 (18-time-permeation §7.2 反馈面)。
+// Belief 是该事实当前的信念强度：玩家据此判断它会不会在中途掉出地板
+// (跌破后渗透计数清零、需要重新补讲)，从而知道"同一条要反复讲"。
 type PermeationProgress struct {
-	FactID     string `json:"fact_id"`
-	MonthsLeft int    `json:"months_left"`
+	FactID     string  `json:"fact_id"`
+	MonthsLeft int     `json:"months_left"`
+	Belief     float64 `json:"belief"`
 }
 
 // InformationProgress 汇总《共证》线进度。信念层原始值已在
