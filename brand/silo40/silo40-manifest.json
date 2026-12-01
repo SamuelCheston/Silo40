@@ -1,0 +1,672 @@
+{
+  "id": "silo40",
+  "name": "Silo 40",
+  "version": "1.0.0",
+  "updated": "2026-12-02",
+  "canonicalPath": "brand/silo40/",
+  "canvas": 1000,
+  "grid": 20,
+  "liveArea": 800,
+  "keyline": "vertical-rect",
+  "stroke": 64,
+  "cornerRadius": 32,
+  "symbol": {
+    "height": 744,
+    "width": 624
+  },
+  "wordmark": {
+    "capHeight": 384,
+    "tracking": 0.0,
+    "outlined": true
+  },
+  "ratio": {
+    "symbolToCap": 1.94,
+    "gap": 0.45
+  },
+  "clearSpace": {
+    "unit": "capHeight",
+    "value": 1.0,
+    "minPx": 4
+  },
+  "minSize": {
+    "horizontal": 160,
+    "horizontalSmall": 96,
+    "stacked": 64,
+    "symbol": 24,
+    "favicon": 16
+  },
+  "colors": {
+    "primary": "#B87333",
+    "ink": "#16181B",
+    "paper": "#F6F1E7",
+    "accent": null
+  },
+  "variants": [
+    "primary-color",
+    "mono-black",
+    "reverse-white"
+  ],
+  "files": [
+    {
+      "path": "favicon/favicon.ico",
+      "type": "ico",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "78598caee85b152beb456c10b0df443cab36819f5b6d7740cd8cccdacc8857a7",
+      "sizes": [
+        16,
+        32,
+        48
+      ],
+      "plate": true
+    },
+    {
+      "path": "favicon/silo40-appicon-180.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "8576d95f66d53754068e79e1d42d61a8e554d2290567035a88e5b2c5a405dbe7",
+      "size": 180,
+      "plate": true
+    },
+    {
+      "path": "favicon/silo40-maskable-192.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "0ddb01f51db4352f2d4a2017982bc659b4d03735f91292a2156b422fff276910",
+      "size": 192,
+      "maskable": true,
+      "plate": true
+    },
+    {
+      "path": "favicon/silo40-maskable-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "88bfe829deeb492d6152d328b32e2354bdc4a5e7ab644d726733b3cd1ab376e6",
+      "size": 512,
+      "maskable": true,
+      "plate": true
+    },
+    {
+      "path": "master/silo40-horizontal-master.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "9e8185c8871e21f6ef2256d97b651c4bf2661319c617203131969af9fac6020f",
+      "master": true
+    },
+    {
+      "path": "master/silo40-stacked-master.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "24c897d32c4a78b576fce833f343a2aafcadf39f69ffc716359ae099d59a25a1",
+      "master": true
+    },
+    {
+      "path": "master/silo40-symbol-master.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "e525757bd65c8763614be9a5bef1466c07d307fd9a1dbdc1aa80fecb5ea54b01",
+      "master": true
+    },
+    {
+      "path": "png/silo40-horizontal-mono-black-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "da274de71ca49258dd6d221497b854d6f77d22c1d0438f93de0d5602d6cdc34d",
+      "size": 1280
+    },
+    {
+      "path": "png/silo40-horizontal-mono-black-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "ba19723c8025fee14702d5a4e5a8b7ca11ecbe4da951cfa4ff2d6fb1099bf624",
+      "size": 160
+    },
+    {
+      "path": "png/silo40-horizontal-mono-black-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "0a1440f8f2a864c816204147608d07e139a936672d4a4a29ddbe07450d8f616d",
+      "size": 320
+    },
+    {
+      "path": "png/silo40-horizontal-mono-black-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "19d03bcc547b46acaa3456336f2617beb7ec41ec2bee0f4402d4d934199d5973",
+      "size": 640
+    },
+    {
+      "path": "png/silo40-horizontal-mono-black-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "4d0f12532c18f652ee4d6a6656abb6a0a052dd18157d7be72b54fac78fd140d8",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-horizontal-primary-color-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "d9a861762cec1b9fc31887d1c75df17ece8d011b3565a1d77238a5bde3e326a3",
+      "size": 1280
+    },
+    {
+      "path": "png/silo40-horizontal-primary-color-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "733153b85824568b7aa11c677e1fdef8a6e81bf6ea021fd297c70d452eb2cb1b",
+      "size": 160
+    },
+    {
+      "path": "png/silo40-horizontal-primary-color-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "66015c132eb524036029e1be70a4e398fc0279b5c9d8cfa2fcb8711ca8ac9ec2",
+      "size": 320
+    },
+    {
+      "path": "png/silo40-horizontal-primary-color-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "5bf5f19d130bb6df5594860f2f0ae58054761d444e2cb7ab9bbebfaa106e3d41",
+      "size": 640
+    },
+    {
+      "path": "png/silo40-horizontal-primary-color-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "0600474290993d4a8b6351efdce3148b9f7077f99c75501024f80da6f2c729b4",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-horizontal-reverse-white-1280.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "7cfa20524e8eed3752ecdb412654cbfd3e3ae786b6fb2c156853b8cadbb939d2",
+      "size": 1280
+    },
+    {
+      "path": "png/silo40-horizontal-reverse-white-160.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "ad1f51cd1ca0815746c6f87bd1df9e206f187f88a1e0b6d7f2274d80cc7a6e75",
+      "size": 160
+    },
+    {
+      "path": "png/silo40-horizontal-reverse-white-320.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "224d4d05eeb94946bbc252d446b3064d40106dab476c318193917384738f37c6",
+      "size": 320
+    },
+    {
+      "path": "png/silo40-horizontal-reverse-white-640.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "8fbe08b5cf62ff7666593461a53ff62aff6692e3bcff5177d18924a350099c4d",
+      "size": 640
+    },
+    {
+      "path": "png/silo40-horizontal-reverse-white-96.png",
+      "type": "png",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "baa446e4f0b6d48f810da8ad3e3cd3a34354d1f8f4b5403f81c7907b9cafb426",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-stacked-mono-black-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "3e6b28a4dc5d6421c69aa144b72600434d9b9ef28adc0874edf2d8ecb487f527",
+      "size": 192
+    },
+    {
+      "path": "png/silo40-stacked-mono-black-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "7b660496c4381a308200f7694f9e78141811941bf08cbd2943711398d4213a8e",
+      "size": 384
+    },
+    {
+      "path": "png/silo40-stacked-mono-black-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "63bed64bd46e8364160a24d98fbfb78a952b801cae0ffde323a71c5ee76d2282",
+      "size": 64
+    },
+    {
+      "path": "png/silo40-stacked-mono-black-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "f2817720f8d1d7e8df7c64f321eed5d54feba573b9c7798aaa5f5516fd43c3da",
+      "size": 768
+    },
+    {
+      "path": "png/silo40-stacked-mono-black-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "293ed3b5771d494897c3bf65fd4898db963f3953706e56a1a3df370c0414fcab",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-stacked-primary-color-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "779d06cb16cea871eaacb955c8c8a72a7cec1288ec9ce90be85aaa16006141da",
+      "size": 192
+    },
+    {
+      "path": "png/silo40-stacked-primary-color-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "c7501d77d1580564f779350f1600ff9ecf744c80c13244c54080d5fca73d75f0",
+      "size": 384
+    },
+    {
+      "path": "png/silo40-stacked-primary-color-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "d547860c490b073b6ee1d03b7ee401f16a9a83c4a23634383eddf35aa3ca2cf7",
+      "size": 64
+    },
+    {
+      "path": "png/silo40-stacked-primary-color-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "586089a8355f69924096822c9e923ced73ee36693b04bd05e692818c875b125e",
+      "size": 768
+    },
+    {
+      "path": "png/silo40-stacked-primary-color-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "0b8ae9b064a680be2882cafaf5afa02183f9f32ad6e4a06f0635b73e23357359",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-stacked-reverse-white-192.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "237452d8ae9707e52d53ea8bb42f3f3d154bcb47b50c6c14b23b30f7b875723c",
+      "size": 192
+    },
+    {
+      "path": "png/silo40-stacked-reverse-white-384.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "7be0b04e64aefba71aaef47c5975aafccb933eede5a516079faa18a079c1a757",
+      "size": 384
+    },
+    {
+      "path": "png/silo40-stacked-reverse-white-64.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "6e704f47f2e83d616404c9a768c84bc69abbbd487db909da475a63b5083bd101",
+      "size": 64
+    },
+    {
+      "path": "png/silo40-stacked-reverse-white-768.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "19ed390c8d62a2587e85ab8e0ab0a89ec9647287737e47347ada3ed040fd863d",
+      "size": 768
+    },
+    {
+      "path": "png/silo40-stacked-reverse-white-96.png",
+      "type": "png",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "73a8592cfd51803ee0d05c61be12bbf5792cb98c1cfc27743154c3f22ba4c77f",
+      "size": 96
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "815a762fc61b63eaeef1bfc37c52acd673e725d60ec2e1823195f0b2b356c09d",
+      "size": 1024
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "b2921979fefa94572d7624292cd8e94d8a41371281579423e0940a79064af679",
+      "size": 128
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "feca134998f370e39668e08fa5413416ef3a7552605d4b28a9349fd15223d6de",
+      "size": 16
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "a70f90b9b36165dde2441c0a58a2e3c29b0fcab290301884d1a1c4b07c5c8fb8",
+      "size": 24
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "b79ef88c97441110335ebfd5f9c62010b7b39b6bf10e60308f47e36ea3af37f7",
+      "size": 256
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "43c37d450aff0b24ea373bc48ac580c4771a4b820952a5eb9c61bb7c3bcab0bb",
+      "size": 32
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "2ab280391792302ab0f237740e6998e97fcd219dc01fba27e455512f944e72fb",
+      "size": 48
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "e9a178d5de2905fd388265cd2ebbc25dcb01d67db5efa5c4f36988d0737d0b0e",
+      "size": 512
+    },
+    {
+      "path": "png/silo40-symbol-mono-black-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "46539f482b2a35aaf34a662d1e7a310dd08dafe32320c613aa3d03da2e33d479",
+      "size": 64
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "3bdf61656b3d7bd3d184868c749497b8389bfa388f21fa51bdd961ad4214144b",
+      "size": 1024
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "dd3b581cbc9efe322618568206005dd5882dc3ad740a3d25a4c38dda6ef7380f",
+      "size": 128
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "e3c115bbcccca653e410f5fb50a2e4d1693bc8869b5cde134bca142ce239f497",
+      "size": 16
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "db8f1ea6e7eff0f994febb54d0141d6ec488cb2959c455606005d6b69ad44764",
+      "size": 24
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "131051d1448e9f57474add24cc782390014af836feb63ca15f7a9a77c826cb39",
+      "size": 256
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "d048007da5bd29203acaee5e0949b7047e4db14d83a0d129faa3327c2b6d00cc",
+      "size": 32
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "cb6e5c5bb1b639779fe8c4d890ba0d5ce475ab16b32661709aa4256ea80ffa94",
+      "size": 48
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "5873e143933f9eca10703e1295f6ad66404374b8d87ce85aeff236559730488b",
+      "size": 512
+    },
+    {
+      "path": "png/silo40-symbol-primary-color-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "ecad342e8f5b4423145672ddc6f2d3d13290a69954ea2f71ec92a001dc7aca79",
+      "size": 64
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-1024.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "2a397c2574f4bcb0a9a965ea4f84574a57b211dd154a20a40458208ea4e3e7b1",
+      "size": 1024
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-128.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "37636f406cfd7d2349b6a76742d2dc8ce4000ca70c9e7399fb806c8becf07c80",
+      "size": 128
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-16.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "8ecd92a79dec26d9dc8917da8950cdfa32c4afac04d45ebc1eb1c4b258b08f3b",
+      "size": 16
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-24.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "d9c77e716bbee3c2589ddbc22f20239a1ef36273b31de3aafd49dcf0f5019ad0",
+      "size": 24
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-256.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "93620917d61ddc0992a0d89a404153fb62d3be8880f4c4957a28b477ee3691e4",
+      "size": 256
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-32.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "59f12f7d7a09946bdda02e07505616154fdef15b6dc5fea784a772da7fbce837",
+      "size": 32
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-48.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "c4c07cea54205adc42f4bc66c5ff7ad1b99c428f62d8bdf3587852b101dc85f7",
+      "size": 48
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-512.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "fd89d804412376b0ac5cb45f9e74a85ac2cda0c5090204254241b72c8322dcd8",
+      "size": 512
+    },
+    {
+      "path": "png/silo40-symbol-reverse-white-64.png",
+      "type": "png",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "f4de8b9e47053e5a3fec4cf40f8a6d31966716db3583de97e582fd0c5cd10c32",
+      "size": 64
+    },
+    {
+      "path": "print/silo40-horizontal-primary-color.eps",
+      "type": "eps",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "dc6df7916ca9b3d9fd2add963085a6e95f3c4e553e2b9a74e162f12330ced318"
+    },
+    {
+      "path": "print/silo40-horizontal-primary-color.pdf",
+      "type": "pdf",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "5a996e53f3db7e5466bcbd2f6d411f6037c9350d45ee7daac1c451cfd8df1cfd"
+    },
+    {
+      "path": "print/silo40-symbol-primary-color.eps",
+      "type": "eps",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "003279c7e4c5fd518006c743ec2adc02dceefe481d256f178ed6458b06118c3d"
+    },
+    {
+      "path": "print/silo40-symbol-primary-color.pdf",
+      "type": "pdf",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "71db2fa9a98174ddf03217f7fc79d9d827f619a7cbdb1047ec157f7a1ffbab1b"
+    },
+    {
+      "path": "svg/silo40-horizontal-mono-black.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "mono-black",
+      "sha256": "50314c50d7ffa579366406ed6c2f141da9ea7525fac62fc5a536d7fed35ea185"
+    },
+    {
+      "path": "svg/silo40-horizontal-primary-color.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "primary-color",
+      "sha256": "9e8185c8871e21f6ef2256d97b651c4bf2661319c617203131969af9fac6020f"
+    },
+    {
+      "path": "svg/silo40-horizontal-reverse-white.svg",
+      "type": "svg",
+      "lockup": "horizontal",
+      "variant": "reverse-white",
+      "sha256": "51fc1e66d03c1bfd45c94a28d091a00dd1e42c2a62dd1450827b830a20d86701"
+    },
+    {
+      "path": "svg/silo40-stacked-mono-black.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "mono-black",
+      "sha256": "3bf3e45d385c64e40394f4465ce00350190d21ae5e707092ab1bfeb403f5f892"
+    },
+    {
+      "path": "svg/silo40-stacked-primary-color.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "primary-color",
+      "sha256": "24c897d32c4a78b576fce833f343a2aafcadf39f69ffc716359ae099d59a25a1"
+    },
+    {
+      "path": "svg/silo40-stacked-reverse-white.svg",
+      "type": "svg",
+      "lockup": "stacked",
+      "variant": "reverse-white",
+      "sha256": "3fb77dca883f55087bf1da87e7df51483850a04f7bff33747a3f20ab4869ee36"
+    },
+    {
+      "path": "svg/silo40-symbol-mono-black.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "mono-black",
+      "sha256": "d683d5b5a04d9a2b26b5f2b30b4254e257376f6bd02649d94c270f3bd1cee807"
+    },
+    {
+      "path": "svg/silo40-symbol-primary-color.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "primary-color",
+      "sha256": "e525757bd65c8763614be9a5bef1466c07d307fd9a1dbdc1aa80fecb5ea54b01"
+    },
+    {
+      "path": "svg/silo40-symbol-reverse-white.svg",
+      "type": "svg",
+      "lockup": "symbol",
+      "variant": "reverse-white",
+      "sha256": "afd1932188b17f3c81f687e8592fae3c2ba21781ecb20aeacc28c3e78ac6392a"
+    }
+  ],
+  "deprecated": false,
+  "owners": {
+    "product": "待定",
+    "design": "Silo 40 品牌资产会话",
+    "brand": "待定",
+    "legal": "待定"
+  },
+  "approvals": []
+}
