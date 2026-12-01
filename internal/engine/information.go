@@ -628,6 +628,41 @@ func ApplyPermeation(silo *model.Silo, cfg InformationConfig) {
 			}
 		}
 	}
+	// 居民层渗透：已发布事实随时间在居民中继续传开，而不是停在发布时的 0.6。
+	// 通用机制（不区分路线）：对已公开登记、居民已持有的事实，按每月
+	// residentPermeationRate 向 residentPermeationCap 收敛；从 0.6 起约第
+	// 11 个月越过 0.75，18 月窗末约 0.78，稳定在 0.75 以上。只读
+	// PublicEvidence，不改发布动作写入的 0.6 初值。
+	// TODO(balance)：rate / cap 为开发期临时值，待 sim 校准。
+	const (
+		residentPermeationRate = 0.12
+		residentPermeationCap  = 0.80
+	)
+	if len(silo.PublicEvidence) == 0 {
+		return
+	}
+	published := make(map[string]bool, len(silo.PublicEvidence))
+	for _, rec := range silo.PublicEvidence {
+		published[rec.FactID] = true
+	}
+	for i := range silo.Residents {
+		resident := &silo.Residents[i]
+		if !resident.Alive || resident.Influence <= 0 {
+			continue
+		}
+		for j := range resident.Beliefs {
+			belief := &resident.Beliefs[j]
+			if !published[belief.FactID] || IsLeakFact(belief.FactID) || IsFactionFact(belief.FactID) {
+				continue
+			}
+			if belief.B < residentPermeationCap {
+				belief.B += (residentPermeationCap - belief.B) * residentPermeationRate
+				if belief.B > residentPermeationCap {
+					belief.B = residentPermeationCap
+				}
+			}
+		}
+	}
 }
 
 // MaturedFactCount 一个部门已完成渗透 (成熟) 的事实数——《共证》资格门

@@ -42,6 +42,32 @@ func matureStationBeliefsThroughRealMonths(station *model.Silo) {
 	}
 }
 
+// qualifyInformationResidents 给 fixture 补上居民接受层。《共证》解耦后，部门
+// 成熟事实只是结构门的一半；结局仲裁还要求 ≥ informationResidentAcceptShare
+// 的居民对 informationGateFactCount 条事实达到 B ≥ informationResidentAcceptB。
+// 居民门按 model.ALL_FRAGMENTS 统计，所以这里补的是真实事实 ID，而不是 fixture
+// 用来跑成熟的 a/b/c 占位事实。门槛保持生产值不变。
+func qualifyInformationResidents(station *model.Silo, facts ...string) {
+	if len(facts) == 0 {
+		for _, factID := range model.ALL_FRAGMENTS {
+			if engine.IsLeakFact(factID) || engine.IsFactionFact(factID) {
+				continue
+			}
+			facts = append(facts, factID)
+			if len(facts) >= informationGateFactCount {
+				break
+			}
+		}
+	}
+	beliefs := make([]model.FactBelief, 0, len(facts))
+	for _, fact := range facts {
+		beliefs = append(beliefs, model.FactBelief{FactID: fact, B: informationResidentAcceptB + 0.01})
+	}
+	station.Residents = append(station.Residents, model.Resident{
+		ID: 9001, Name: "Public fact accepted", Alive: true, Influence: 1, Beliefs: beliefs,
+	})
+}
+
 func TestWeightedEndingRecordsAllEntityKinds(t *testing.T) {
 	svc, station, _ := weightedEndingFixture("TIME")
 	// Qualify several candidates so every entity kind can score: destruction

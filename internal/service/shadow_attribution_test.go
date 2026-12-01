@@ -24,6 +24,7 @@ func TestPlayerShadowAttributionKeepsOutcome(t *testing.T) {
 		station.Professions = append(station.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	qualifyInformationResidents(station)
 
 	control := svc.resolveWeightedEnding(station, agent)
 	if control == nil || control.Selected != endingInformation {

@@ -291,6 +291,7 @@ func TestSpilloverSettlementLine(t *testing.T) {
 		station.Professions = append(station.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	qualifyInformationResidents(station)
 	station.SpilloverPrep.Deliveries = []model.SpilloverDelivery{
 		{Kind: model.SpilloverChannelITLine, TargetSilo: 3, Delivered: true, Quality: 0.8},
 		{Kind: model.SpilloverChannelITLine, TargetSilo: 3, Delivered: false, Quality: 0.8},

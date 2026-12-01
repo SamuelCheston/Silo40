@@ -740,6 +740,30 @@ func playPersonalRuleAcceptance(t *testing.T, seed int64, archetype string) *acc
 			if b := bestJudicial(); b >= 0.6 && b < 0.9 && svc.agent.ActionPoints >= 15 {
 				r.execute("investigate_dispatch", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "investigate_dispatch"})
 			}
+			// 两条腿验证（opt-in）：除 expose 外也走真实 publish_evidence 抬 E。
+			// 默认关闭，保持解耦线的基线；SILO40_PERSONAL_RULE_PUBLISH=1 时开启。
+			if os.Getenv("SILO40_PERSONAL_RULE_PUBLISH") != "" {
+				for _, fact := range []string{"Judicial_1", "Judicial_2"} {
+					b := 0.0
+					if belief := engine.BeliefFor(svc.agent, fact); belief != nil {
+						b = belief.B
+					}
+					if b >= 0.85 && !factVerified(svc.silo, fact) && svc.agent.ActionPoints >= 15 {
+						r.execute("verify_evidence", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "verify_evidence"})
+						break
+					}
+				}
+				for _, fact := range []string{"Judicial_1", "Judicial_2"} {
+					b := 0.0
+					if belief := engine.BeliefFor(svc.agent, fact); belief != nil {
+						b = belief.B
+					}
+					if b >= 0.85 && factVerified(svc.silo, fact) && !factPublished(svc.silo, fact) && svc.agent.ActionPoints >= 20 {
+						r.execute("publish_evidence", model.AgentAction{Type: model.ActionPlayerEvent, ActionID: "publish_evidence"})
+						break
+					}
+				}
+			}
 			// AP 放开后，曝光与配给不再争同一笔预算：曝光不吃供给，先按
 			// 3 个月节律尝试，再由配给兜底。这样 96 个月里能积累足够多次
 			// 忠诚/可用性侵蚀，把 W_eq 压到 30 以下；W ≤ 30 的门槛不变。

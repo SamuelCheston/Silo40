@@ -464,6 +464,17 @@ func clampUnitIdeology(v float64) float64 {
 // victory_check (JS 主路径 + Go 兜底) 从同一配置读取，Go/JS 不各写一份数字。
 var informationGateFactCount = engine.DefaultInformationConfig().GateFactCount
 
+// 《共证》解耦（ADR-0023）：完成要件不再由"玩家发布"直接满足。发布只改变
+// 公共领域知道什么（E/公开证据）；共证还要求事实在居民层被真正接受——
+// 至少 informationGateFactCount 个非泄漏事实在 ≥ informationResidentAcceptShare
+// 的居民中达到 B ≥ informationResidentAcceptB。单次发布只把居民推到 0.6，
+// 达不到 0.75；需要扩散（分享/公开/曝光叠加）才会被共同承认。
+// TODO(balance)：0.75 / 0.6 为开发期临时值，待 sim 校准。
+const (
+	informationResidentAcceptB     = 0.75
+	informationResidentAcceptShare = 0.6
+)
+
 // allDepartmentsHoldFragments is the local public-fact structural bridge,
 // reading permeation maturity after the time-permeation rework
 // (18-time-permeation §3.1): every department must hold at least
@@ -474,6 +485,8 @@ var informationGateFactCount = engine.DefaultInformationConfig().GateFactCount
 // a planning target (permeate all 27 slots ahead of settlement), not a
 // real-time juggling act (§3.4). The depth (3 facts) and the floor (QualRumor)
 // are unchanged; only the time dimension is added.
+//
+// 解耦后：部门渗透之外，还要求居民层真的接受（见 residentsAcceptFacts）。
 func allDepartmentsHoldFragments(station *model.Silo) bool {
 	if len(station.Professions) == 0 {
 		return false
@@ -483,7 +496,45 @@ func allDepartmentsHoldFragments(station *model.Silo) bool {
 			return false
 		}
 	}
-	return true
+	return residentsAcceptFacts(station, informationGateFactCount)
+}
+
+// residentsAcceptFacts 统计在 ≥ informationResidentAcceptShare 的居民中
+// B ≥ informationResidentAcceptB 的非泄漏事实数是否达到 need。
+func residentsAcceptFacts(station *model.Silo, need int) bool {
+	if need <= 0 || station == nil {
+		return false
+	}
+	total := 0
+	for i := range station.Residents {
+		r := &station.Residents[i]
+		if r.Alive && r.Influence > 0 {
+			total++
+		}
+	}
+	if total == 0 {
+		return false
+	}
+	accepted := 0
+	for _, factID := range model.ALL_FRAGMENTS {
+		if engine.IsLeakFact(factID) || engine.IsFactionFact(factID) {
+			continue
+		}
+		n := 0
+		for i := range station.Residents {
+			r := &station.Residents[i]
+			if !r.Alive || r.Influence <= 0 {
+				continue
+			}
+			if b := engine.BeliefIn(&r.Beliefs, factID); b != nil && b.B >= informationResidentAcceptB {
+				n++
+			}
+		}
+		if float64(n)/float64(total) >= informationResidentAcceptShare {
+			accepted++
+		}
+	}
+	return accepted >= need
 }
 
 // beliefCoverageFactCount 修复7：跨部门统计信念浓度达到分享地板的事实总数。

@@ -37,7 +37,9 @@ defineEvent({
           publicEvidenceRegister(fact, 1.0, 0.9),
           { type: "profession_belief_absorb", profession: "IT", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "IT") },
           { type: "profession_belief_absorb", profession: "Judicial", fragment: "leak:" + fact, source: "player", value: leakAbsorbed(ctx, fact, "Judicial") },
-          beliefObserve("departments", fact, 0.85),
+          // 《共证》解耦（ADR-0023）：发布只改变公共领域知道什么（公开证据 +
+          // 居民层听到），不再直接给全部门铺确信。共证的部门渗透必须来自
+          // 真实扩散；一次发布不能独立做完结局。
           beliefObserve("residents", fact, 0.6),
           allianceLoyaltyDelta("bailiff", -0.25),
           allianceLoyaltyDelta("it_internal", -0.15),

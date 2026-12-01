@@ -175,12 +175,33 @@ func TestBailiffEvidenceChainsLoadAndFlow(t *testing.T) {
 		t.Fatal("Judicial department missing")
 	}
 	jBelief := engine.BeliefIn(&judicial.Beliefs, "Judicial_1")
-	if jBelief == nil || jBelief.B < cfg.PactFactBelief {
-		t.Fatalf("publication must bring the Judicial layer over the pact-fact belief bar: %+v", jBelief)
+	// 解耦后发布只登记公开证据并把居民层抬到 0.6，不再给部门铺 0.85；司法部
+	// 自己的确信来自证据链与后续分享，不应被发布动作直接抬过契约门槛。
+	if jBelief != nil && jBelief.B >= cfg.PactFactBelief {
+		t.Fatalf("publication must not push the Judicial department over the pact-fact bar: %+v", jBelief)
+	}
+	seededResident := false
+	for i := range svc.silo.Residents {
+		resident := &svc.silo.Residents[i]
+		if !resident.Alive || resident.Influence <= 0 {
+			continue
+		}
+		if b := engine.BeliefIn(&resident.Beliefs, "Judicial_1"); b != nil && b.B > 0 {
+			seededResident = true
+			break
+		}
+	}
+	if !seededResident {
+		t.Fatal("publication must seed the resident layer with the published fact")
 	}
 
 	env := engine.ComputeInformationEnvironment(svc.silo)
-	if env.PublicEvidenceQ <= 0 || env.QualifyingFacts != 1 {
-		t.Fatalf("one published core fact must count once toward Q: %+v", env)
+	if env.PublicEvidenceQ <= 0 {
+		t.Fatalf("published core fact must contribute to Q: %+v", env)
+	}
+	// 部门层没有越过 0.85 时，公开记录还不能算作契约资格事实——这正是不再
+	// 由发布动作铺部门确信后的新语义。
+	if env.QualifyingFacts != 0 {
+		t.Fatalf("publication alone must not create a covenant-qualifying fact: %+v", env)
 	}
 }
