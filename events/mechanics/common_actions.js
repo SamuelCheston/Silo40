@@ -475,7 +475,11 @@ function applyGatherProbe(ctx, silent) {
       : alertness >= 0.3
         ? "对方起了疑心，话说到一半就停了。"
         : "线索断了，什么都没探到。";
-    const after = alertness < 1 ? "对方开始留意你了。" : "对方早就在防着你。";
+    // 失败回执必须明确写出“戒备上升”：这是 §4.2 的后果（不被怀疑、但动作有痕迹），
+    // 玩家要能读懂自己付出了什么代价。
+    const after = alertness < 1
+      ? "目标部门的戒备上升了，对方开始留意你了。"
+      : "目标部门的戒备上升了，对方早就在防着你。";
     const targetZh = deptLabel(target);
     return {
       mutations,
