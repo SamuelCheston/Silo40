@@ -65,7 +65,14 @@ export function VictoryScreen({ state, onRestart }: Props) {
     .sort((a, b) => b.value - a.value);
   const selectedScore = candidates.find((c) => c.id === selected)?.value;
   const runnerUp = candidates.find((c) => c.id !== selected);
-  const excluded = Object.entries(decision?.excluded || {}) as [string, string][];
+  const excludedDetails = decision?.excluded_details;
+  const excluded: [string, string][] =
+    excludedDetails && typeof excludedDetails === 'object' && Object.keys(excludedDetails).length > 0
+      ? Object.entries(excludedDetails).map(([id, detail]: [string, Raw]) => [
+          id,
+          String(detail?.text || ''),
+        ])
+      : (Object.entries(decision?.excluded || {}) as [string, string][]);
   const share = decision?.score_share?.[selected];
   const contributors: Raw[] = (decision?.contributions || [])
     .filter((c: Raw) => Number(c?.scores?.[selected] || 0) > 0.05)
@@ -75,6 +82,10 @@ export function VictoryScreen({ state, onRestart }: Props) {
     .map(([id, count]) => ({ id, count: Number(count || 0) }))
     .sort((a, b) => b.count - a.count);
   const narrative = state?.ending_narrative ? String(state.ending_narrative) : '';
+  const showNarrative =
+    Boolean(narrative) &&
+    narrative !== String(victory?.description || '') &&
+    !String(victory?.description || '').includes(narrative);
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="结局">
@@ -173,7 +184,7 @@ export function VictoryScreen({ state, onRestart }: Props) {
             </div>
           )}
 
-          {narrative && (
+          {showNarrative && (
             <div className="ending-block">
               <h3>引擎旁白</h3>
               <p className="body">{narrative}</p>

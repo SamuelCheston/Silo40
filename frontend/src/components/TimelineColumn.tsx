@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Raw, TimelineItem, Tone } from '../game/types';
 import { professionLabel } from '../logic/labels';
 
@@ -15,9 +15,17 @@ interface Props {
   issued: IssuedInstruction[];
   queued: TimelineItem[];
   pending: Raw | null;
+  resolved: Raw | null;
+  resolvedLoading: boolean;
+  onLoadResolved: () => void;
   rumors: TimelineItem[];
   history: Raw[];
   monthKey: string;
+  historyHasMore: boolean;
+  historyExpanded: boolean;
+  historyLoading: boolean;
+  onLoadMoreHistory: () => void;
+  onLoadAllHistory: () => void;
   suspicion: number;
   busy: boolean;
   clientKind: 'engine' | 'debug';
@@ -33,9 +41,17 @@ export function TimelineColumn({
   issued,
   queued,
   pending,
+  resolved,
+  resolvedLoading,
+  onLoadResolved,
   rumors,
   history,
   monthKey,
+  historyHasMore,
+  historyExpanded,
+  historyLoading,
+  onLoadMoreHistory,
+  onLoadAllHistory,
   suspicion,
   busy,
   clientKind,
@@ -77,10 +93,16 @@ export function TimelineColumn({
     }
     return [...groups.values()].sort((a, b) => a.remaining - b.remaining);
   }, [activeItems]);
-  const resolvedItems = useMemo(
-    () => items.filter((i: Raw) => !ACTIVE_STATUS.has(String(i.status))),
-    [items],
+  const resolvedItems = useMemo<Raw[]>(
+    () => (resolved?.items || []).filter((i: Raw) => !ACTIVE_STATUS.has(String(i.status))),
+    [resolved],
   );
+  // 引擎默认只回未结算项；resolved_count 是过滤前的权威总数，不靠前端累计。
+  const resolvedCount = Number(pending?.resolved_count || 0);
+  // 换月后 App 会清掉已载入的历史；面板跟着收起，避免显示成“没有已结算”。
+  useEffect(() => {
+    if (!resolved && !resolvedLoading && resolvedOpen) setResolvedOpen(false);
+  }, [resolved, resolvedLoading, resolvedOpen]);
   // 同一条后果会在不同楼层/地堡各排一次；按标题合并，避免右栏变成计数墙。
   const resolvedGroups = useMemo(() => {
     const groups = new Map<
@@ -133,7 +155,7 @@ export function TimelineColumn({
       return map.get(id) || '';
     };
   }, [history]);
-  const recentEvents = useMemo(() => (history || []).slice(0, 6), [history]);
+  const recentEvents = useMemo(() => history || [], [history]);
 
   return (
     <aside className="panel future" aria-label="后果时间轴">
@@ -214,28 +236,29 @@ export function TimelineColumn({
               </div>
             );
           })}
-        {hasPending && resolvedItems.length > 0 && (
+        {hasPending && resolvedCount > 0 && (
           <div className="tl-resolved" data-testid="resolved-consequences">
             <button
               className="tl-resolved-toggle"
-              onClick={() => setResolvedOpen((v) => !v)}
+              onClick={() => {
+                if (!resolvedOpen) onLoadResolved();
+                setResolvedOpen((v) => !v);
+              }}
               data-testid="resolved-toggle"
             >
               <span>
-                已结算 {resolvedItems.length} 条 · {resolvedGroups.length} 类
+                已结算 {resolvedCount} 条
+                {resolvedOpen && resolved ? ` · 已载入 ${resolvedItems.length}` : ''}
                 {resolvedThisMonth > 0 ? ` · 本月 ${resolvedThisMonth} 条` : ''}
               </span>
-              <b>{resolvedOpen ? '收起' : '展开'}</b>
+              <b>{resolvedLoading ? '读取中…' : resolvedOpen ? '收起' : '查看最近 12 月'}</b>
             </button>
-            {!resolvedOpen && resolvedGroups.length > 0 && (
-              <div className="d tl-resolved-peek">
-                最近：{resolvedGroups
-                  .slice(0, 3)
-                  .map((g) => `${g.title}${g.count > 1 ? ` ×${g.count}` : ''}`)
-                  .join(' · ')}
-              </div>
+            {resolvedOpen && resolvedLoading && <div className="d">正在向引擎读取已结算历史…</div>}
+            {resolvedOpen && !resolvedLoading && resolvedGroups.length === 0 && (
+              <div className="d">最近 12 个月没有已结算条目。</div>
             )}
             {resolvedOpen &&
+              !resolvedLoading &&
               resolvedGroups.map((g) => (
                 <div className={`tl-item ${g.tone}`} key={`resolved-${g.title}`}>
                   <div className="t">
@@ -265,24 +288,45 @@ export function TimelineColumn({
         <h3>最近发生</h3>
         <div className="box-note">
           {recentEvents.length > 0
-            ? '按月倒序；「你的分享」「你的行动后续」之后出现的传言与排期，就是外部反应。'
+            ? '按月倒序；「你的分享」「你的行动后续」之后出现的传言与排期，就是外部反应。可继续往前翻。'
             : '事件历史暂不可用；不会用本地推算替代。'}
         </div>
         {recentEvents.length === 0 && <div className="empty">还没有可读的事件记录。</div>}
-        {recentEvents.map((ev: Raw, i: number) => (
-          <div className={`tl-item feed ${eventTone(String(ev?.category || ''))}`} key={`${ev?.year}-${ev?.month}-${ev?.event_id}-${i}`}>
-            <div className="t">
-              <span className="tl-when">
-                {ev?.year} 年 {ev?.month} 月
-              </span>
-              {String(ev?.title || ev?.event_id || '未命名事件')}
+        <div className="world-feed-list">
+          {recentEvents.map((ev: Raw, i: number) => (
+            <div className={`tl-item feed ${eventTone(String(ev?.category || ''))}`} key={`${ev?.year}-${ev?.month}-${ev?.event_id}-${i}`}>
+              <div className="t">
+                <span className="tl-when">
+                  {ev?.year} 年 {ev?.month} 月
+                </span>
+                {String(ev?.title || ev?.event_id || '未命名事件')}
+              </div>
+              <div className="d">
+                {sourceLabel(String(ev?.source || ''))}
+                {ev?.description ? ` · ${String(ev.description)}` : ''}
+              </div>
             </div>
-            <div className="d">
-              {sourceLabel(String(ev?.source || ''))}
-              {ev?.description ? ` · ${String(ev.description)}` : ''}
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
+        {historyHasMore ? (
+          <button
+            className="tl-more"
+            onClick={onLoadMoreHistory}
+            disabled={historyLoading}
+            data-testid="load-more-history"
+          >
+            {historyLoading ? '读取中…' : '再往前看 12 条'}
+          </button>
+        ) : !historyExpanded && recentEvents.length > 0 ? (
+          <button
+            className="tl-more"
+            onClick={onLoadAllHistory}
+            disabled={historyLoading}
+            data-testid="load-all-history"
+          >
+            {historyLoading ? '读取中…' : '一次取回更多记录'}
+          </button>
+        ) : null}
       </div>
 
       <div className="box">

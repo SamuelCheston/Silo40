@@ -194,16 +194,19 @@ export function buildSeats(state: Raw, occupancy: Record<string, string>): SeatV
   return (state?.silo?.professions || []).map((p: Raw) => {
     const cover = coverage.get(String(p.name));
     // 公开快照的 professions[].beliefs 可能不下发；优先用引擎新补的
-    // information_progress.departments[].facts（带标题、成熟、剩余渗透月）。
+    // information_progress.departments[].facts（部门信念层，含 kind/渗透月）。
     const detailed: Raw[] = cover?.facts || [];
     const facts =
       detailed.length > 0
         ? detailed.map((f: Raw) => ({
             factId: String(f.fact_id || ''),
+            kind: f.kind ? String(f.kind) : undefined,
+            displayTitle: f.display_title ? String(f.display_title) : undefined,
             title: f.title ? String(f.title) : undefined,
             b: Number(f.b || 0),
             matured: Boolean(f.matured),
             shareable: Boolean(f.shareable),
+            permeating: Boolean(f.permeating),
             monthsLeft: Number(f.months_left || 0),
             leak: Boolean(f.leak),
             faction: Boolean(f.faction),
@@ -212,6 +215,7 @@ export function buildSeats(state: Raw, occupancy: Record<string, string>): SeatV
             .filter((b: Raw) => Number(b?.b || 0) > 0)
             .map((b: Raw) => ({
               factId: String(b.fact_id),
+              kind: 'normal',
               b: Number(b.b || 0),
               matured: Boolean(b.matured),
             }))
@@ -284,20 +288,39 @@ function targetChoices(
 }
 
 function fragmentChoices(state: Raw, library: Map<string, Raw>, knownOnly: boolean): FragmentChoice[] {
-  const agent = state?.agent || {};
-  const known = new Set<string>(agent.known_fragments || []);
-  const beliefs = new Map<string, number>();
-  for (const b of agent.beliefs || []) beliefs.set(String(b.fact_id), Number(b.b || 0));
+  const playerFacts: Raw[] = state?.information_progress?.player_facts || [];
+  const known = new Set<string>();
   const out: FragmentChoice[] = [];
-  for (const id of known) {
-    const b = beliefs.get(id);
-    out.push({
-      id,
-      label: String(library.get(id)?.title || id),
-      b,
-      shareable: typeof b === 'number' && b >= SHARE_FLOOR,
-      fake: false,
-    });
+  if (playerFacts.length > 0) {
+    // 玩家材料账本与 Share Info 的资格同源；不再从 known_fragments 反推。
+    for (const f of playerFacts) {
+      const id = String(f?.fact_id || '');
+      if (!id) continue;
+      known.add(id);
+      out.push({
+        id,
+        label: String(f.display_title || library.get(id)?.title || id),
+        b: Number(f.b ?? f.belief ?? 0),
+        shareable: Boolean(f.shareable),
+        fake: false,
+      });
+    }
+  } else {
+    const agent = state?.agent || {};
+    const beliefs = new Map<string, number>();
+    for (const b of agent.beliefs || []) beliefs.set(String(b.fact_id), Number(b.b || 0));
+    for (const id of agent.known_fragments || []) {
+      const factId = String(id);
+      known.add(factId);
+      const b = beliefs.get(factId);
+      out.push({
+        id: factId,
+        label: String(library.get(factId)?.title || factId),
+        b,
+        shareable: typeof b === 'number' && b >= SHARE_FLOOR,
+        fake: false,
+      });
+    }
   }
   if (!knownOnly) {
     for (const [id, meta] of library) {
@@ -427,11 +450,16 @@ function makeBuildCtx(
   for (const id of allFragments) {
     if (!libraryWithAll.has(id)) libraryWithAll.set(id, { id, title: id });
   }
+  const playerFactIds = (state?.information_progress?.player_facts || [])
+    .map((f: Raw) => String(f?.fact_id || ''))
+    .filter(Boolean);
   return {
     state,
     occupancy,
     library: libraryWithAll,
-    knownIds: new Set<string>(state?.agent?.known_fragments || []),
+    knownIds: new Set<string>(
+      playerFactIds.length > 0 ? playerFactIds : state?.agent?.known_fragments || [],
+    ),
     knownOnly: allFragments.length === 0,
   };
 }
@@ -470,14 +498,22 @@ export function buildAgenda(
       .sort((a, b) => Number(a.alertness || 0) - Number(b.alertness || 0))[0];
 
   const agent = state?.agent || {};
-  const beliefs = new Map<string, number>();
-  for (const b of agent.beliefs || []) beliefs.set(String(b.fact_id), Number(b.b || 0));
-  const shareable = (agent.known_fragments || [])
-    .map((id: string) => ({ id: String(id), b: Number(beliefs.get(String(id)) || 0) }))
-    .filter((x: { b: number }) => x.b >= SHARE_FLOOR)
+  const playerFacts: Raw[] = state?.information_progress?.player_facts || [];
+  const shareable = playerFacts
+    .filter((f: Raw) => Boolean(f?.shareable))
+    .map((f: Raw) => ({
+      id: String(f.fact_id || ''),
+      b: Number(f.belief || 0),
+      title: String(f.display_title || ''),
+    }))
     .sort((a: { b: number }, b: { b: number }) => b.b - a.b);
+  const shareableCount =
+    state?.information_progress?.shareable_fact_count !== undefined
+      ? Number(state.information_progress.shareable_fact_count)
+      : shareable.length;
   const strongest = shareable[0];
-  const factTitle = (id: string) => String(ctx.library.get(id)?.title || '一份材料');
+  const factTitle = (id: string) =>
+    String(shareable.find((f: Raw) => f.id === id)?.title || ctx.library.get(id)?.title || '一份材料');
   const gather = actions.find((a) => a.action_type === 'GATHER_INFO');
   const share = actions.find((a) => a.action_type === 'SHARE_INFO');
   const build = actions.find((a) => a.action_type === 'BUILD_CONNECTION');
@@ -599,18 +635,18 @@ export function buildAgenda(
   const suspicion = Number(agent.suspicion_level || 0);
   const topAlertValue = Number(topAlert?.alertness || 0);
   const peopleTitle =
-    shareable.length > 0
-      ? `手里有 ${shareable.length} 份够格材料`
+    shareableCount > 0
+      ? `手里有 ${shareableCount} 份够格材料`
       : topAlert && topAlertValue >= 0.15
         ? `${deptLabel(topAlert)}开始留意你`
         : '还没人认真盯你';
   const peopleNote = `最高戒备 ${topAlert ? `${deptLabel(topAlert)} ${fmtB(topAlertValue)}` : '无'} · 你的怀疑 ${fmtB(
     suspicion,
-  )} · 可离手材料 ${shareable.length} 份${
-    strongest ? `（最强「${factTitle(strongest.id)}」确信 ${fmtB(strongest.b)}）` : ''
+  )} · 可离手材料 ${shareableCount} 份${
+    strongest ? `（最强「${strongest.title || factTitle(strongest.id)}」确信 ${fmtB(strongest.b)}）` : ''
   }。`;
   const peopleOptions: OptionView[] = [];
-  if (shareable.length > 0 && share && safe1) {
+  if (shareableCount > 0 && share && safe1) {
     peopleOptions.push(
       makeOption(ctx, 'people', share, {
         label: `把「${factTitle(strongest.id)}」交给${deptLabel(safe1)}`,
@@ -672,7 +708,7 @@ export function buildAgenda(
       severity:
         suspicion >= 0.6 || topAlertValue >= 0.5
           ? 'bad'
-          : shareable.length > 0 || topAlertValue >= 0.15
+          : shareableCount > 0 || topAlertValue >= 0.15
             ? 'warn'
             : 'ok',
       options: [...peopleOptions.slice(0, 3), deferOption('people')],

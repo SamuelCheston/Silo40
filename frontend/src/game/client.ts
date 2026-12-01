@@ -70,7 +70,11 @@ const wailsClient: GameClient = {
   executeAction: (action: Raw) => wails.ExecuteAction(action as never) as Promise<Raw>,
   passTime: (months: number) => wails.PassTime(months) as Promise<Raw>,
   getEventHistory: (limit: number) => wails.GetEventHistory(limit) as Promise<Raw>,
+  getEventHistoryBefore: (limit: number, beforeEventID: number) =>
+    wails.GetEventHistoryBefore(limit, beforeEventID) as Promise<Raw>,
   getPendingConsequences: async () => (await wails.GetPendingConsequences()) as Raw,
+  getPendingConsequencesFiltered: async (filter) =>
+    (await wails.GetPendingConsequencesFiltered(filter as never)) as Raw,
   getAgendaView: async () => (await wails.GetAgendaView()) as Raw,
   getAllFragments: () => wails.GetAllFragments(),
   getFragmentLibrary: () => wails.GetFragmentLibrary() as Promise<Raw[]>,
@@ -95,7 +99,20 @@ function makeDebugClient(base: string): GameClient {
         body: JSON.stringify({ months }),
       }),
     getEventHistory: (limit) => httpJSON<Raw>(base, `/debug/game/events?limit=${limit}`),
+    getEventHistoryBefore: (limit, beforeEventID) =>
+      httpJSON<Raw>(base, `/debug/game/events?limit=${limit}&before_event_id=${beforeEventID}`),
     getPendingConsequences: () => httpJSON<Raw>(base, '/debug/game/pending-consequences'),
+    getPendingConsequencesFiltered: (filter) => {
+      const query = new URLSearchParams();
+      if (filter.include_resolved) query.set('include_resolved', 'true');
+      if (filter.since_year) query.set('since_year', String(filter.since_year));
+      if (filter.since_month) query.set('since_month', String(filter.since_month));
+      const suffix = query.toString();
+      return httpJSON<Raw>(
+        base,
+        `/debug/game/pending-consequences${suffix ? `?${suffix}` : ''}`,
+      );
+    },
     getAgendaView: () => httpJSON<Raw>(base, '/debug/game/agenda'),
     // 调试端点没有全量碎片库；分享面板只列玩家已知材料，不伪造未核实列表。
     getAllFragments: async () => [],

@@ -27,6 +27,14 @@ export function TopBar({
   const seed = state?.world?.seed;
   const place = state?.silo?.name || '驻地';
   const archetype = state?.silo?.archetype;
+  const horizon = state?.ending_horizon;
+  const horizonMonths = Number(horizon?.months_to_horizon ?? -1);
+  const showHorizon =
+    Boolean(horizon) &&
+    String(horizon.ending_horizon_source || 'none') !== 'none' &&
+    String(horizon.ending_horizon_source || '') !== 'resolved' &&
+    horizonMonths >= 0 &&
+    !state?.silo?.victory_status;
   return (
     <header className="topbar">
       <div className="datename">
@@ -34,6 +42,18 @@ export function TopBar({
         <span className="place">{place}</span>
         {archetype ? <span className="arch">{archetypeLabel(String(archetype))}</span> : null}
         {typeof seed === 'number' ? <span className="seed">种子 {seed}</span> : null}
+        {showHorizon ? (
+          <span
+            className={`horizon ${horizon.ending_horizon_source || 'warn'}`}
+            title={String(horizon.ending_horizon_label || '')}
+            data-testid="ending-horizon"
+          >
+            {horizonMonths > 0
+              ? `还剩 ${horizonMonths} 月自然收束`
+              : '本月可能自然收束'}
+            {horizon.ending_horizon_estimated ? '（估算）' : ''}
+          </span>
+        ) : null}
       </div>
 
       <div className="meters">

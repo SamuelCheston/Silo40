@@ -28,7 +28,13 @@ export interface GameClient {
   executeAction(action: Raw): Promise<Raw>;
   passTime(months: number): Promise<Raw>;
   getEventHistory(limit: number): Promise<Raw>;
+  getEventHistoryBefore(limit: number, beforeEventID: number): Promise<Raw>;
   getPendingConsequences(): Promise<Raw>;
+  getPendingConsequencesFiltered(filter: {
+    include_resolved?: boolean;
+    since_year?: number;
+    since_month?: number;
+  }): Promise<Raw>;
   getAgendaView(): Promise<Raw>;
   getAllFragments(): Promise<string[]>;
   getFragmentLibrary(): Promise<Raw[]>;
@@ -65,10 +71,13 @@ export interface SeatView {
   matured: number;
   facts: {
     factId: string;
+    kind?: string;
+    displayTitle?: string;
     title?: string;
     b: number;
     matured: boolean;
     shareable?: boolean;
+    permeating?: boolean;
     monthsLeft?: number;
     leak?: boolean;
     faction?: boolean;
@@ -147,6 +156,7 @@ export interface Receipt {
   message: string;
   deltas: ReceiptDelta[];
   stories: { title: string; silo?: string; category?: string; description?: string }[];
+  spawnedCount?: number;
   timeAdvanced?: string;
 }
 

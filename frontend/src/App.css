@@ -61,6 +61,13 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .datename .place { color: var(--ink-dim); font-size: 12px; letter-spacing: 1px; }
 .datename .arch { color: var(--amber); border: 1px solid var(--amber); border-radius: 3px; padding: 0 6px; font-size: 11px; }
 .datename .seed { color: var(--ink-faint); font-size: 11px; letter-spacing: 1px; }
+.datename .horizon {
+  color: var(--ink-dim); border: 1px dashed #454c56; border-radius: 3px;
+  padding: 0 6px; font-size: 11px; white-space: nowrap;
+}
+.datename .horizon.resource_depletion { color: var(--amber); border-color: var(--amber); }
+.datename .horizon.reset_execution { color: var(--red); border-color: var(--red); }
+.datename .horizon.permeation_maturity { color: var(--teal); border-color: var(--teal); }
 
 .meters { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-left: auto; align-items: end; }
 .meter { min-width: 104px; }
@@ -254,6 +261,11 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .receipt-head b { color: var(--ink); }
 .receipt-head span { color: var(--ink-faint); font-size: 10.5px; }
 .receipt-msg { font-size: 12px; color: var(--ink-dim); margin-top: 3px; }
+.receipt-spawned {
+  margin-top: 5px; padding: 4px 7px; border-radius: 3px;
+  background: rgba(210, 165, 90, 0.08); border: 1px solid rgba(210, 165, 90, 0.35);
+  color: var(--amber); font-size: 10.5px; line-height: 1.45;
+}
 .deltas { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; }
 .delta { font-size: 10.5px; color: var(--ink-dim); }
 .delta b { color: var(--ink); }
@@ -328,6 +340,31 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
   margin-left: 6px; font-size: 9.5px; letter-spacing: 0.5px;
   color: var(--ink-faint); border: 1px solid #333a44; border-radius: 2px; padding: 1px 4px;
 }
+.changed-tag {
+  margin-left: 6px; font-size: 9.5px; letter-spacing: 0.5px;
+  color: var(--amber); border: 1px solid rgba(210, 165, 90, 0.5); border-radius: 2px; padding: 1px 4px;
+}
+.player-materials {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px;
+  margin: 0 0 9px; padding: 6px 9px; border-radius: 4px;
+  background: rgba(120, 130, 145, 0.06); border: 1px solid #262c34;
+  font-size: 10.5px; color: var(--ink-faint);
+}
+.player-materials .pm-head { letter-spacing: 1px; color: var(--ink-dim); }
+.player-materials .pm-count { color: var(--ink); }
+.player-materials .pm-count.ok { color: var(--amber); }
+.player-materials .pm-count.flat { color: var(--ink-faint); }
+.player-materials .pm-fact { color: var(--ink-dim); }
+.tl-more {
+  width: 100%; margin-top: 6px; padding: 4px 0; background: transparent;
+  border: 1px dashed #333a44; border-radius: 3px; color: var(--ink-faint);
+  font-size: 10.5px; cursor: pointer;
+}
+.world-feed-list { max-height: 340px; overflow-y: auto; padding-right: 2px; }
+.world-feed-list::-webkit-scrollbar { width: 6px; }
+.world-feed-list::-webkit-scrollbar-thumb { background: #2c333c; border-radius: 3px; }
+.tl-more:hover:not(:disabled) { color: var(--ink); border-color: #454c56; }
+.tl-more:disabled { opacity: 0.6; cursor: default; }
 .endbox { background: var(--panel-2); }.endbtn {
   width: 100%; padding: 10px 12px;
   background: var(--amber); color: #16130d; border: 0; border-radius: 4px;
