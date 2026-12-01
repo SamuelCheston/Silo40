@@ -363,3 +363,11 @@ B 持续下滑，账本按局去重计“一局几个事件”。一局平均中
 - **G3**：`TestSilentProbeInformationEndingMatrix` 扩到三原型 × 两枚种子（bedrock 2401/2402、famine 2404/2405、rift 2424/2425），六局全部在 125-03 结算 INFORMATION；`TestSilentProbeInformationRouteDeterministic` 同种子双跑逐字段一致。荒年那条约 400 行的“逐字复刻无声探查路线”已删除，统一由矩阵覆盖，不再有第二份实现。
 - **G4**：T1-3 新开关系冷却给“往来变慢”，T3-1b 地点/档案复核给“旧门禁”“职务复核”；同月同部门命中 T3-2 时让位，同源不重复。见 `TestT13RelationCoolingHasDirectStory`、`TestT31bIdentityBindingHasDirectStories`。
 - **G7**：出发结算把既有实体交接信道上的包裹交给逃出群体——`EscapeGroup.CarriedPackage`、一条已送达实体交接账、信道使用 +1、组织侧暴露 +一次；不追加 `OutboundSignals`（不自动双算外溢触达），堡内包裹归零。零值安全、不升存档版本、同状态双跑一致。见 `TestEscapeGroupCarriesSpilloverPackage`。
+
+### 12.7 分享的延迟排期样本
+
+内容侧确认：`action_share_info` 原先只产出即时效果（`actor_metric_delta` / `profession_belief_absorb` / `cohort_ideology_delta_all` / `faction_rumor_piggyback`），所有挂在 `eventTriggered("player_action","action_share_info")` 的事件都没有 `schedule_event`，所以“分享之后世界怎么反应”没有延迟链。已补一个真实样本，不是测试夹具：
+
+- `share_echo_rule`：监听分享完成键，只在最近一次分享后的 2 个月窗口内排期（`scheduleEvent("share_echo_settles", 2)`），`REPEATABLE`、6 个月冷却。
+- `share_echo_settles`：scheduled-only 结算节点，`canTrigger` 恒 false，延迟到期后应用 `dept_tension +0.005`、全员 `panic_value +0.002`（`TODO(balance)`）；走廊里的说法被换了个人讲，世界留下轻微但真实的回声。
+- 回归：`TestShareSchedulesDelayedEcho` 用真实 `Gather → Share → PassTime(4)` 驱动，断言规则节点与 scheduled-only 节点都点火。
