@@ -621,11 +621,13 @@ SILO40_ESCAPE_NO_INCITE=1 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-noincite.json g
 | 零输入原型 seed 2801 | 130-02 加权仲裁 | bedrock 249 / rift 479 / famine 497 月，全部 `FRACTURE` |
 | 58 条记录 sweep（默认基础维护） | 21 `REBELLION` / 11 `FRACTURE` / 26 `TIME` | **21 `REBELLION` / 37 `FRACTURE` / 0 `TIME`**，58/58 结算，最晚 157 月 |
 
+> 上表 58 局为 `877db83` 基线（L2 内容合并前）。L2 合入后的最新分布以 §10.2.4 的 `dd2adb0` 读数为准（24 `REBELLION` / 34 `FRACTURE` / 0 `TIME`）。
+
 **十条结局逐条：**
 
 - 仍可达（真实新局证据）：`INFORMATION`（125-03 三档）、`REBELLION`（三档 + 21/58）、`RULE_OF_LAW`（127-04 三档）、`PERSONAL_RULE`（三档）、`RESET`（三档）、`FRACTURE`（三档）、`DEATH`（125-01 / 129-01 / 128-11）、`AGENT_COMPROMISED`（123-09 / 128-01 / 126-07）。
 - **`TIME` 不再可达**：资格仍读 `Silo1Destroyed` + 覆灭前夕开放快照，但没有稳定事实来源；只有 1 号全模拟自己走到本地 DEATH 并被 peer-sync 镜像时才可能成立。原 TIME 路线实测：bedrock 在 131-09 被《除名》收束，rift/famine 到 138-07 仍未结算且 `Silo1Destroyed=false`。仲裁/加权语义仍由 fixture 级测试覆盖。
-- **`EXCLUSIONIST` 失去默认来路**：旧默认来自「1 号覆灭恒真」；移除后只剩「封闭秩序主导」这一条资格，且仍需其他线成功请求仲裁才会入池。58 sweep 0/58、无操作 0/5，暂无真实新局证据，标注为**可达性未证明**。
+- **`EXCLUSIONIST` 已补上真实来路（玩家主动）**：旧默认来自「1 号覆灭恒真」；现在由 `MAYOR_ALLY_BYPASS → mayor_bypass_drift → Silo.PublicOrderVacuum + 封闭秩序主导` 触发一次加权评估。真实新局实测 seed 4611 于 122-12 结算，pool=`[EXCLUSIONIST]`。这是一条主动选择的失败线，不读任何日历；无操作局没有这条事实，仍走《断层》。58 sweep 不执行该动作，因此仍 0/58。
 
 **权重**：`weighted_endings.go` 未改任何权重；变化的是候选池结构——TIME 的权重变为惰性，EXCLUSIONIST 失去兜底资格。其余八线不受影响。
 
@@ -673,6 +675,10 @@ SILO40_LONG_HORIZON=1 SILO40_ENDING_SEEDS=5 SILO40_ENDING_CAP_MONTHS=1200 \
 GOGC=50 GOMEMLIMIT=4GiB \
   go test ./internal/service -run '^TestLongHorizonEndingCensusClickAll$' -count=1 -p 1 -timeout 120m -v
 ```
+
+**TIME 恢复条件（当前不可达，不用 fixture 冒充）**：将来必须出现一条非日历的 1 号覆灭/失能事实来源（如证据外溢导致 1 号内部失序，或可反制 1 号的反击链），且该事实仍走同一 `PreFallSnapshot` 思潮闸、JS/Go 两条判据同步、并通过真实新局验收；不得用新年份窗口或写死锚点替代。
+
+**语义孤儿处置**：`pre_fall_choice` / `pre_fall_echo` 标记为 dead content（触发条件去掉写死年份/截止月，`canTrigger` 恒 false，内容保留档案，不再参与流程）；`silo1_fallout` 保留，仍随 1 号本地 DEATH 的 `silo1_destroyed` 偶发触发。详见 31 号研究 §11.5。
 
 ## 11. 明确不做
 

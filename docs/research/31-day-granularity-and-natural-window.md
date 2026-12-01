@@ -489,7 +489,7 @@ GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
 | `REBELLION` | **可达** | `TestRebellionLinePlayableFromNewGame` 三档 + 58 sweep 21/58 |
 | `RULE_OF_LAW` | **可达** | `TestRuleOfLawLinePlayableFromNewGame` 三档 127-04 |
 | `PERSONAL_RULE` | **可达** | `TestPersonalRuleLinePlayableFromNewGame` 三档 |
-| `EXCLUSIONIST` | **不再有默认来路，可达性未证明** | 旧默认来自「1 号覆灭恒真」；移除后只能靠封闭秩序主导 + 其他线成功请求仲裁。58 sweep 0/58、无操作局 0/5，未取到真实新局证据 |
+| `EXCLUSIONIST` | **可达（玩家主动路径）** | 新增真实来路：`MAYOR_ALLY_BYPASS` → 6 月后 `mayor_bypass_drift` 点火 → `public_order_vacuum` + 封闭秩序主导 → `victory_check` 请求仲裁。真实新局实测 122-12 结算，pool=`[EXCLUSIONIST]`（`TestExclusionistReachableViaMayorBypass`）。无操作局没有这条事实，所以 0/5；58 sweep 不执行该动作，仍 0/58 |
 | `RESET` | **可达** | `TestResetEndingPlayableFromNewGame` 三档 |
 | `FRACTURE` | **可达** | `TestFractureEndingPlayableFromNewGame` 三档；移除后成为无操作局的自然收束 |
 | `DEATH` | **可达** | `TestDeathPhysicalStrikePlayableFromNewGame` 125-01 / 129-01 / 128-11 |
@@ -498,7 +498,27 @@ GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
 
 **权重是否失真**：`weighted_endings.go` 的权重一个未改。变化的是候选池结构——`TIME` 失去唯一的稳定事实来源，其权重变成惰性；`EXCLUSIONIST` 失去「1 号覆灭恒真」的兜底资格，只剩封闭秩序主导这一条。其余八线的资格与权重未受影响。
 
-### 11.5 结论
+### 11.5 两条线的合法来路与孤儿处置（2026-12-02 第二轮）
+
+**《深闭》EXCLUSIONIST 已有真实来路（不使用日历）：**
+- 玩家执行 `MAYOR_ALLY_BYPASS`（需先完成 `legitimacy_survey` 门槛），6 个月后内容事件 `mayor_bypass_drift` 在真实链条上点火；服务端把这条内容事实映射成 `Silo.PublicOrderVacuum`。
+- JS 主路径与 Go 兜底 `victory_check` 同口径读取 `public_order_vacuum` + 人口加权 `loyalty > pro_foreign`，满足才请求一次统一加权仲裁；资格不足则模拟继续（G9）。
+- 真实新局实测（seed 4611）：动作链 `Gather(Mayor) → 3×BuildConnection(Mayor) → LEGITIMACY_SURVEY → MAYOR_ALLY_BYPASS`，122-12 结算 `EXCLUSIONIST`，候选择池 `[EXCLUSIONIST]`。这不是 fixture：门槛、动作、内容链与结局资格都由真实流程产生。
+- 代价：这是一条**主动选择**的失败线（绕过唯一能公开承接秩序的人），不是零输入默认收束；无操作局仍走《断层》。
+
+**《无人裁决》TIME 仍不可达，登记为结构性缺口：**
+- 现有机制里唯一还能置 `Silo1Destroyed` 的是 1 号全模拟自己走到本地 DEATH；其 `SafeguardRisk` 被黑箱封顶 0.95，玩家也没有任何能损伤 1 号的通道，实测 1200 月内不发生。
+- 因此 TIME 的资格（`Silo1Destroyed` + 覆灭前夕开放快照）保留，但可玩新局没有稳定来路；`TestTimeLineUnreachableAfterAnchorRemoval` 继续钉住这一点，不使用 fixture 冒充可达。
+- 将来若要恢复，必须满足：① 有一条**非日历**的 1 号覆灭/失能事实来源（例如玩家把证据外溢进 1 号导致其内部失序，或一条可反制 1 号的反击链）；② 该事实成立时仍走同一 `PreFallSnapshot` 思潮闸；③ 同步 JS/Go 两条判据并补真实新局验收。**不能**用新的年份窗口或写死锚点替代。
+
+**三个语义孤儿的处置：**
+| 内容 | 处置 | 理由 |
+| --- | --- | --- |
+| `special:pre_fall_choice` | **dead content**：移除写死年份/截止月，`canTrigger` 恒 false，文件与三选一保留为档案 | 它只在"覆灭前夕"成立；TIME 无稳定来路，接不上任何真实事实 |
+| `special:pre_fall_echo` | **dead content**：`canTrigger` 恒 false，分支结算代码保留 | 上游 `pre_fall_choice` 不会解锁三个动作，回声没有前夜 |
+| `special:silo1_fallout` | **保留**（不是 dead） | `silo1_destroyed` 仍可由 1 号本地 DEATH 镜像产生；只是偶发，不再有日历来源 |
+
+### 11.6 结论
 
 1. 移除锚点后**没有出现永不结束的沙盒**：无操作与零输入原型都在实测月数内自然收束。
 2. 自然收束是《断层》：没有外力时钟时，维生与叛乱的既有压力成为事实上的收束机制；它不是新写的窗口，也没有新增任何锚点。
