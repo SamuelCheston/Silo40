@@ -697,7 +697,19 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 				missing += fmt.Sprintf("%s=%d ", prof.Name, mc)
 			}
 		}
-		decision.Excluded[endingInformation] = "跨部门公共事实未成立（部门成熟证据不足: " + missing + ") " + fmt.Sprintf("gate=%d", informationGateFactCount)
+		if missing != "" {
+			decision.Excluded[endingInformation] = fmt.Sprintf(
+				"跨部门公共事实未成立（部门层不足: %s）gate=%d",
+				missing, informationGateFactCount)
+		} else {
+			// 部门层全过、居民层没过时必须点明，否则会出现
+			// GateGaps 写“部门成熟证据 ok”而 Excluded 写“未成立的”自相矛盾。
+			decision.Excluded[endingInformation] = fmt.Sprintf(
+				"跨部门公共事实未成立（部门层已满足 %d/%d；居民层不足: 需 ≥%.2f 居民对 %d 条事实 B≥%.2f）gate=%d",
+				len(station.Professions), len(station.Professions),
+				informationResidentAcceptShare, informationGateFactCount,
+				informationResidentAcceptB, informationGateFactCount)
+		}
 	}
 	if escapeAlive {
 		pool[endingRebellion] = true

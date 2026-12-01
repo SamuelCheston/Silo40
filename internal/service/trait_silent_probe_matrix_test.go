@@ -248,6 +248,14 @@ func runSilentProbeInformationRoute(t *testing.T, archetype string, seed int64) 
 	if svc.world.ProgressStage != "first_signal" {
 		t.Fatalf("silent probe did not open the line: %s", svc.world.ProgressStage)
 	}
+	// 路线要求“若干次”无声探查。首探打开 first_signal 后，闸门可能在后续
+	// 流通段提前闭合（本路 125-03 就落《共证》），所以先在开局补两次跨部门
+	// 无声探查，确保 route 真的重复使用该动作，而不是只擦一次边。
+	for _, dept := range []string{"IT", "Supply"} {
+		if svc.agent.ActionPoints >= resolvedCost(model.ActionSilentProbe, dept) {
+			tryExecute(model.AgentAction{Type: model.ActionSilentProbe, TargetDept: dept})
+		}
+	}
 	execute(model.AgentAction{
 		Type: model.ActionShareInfo, TargetDept: "Mayor",
 		FragmentIds: []string{svc.agent.KnownFragments[0]},

@@ -49,23 +49,36 @@ func matureStationBeliefsThroughRealMonths(station *model.Silo) {
 // 用来跑成熟的 a/b/c 占位事实。门槛保持生产值不变。
 func qualifyInformationResidents(station *model.Silo, facts ...string) {
 	if len(facts) == 0 {
-		for _, factID := range model.ALL_FRAGMENTS {
-			if engine.IsLeakFact(factID) || engine.IsFactionFact(factID) {
-				continue
-			}
-			facts = append(facts, factID)
-			if len(facts) >= informationGateFactCount {
-				break
-			}
+		facts = informationResidentFactIDs(informationGateFactCount)
+	}
+	station.Residents = append(station.Residents, model.Resident{
+		ID: 9001, Name: "Public fact accepted", Alive: true, Influence: 1,
+		Beliefs: informationResidentBeliefs(facts),
+	})
+}
+
+// informationResidentFactIDs 取真实、非泄漏、非派系事实 ID，供居民接受层使用。
+func informationResidentFactIDs(need int) []string {
+	facts := make([]string, 0, need)
+	for _, factID := range model.ALL_FRAGMENTS {
+		if engine.IsLeakFact(factID) || engine.IsFactionFact(factID) {
+			continue
+		}
+		facts = append(facts, factID)
+		if len(facts) >= need {
+			break
 		}
 	}
+	return facts
+}
+
+// informationResidentBeliefs 把给定事实包成刚过接受门槛的居民信念。
+func informationResidentBeliefs(facts []string) []model.FactBelief {
 	beliefs := make([]model.FactBelief, 0, len(facts))
 	for _, fact := range facts {
 		beliefs = append(beliefs, model.FactBelief{FactID: fact, B: informationResidentAcceptB + 0.01})
 	}
-	station.Residents = append(station.Residents, model.Resident{
-		ID: 9001, Name: "Public fact accepted", Alive: true, Influence: 1, Beliefs: beliefs,
-	})
+	return beliefs
 }
 
 func TestWeightedEndingRecordsAllEntityKinds(t *testing.T) {
@@ -146,6 +159,8 @@ func TestWeightedEndingFactionsAndNamedResidentsCanOverridePlayer(t *testing.T) 
 		station.Professions = append(station.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	// 碎片桥重锚后《共证》入池还要求居民接受层：部门成熟事实只是一半。
+	qualifyInformationResidents(station)
 	baseline := svc.resolveWeightedEnding(station, svc.agent)
 	if baseline.Selected != "INFORMATION" {
 		t.Fatalf("baseline with qualified public facts should stay INFORMATION: %+v", baseline)
@@ -225,6 +240,9 @@ func TestWeightedEndingTieBreaksInFixedOrder(t *testing.T) {
 	station.Residents = []model.Resident{{
 		ID: 8, Name: "Ambitious Balancer", Alive: true, Influence: 0.75, Ambition: 0.5,
 		Ideologies: map[string]float64{},
+		// 居民接受层：用具名居民本人承接真实事实的接受面，而不是另加一个人
+		// （另加会改变接受比例与野心权重，打乱本用例要测的同分平局）。
+		Beliefs: informationResidentBeliefs(informationResidentFactIDs(informationGateFactCount)),
 	}}
 	svc.world.Silo1.Alive = false
 	if peer := svc.silos[1]; peer != nil {
@@ -266,6 +284,8 @@ func TestCompletedBeliefGateOutweighsLivingSilo1Exclusionist(t *testing.T) {
 		})
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	// 居民层：完成信念门的玩家仍要走居民接受面，否则《共证》不入池。
+	qualifyInformationResidents(station)
 	// Closed order still dominates: EXCLUSIONIST qualifies, and Silo 1 alive
 	// gives it its standing base+cohesion contribution.
 	station.Cohorts = []model.PopulationCohort{{
