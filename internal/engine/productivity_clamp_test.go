@@ -96,8 +96,8 @@ func TestProductivityReceiptReflectsDirectOrder(t *testing.T) {
 		before  float64
 		message string
 	}{
-		{1, "Production capacity factor is already at its maximum"},
-		{0.95, "Production capacity factor rose to 100.0%"},
+		{1, "产能系数已达上限"},
+		{0.95, "产能系数升至 100.0%"},
 	} {
 		dept.Productivity = tc.before
 		result := engine.ExecuteAgentAction(silo, agent, order)

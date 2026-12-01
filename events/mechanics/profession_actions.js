@@ -15,7 +15,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "Public address delivered throughout the silo." },
+        action_result: { executed: true, message: "公开讲话已经传遍地堡。" },
       };
     },
   }),
@@ -37,7 +37,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: "Executive order issued to " + target.name + ". " + productivityFeedback(target, 0.10) + " " + boundedFeedback("Panic", target.panic_value, -0.05) },
+        action_result: { executed: true, message: "已向" + target.name + "下达行政命令。" + productivityFeedback(target, 0.10) + " " + boundedFeedback("恐慌", target.panic_value, -0.05) },
       };
     },
   }),
@@ -54,7 +54,7 @@ defineMechanics([
       if (!target) return missingTarget();
       const unknown = unknownFragmentsFrom(ctx, target.name);
       if (unknown.length === 0) {
-        return { action_result: { executed: false, message: "Nothing new was found while searching " + target.name + "." } };
+        return { action_result: { executed: false, message: "搜查" + target.name + "没有发现新材料。" } };
       }
       const fragment = unknown[randomInt(unknown.length)];
       return {
@@ -64,7 +64,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: "Search warrant executed. Seized 「" + fragmentTitle(fragment) + "」(" + fragment + ") from " + target.name + "." },
+        action_result: { executed: true, message: "搜查令已执行：从" + target.name + "取到「" + fragmentTitle(fragment) + "」（" + fragment + "）。" },
       };
     },
   }),
@@ -87,7 +87,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.03),
         ],
-        action_result: { executed: true, message: "Arrests carried out in " + target.name + ". The law is reaffirmed." },
+        action_result: { executed: true, message: "已在" + target.name + "实施逮捕，法律的权威得到重申。" },
       };
     },
   }),
@@ -107,7 +107,7 @@ defineMechanics([
           { type: "actor_connection_delta", connection_dept: target.name, value: 0.15 },
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
         ],
-        action_result: { executed: true, message: "Surveillance report filed on " + target.name + ". " + boundedFeedback("Connection", actorConnectionTo(ctx, target.name), 0.15) },
+        action_result: { executed: true, message: "已提交对" + target.name + "的监视报告。" + boundedFeedback("关系", actorConnectionTo(ctx, target.name), 0.15) },
       };
     },
   }),
@@ -141,7 +141,7 @@ defineMechanics([
           { type: "silo_metric_delta", metric: "safeguard_risk", value: 0.03 },
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
         ],
-        action_result: { executed: true, message: "Records erased from " + target.name + ": " + fragments.map(function (fragment) { return "「" + fragmentTitle(fragment) + "」(" + fragment + ")"; }).join(", ") + ". Safeguard risk grows..." },
+        action_result: { executed: true, message: "已从" + target.name + "抹去记录：" + fragments.map(function (fragment) { return "「" + fragmentTitle(fragment) + "」（" + fragment + "）"; }).join("、") + "。安全风险在上升……" },
       };
     },
   }),
@@ -158,7 +158,7 @@ defineMechanics([
       if (!target) return missingTarget();
       const unknown = unknownFragmentsFrom(ctx, target.name);
       if (unknown.length === 0) {
-        return { action_result: { executed: false, message: "Interrogation yielded nothing new from " + target.name + "." } };
+        return { action_result: { executed: false, message: "审讯" + target.name + "没有得到新东西。" } };
       }
       const fragment = unknown[randomInt(unknown.length)];
       return {
@@ -168,7 +168,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: "Interrogation extracted intel on " + fragment + " from " + target.name + "." },
+        action_result: { executed: true, message: "审讯" + target.name + "，拿到关于 " + fragment + " 的情报。" },
       };
     },
   }),
@@ -191,7 +191,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.03),
         ],
-        action_result: { executed: true, message: "Crackdown carried out in " + target.name + ". " + productivityFeedback(target, -0.03) + " " + boundedFeedback("Panic", target.panic_value, -0.15) },
+        action_result: { executed: true, message: "已在" + target.name + "实施镇压。" + productivityFeedback(target, -0.03) + " " + boundedFeedback("恐慌", target.panic_value, -0.15) },
       };
     },
   }),
@@ -213,7 +213,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "Medics deployed to " + target.name + ". " + boundedFeedback("Panic", target.panic_value, -0.12) + " " + productivityFeedback(target, 0.05) },
+        action_result: { executed: true, message: "已向" + target.name + "派出医务人员。" + boundedFeedback("恐慌", target.panic_value, -0.12) + " " + productivityFeedback(target, 0.05) },
       };
     },
   }),
@@ -236,7 +236,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: target.name + " placed under quarantine. " + productivityFeedback(target, -0.12) + " " + boundedFeedback("Panic", target.panic_value, -0.20) },
+        action_result: { executed: true, message: "已对" + target.name + "实施隔离。" + productivityFeedback(target, -0.12) + " " + boundedFeedback("恐慌", target.panic_value, -0.20) },
       };
     },
   }),
@@ -251,7 +251,7 @@ defineMechanics([
     apply(ctx) {
       const resource = ctx.action.resource_target;
       if (!resource) {
-        return { action_result: { executed: false, message: "Invalid resource target." } };
+        return { action_result: { executed: false, message: "无效的资源目标。" } };
       }
       return {
         mutations: [
@@ -259,7 +259,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "Reallocated stockpiles. +1000 " + resource + "." },
+        action_result: { executed: true, message: "已完成配给调拨：+1000 " + resourceLabel(resource) + "。" },
       };
     },
   }),
@@ -282,7 +282,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "The Supply network offered shelter to " + target.name + ". " + boundedFeedback("Panic", target.panic_value, -0.10) + " " + boundedFeedback("Connection", actorConnectionTo(ctx, target.name), 0.15) + " " + productivityFeedback(target, 0.05) },
+        action_result: { executed: true, message: "补给网已向" + target.name + "提供庇护。" + boundedFeedback("恐慌", target.panic_value, -0.10) + " " + boundedFeedback("关系", actorConnectionTo(ctx, target.name), 0.15) + " " + productivityFeedback(target, 0.05) },
       };
     },
   }),
@@ -303,7 +303,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "Machinery overhauled. Stockpiles received 500 Energy and 200 Materials. " + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.05) },
+        action_result: { executed: true, message: "机械检修完成：库存获得 500 能源与 200 材料。" + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.05) },
       };
     },
   }),
@@ -320,7 +320,7 @@ defineMechanics([
       if (!target) return missingTarget();
       const unknown = unknownFragmentsFrom(ctx, target.name);
       if (unknown.length === 0) {
-        return { action_result: { executed: false, message: "The pipes carried nothing new about " + target.name + "." } };
+        return { action_result: { executed: false, message: "管道里没有关于" + target.name + "的新消息。" } };
       }
       const fragment = unknown[randomInt(unknown.length)];
       return {
@@ -329,7 +329,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.02),
         ],
-        action_result: { executed: true, message: "Eavesdropped through the pipes. Learned about " + fragment + " from " + target.name + "." },
+        action_result: { executed: true, message: "通过管道窃听，从" + target.name + "得知 " + fragment + "。" },
       };
     },
   }),
@@ -349,7 +349,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.005),
         ],
-        action_result: { executed: true, message: "Deep excavation completed. Stockpiles received 800 Materials. " + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.05) },
+        action_result: { executed: true, message: "深层挖掘完成：库存获得 800 材料。" + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.05) },
       };
     },
   }),
@@ -374,7 +374,7 @@ defineMechanics([
       }
       return {
         mutations,
-        action_result: { executed: true, message: "The tunnel network hums with new alliances and whispered hopes." },
+        action_result: { executed: true, message: "隧道网络里流传着新的结盟与悄悄话。" },
       };
     },
   }),
@@ -394,7 +394,7 @@ defineMechanics([
           { type: "actor_metric_delta", field: "action_points", value: -(ctx.action.cost || 0) },
           suspicionDelta(ctx, 0.01),
         ],
-        action_result: { executed: true, message: "Intensive harvest completed. Stockpiles received 1500 Supplies. " + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.08) },
+        action_result: { executed: true, message: "集中收割完成：库存获得 1500 补给。" + productivityFeedback(professionByName(ctx, ctx.actor.profession), 0.08) },
       };
     },
   }),
@@ -411,7 +411,7 @@ defineMechanics([
       if (!target) return missingTarget();
       const unknown = unknownFragmentsFrom(ctx, target.name);
       if (unknown.length === 0) {
-        return { action_result: { executed: false, message: "The fields whispered nothing new about " + target.name + "." } };
+        return { action_result: { executed: false, message: "田里没有关于" + target.name + "的新消息。" } };
       }
       const fragment = unknown[randomInt(unknown.length)];
       return {
@@ -423,7 +423,7 @@ defineMechanics([
           // C8 搭载：田间闲聊是传闻的天然场合 (Go 权威侧掷骰/吸收)。
           { type: "faction_rumor_piggyback" },
         ],
-        action_result: { executed: true, message: "Rumors spread from the fields. Heard about " + fragment + " from " + target.name + "." },
+        action_result: { executed: true, message: "谣言从田间传开，从" + target.name + "听说 " + fragment + "。" },
       };
     },
   }),
@@ -449,7 +449,13 @@ function targetProfession(ctx) {
 }
 
 function missingTarget() {
-  return { action_result: { executed: false, message: "Target department not found." } };
+  return { action_result: { executed: false, message: "没有找到目标部门。" } };
+}
+
+// 资源键 → 玩家可读名。动作回执与界面资源面板用同一套中文名。
+function resourceLabel(resource) {
+  const labels = { Supplies: "补给", Energy: "能源", Materials: "材料", Food: "食物", Water: "水" };
+  return labels[resource] || resource;
 }
 
 function allProfessionMutations(ctx, field, value) {
@@ -464,14 +470,14 @@ function allProfessionMutations(ctx, field, value) {
 function boundedFeedback(label, current, delta) {
   const next = clampUnit(current + delta);
   if (next === current) {
-    return label + (delta > 0 ? " is already at its maximum." : " is already at its minimum.");
+    return label + (delta > 0 ? "已达上限。" : "已达下限。");
   }
-  return label + (next > current ? " rose to " : " fell to ") + (next * 100).toFixed(1) + "%.";
+  return label + (next > current ? "升至 " : "降至 ") + (next * 100).toFixed(1) + "%。";
 }
 
 function productivityFeedback(profession, delta) {
   if (!profession) return "";
   const supplies = profession.name === "Agricultural" || profession.name === "Supply";
   const produces = supplies || profession.name === "Mines" || profession.name === "Mechanical";
-  return boundedFeedback(produces ? "Production capacity factor" : "Department productivity rating", profession.productivity, delta);
+  return boundedFeedback(produces ? "产能系数" : "部门生产力评级", profession.productivity, delta);
 }
