@@ -2,7 +2,7 @@ defineMechanics([
   {
     id: "action_gather_info",
     action_type: "GATHER_INFO",
-    label: "Gather Info",
+    label: "探查",
     description:
       "收集可被本地核验的材料——这是整条线的起点：事实必须先在你手里成立，才谈得上脱离你的自述。探查所得会抬升你的确信（B），B ≥ 0.30 的材料才能作为事实分享；目标部门新材料枯竭后，复核已知材料仍能加深确信。成功取决于匹配度、戒备与渠道；失败会抬升目标戒备。",
     target_type: "DEPT",
@@ -22,7 +22,7 @@ defineMechanics([
     // 怀疑，但你的动作仍然有痕迹"。
     id: "action_silent_probe",
     action_type: "SILENT_PROBE",
-    label: "Silent Probe",
+    label: "无声探查",
     description:
       "隐秘行事者的无声探查：与普通探查同效，但不进入监控抽样、不产生怀疑增量——代价是 2 倍 AP。你不被怀疑，但动作仍有痕迹：失败仍会抬升目标戒备，暴露水位照旧累积。",
     target_type: "DEPT",
@@ -40,7 +40,7 @@ defineMechanics([
   {
     id: "action_share_info",
     action_type: "SHARE_INFO",
-    label: "Share Info",
+    label: "分享事实",
     description:
       "把事实交给能独立查账的人——从「你知道」走向「他们知道」的第一步。接收方吸收后，事实进入其信念层，开始不依赖你而存在，也开始随时间淡忘：流通跑赢淡忘才守得住。B < 0.30 的材料仍是私人猜测，不能作为事实分享；传输强度随你与目标部门的关系上升。",
     target_type: "DEPT",
@@ -65,7 +65,7 @@ defineMechanics([
       for (const fragment of fragmentIds) {
         // §3.6 行动资格：B < 0.30 的材料只是私人笔记，不能作为事实分享。
         if (beliefB(ctx, fragment) < INFO_CFG.qual_rumor) {
-          return { action_result: { executed: false, message: "「" + fragmentTitle(fragment) + "」(" + fragment + ") 仍是私人猜测（确信 B 低于 " + INFO_CFG.qual_rumor + "），不能作为事实分享。" } };
+          return { action_result: { executed: false, message: "「" + fragmentTitle(fragment) + "」还只是你的私人猜测，不能当事实说出去。" } };
         }
       }
       // §3.6 分享接收：强度 = B_player·transmit_c·receptivity_g。接收方得到的是
@@ -123,7 +123,7 @@ defineMechanics([
         action_result: {
           executed: true,
           message:
-            "已向 " + profession.name + " 转交 " + fragmentIds.length + " 份材料（传输 " + transmit.toFixed(2) + "，接收 " + receptivity.toFixed(2) + "）。同源转述的增益会打折，部门信念也会随时间淡忘。",
+            "已向 " + deptLabel(target) + " 转交 " + fragmentIds.length + " 份材料。同源转述的增益会打折，部门信念也会随时间淡忘。",
         },
       };
     },
@@ -131,7 +131,7 @@ defineMechanics([
   {
     id: "action_build_connection",
     action_type: "BUILD_CONNECTION",
-    label: "Build Network",
+    label: "建立人脉",
     description:
       "与一个部门建立信任。信任是流通的管道：关系越深，分享时的传输强度越高，好材料才接得住。没有信任的部门即使拿到事实，吸收也会大打折扣。",
     target_type: "DEPT",
@@ -163,10 +163,10 @@ defineMechanics([
       const current = actorConnectionTo(ctx, target);
       const applied = clampUnit(current + increase) - current;
       const message = applied <= 0
-        ? "与 " + profession.name + " 的人脉已达上限。"
+        ? "与 " + deptLabel(target) + " 的人脉已达上限。"
         : cooling
-          ? "与 " + profession.name + " 的人脉加深" + (applied >= 0.005 ? "（+" + applied.toFixed(2) + "）。" : "。") + "对方比上次谨慎，谈话一直停在例行的寒暄上。"
-          : "与 " + profession.name + " 的人脉加深" + (applied >= 0.005 ? "（+" + applied.toFixed(2) + "）。" : "。");
+          ? "与 " + deptLabel(target) + " 的人脉加深" + (applied >= 0.005 ? "（+" + applied.toFixed(2) + "）。" : "。") + "对方比上次谨慎，谈话一直停在例行的寒暄上。"
+          : "与 " + deptLabel(target) + " 的人脉加深" + (applied >= 0.005 ? "（+" + applied.toFixed(2) + "）。" : "。");
       return {
         mutations: [
           { type: "actor_connection_delta", connection_dept: target, value: increase },
@@ -180,7 +180,7 @@ defineMechanics([
   {
     id: "action_incite_rebellion",
     action_type: "INCITE_REBELLION",
-    label: "Incite Rebellion",
+    label: "煽动叛乱",
     description:
       "鼓动平民部门，向现有秩序施压。叛乱能打开窗口，也能把宿主掀翻、喂大侦察与整肃链——它不是《共证》的主路，只在需要倾斜走向时使用。",
     target_type: "NONE",
@@ -236,7 +236,7 @@ defineMechanics([
   {
     id: "action_conduct_propaganda",
     action_type: "CONDUCT_PROPAGANDA",
-    label: "Propaganda",
+    label: "宣传",
     description:
       "提高宣传力度，让下一次煽动更有声势。可核验的材料仍需单独交给能查账的人。",
     target_type: "NONE",
@@ -256,7 +256,7 @@ defineMechanics([
   {
     id: "action_publicize_faction",
     action_type: "PUBLICIZE_FACTION",
-    label: "Publicize Faction",
+    label: "公开派系",
     description:
       "让驻地知道你的派系。公开后派系威望增加 15，派系不再隐匿。",
     target_type: "NONE",
@@ -283,7 +283,7 @@ defineMechanics([
   {
     id: "action_found_faction",
     action_type: "FOUND_FACTION",
-    label: "Found Faction",
+    label: "建立派系",
     description:
       "发起派系聚类事件，创立自己的派系。需要政治威望 ≥ 50、意识形态强度 ≥ 0.25，消耗 20 AP。零成员派系合法，筹备期内凑不够人数则消亡。",
     target_type: "NONE",
@@ -319,7 +319,7 @@ defineMechanics([
   {
     id: "action_join_faction",
     action_type: "JOIN_FACTION",
-    label: "Join Faction",
+    label: "加入派系",
     description:
       "直选加入一个已感知的派系 (玩家不掷骰)。需无政治派系归属，消耗 10 AP。目标派系由 target_faction_id 指定。",
     target_type: "NONE",
@@ -354,7 +354,7 @@ defineMechanics([
   {
     id: "action_merge_faction",
     action_type: "MERGE_FACTION",
-    label: "Merge Faction",
+    label: "合并派系",
     description:
       "把另一个派系并入你领导的派系。需双方领袖个人关系 ≥ 0.60、思潮距离在亲缘半径内、AP ≥ 15。存续方保留 ID，被并方成员转移、派系除名。零成员派系也可发起/被合并。",
     target_type: "NONE",
@@ -391,6 +391,22 @@ defineMechanics([
   },
 ]);
 
+// deptLabel / channelLabel 只服务于玩家可见文案：部门与渠道的内部代号
+// (Mayor / rumor 等) 不该出现在动作结果里。
+function deptLabel(name) {
+  const table = {
+    Mayor: "市长办公室", Judicial: "司法部", IT: "IT 部", Police: "警察局",
+    Medical: "医疗部", Supply: "补给部", Mechanical: "机械部",
+    Mines: "矿业部", Agricultural: "农业部",
+  };
+  return table[name] || name;
+}
+
+function channelLabel(id) {
+  const table = { internal: "内部渠道", informant: "线人", rumor: "传闻" };
+  return table[id] || "门路";
+}
+
 // applyGatherProbe 是 GATHER_INFO 与 SILENT_PROBE 的共享结算体 (19 §4.2)：
 // silent=false 与普通探查逐位一致 (同一 RNG 流、同一抽样顺序)；silent=true
 // 只改检测分类——强制 UNSAMPLED，不产生怀疑增量，其余 (碎片抽样、获取概率、
@@ -418,7 +434,7 @@ function applyGatherProbe(ctx, silent) {
       return knownSet[fragment];
     });
     if (pool.length === 0) {
-      return { action_result: { executed: false, message: "关于 " + target + "，你的部门已经知道一切。" } };
+      return { action_result: { executed: false, message: "关于 " + deptLabel(target) + "，你已经知道能知道的一切。" } };
     }
     recheck = true;
   }
@@ -453,9 +469,17 @@ function applyGatherProbe(ctx, silent) {
         value: sampledSuspicion(INFO_CFG.probe_base_suspicion, INFO_CFG.probe_visibility, fit, INFO_CFG.probe_witness, INFO_CFG.probe_record, mismatch) * archetypeDetectionFactor(ctx),
       });
     }
+    const alertness = profession.alertness || 0;
+    const reason = alertness >= 0.6
+      ? "这个部门最近很戒备，什么都没探到。"
+      : alertness >= 0.3
+        ? "对方起了疑心，话说到一半就停了。"
+        : "线索断了，什么都没探到。";
+    const after = alertness < 1 ? "对方开始留意你了。" : "对方早就在防着你。";
+    const targetZh = deptLabel(target);
     return {
       mutations,
-      action_result: { executed: true, message: "这次对 " + target + " 的" + probeName + "一无所获（原成功率 " + Math.round(p * 100) + "%）。" + ((profession.alertness || 0) < 1 ? "该部门戒备上升。" : "该部门戒备已达上限。") },
+      action_result: { executed: true, failed: true, message: "这次对 " + targetZh + " 的" + probeName + "没有结果。" + reason + after },
     };
   }
   mutations.push({
@@ -486,8 +510,8 @@ function applyGatherProbe(ctx, silent) {
     action_result: {
       executed: true,
       message: recheck
-        ? "经 " + channel.id + " 把材料「" + fragmentTitle(fragment) + "」(" + fragment + ") 对照 " + target + " 的记录复核了一遍。你的确信加深。"
-        : "经 " + channel.id + " 从 " + target + " 观察到新材料「" + fragmentTitle(fragment) + "」(" + fragment + ")（概率 " + Math.round(p * 100) + "%）。",
+        ? "你对着 " + deptLabel(target) + " 的记录，把「" + fragmentTitle(fragment) + "」又核了一遍。你的确信更深了。"
+        : "经" + channelLabel(channel.id) + "从 " + deptLabel(target) + " 那里拿到一份新材料：「" + fragmentTitle(fragment) + "」。你的确信加深了。",
     },
   };
 }

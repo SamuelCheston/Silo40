@@ -352,7 +352,7 @@ export const SetupPanel: React.FC<SetupPanelProps> = ({ onComplete }) => {
                 mt={4} 
                 onClick={() => onComplete(selected, profession)}
             >
-                确认选择并开始游戏 (Confirm & Start Game)
+                确认选择并开始游戏
             </Button>
         </VStack>
     );

@@ -1,10 +1,11 @@
-import { memo } from "react";
-import { Box, HStack, Text, VStack, Badge } from "@chakra-ui/react";
+import { memo, useState } from "react";
+import { Box, Button, HStack, Text, VStack, Badge } from "@chakra-ui/react";
 import { Agent, AgentStats, Silo } from "../logic/models";
 import { useFragmentLibrary, fragmentTitle, fragmentTooltip } from "../logic/fragmentLibrary";
-import { Zap, Eye, Star, Megaphone, Users, Clock, Shield, Flame } from 'lucide-react';
+import { Zap, Eye, Star, Megaphone, Users, Clock, Shield, Flame, ChevronDown, ChevronUp } from 'lucide-react';
 import { Tooltip } from "./ui/tooltip";
 import { ResourcePanel } from "./ResourcePanel";
+import { professionLabel } from "../logic/labels";
 
 interface HeaderStatsProps {
     agent: Agent | null;
@@ -37,6 +38,7 @@ const ARCHETYPE_INFO: Record<string, { name: string; description: string; color:
 
 export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, deathNote }: HeaderStatsProps) {
     const fragmentLib = useFragmentLibrary();
+    const [showDetails, setShowDetails] = useState(false);
     if (!agent || !silo || !agentStats) return null;
 
     return (
@@ -53,11 +55,11 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
         >
             <HStack justify="space-between" wrap="wrap" gap={4}>
                 {/* Time & Silo Info */}
-                <HStack gap={4}>
+                <HStack gap={3} wrap="wrap">
                     <HStack gap={1}>
                         <Clock size={16} color="#4A5568" />
                         <Text fontSize="sm" fontWeight="bold">
-                            Year {silo.current_year} Month {silo.current_month}
+                            {silo.current_year} 年 {silo.current_month} 月
                         </Text>
                     </HStack>
                     <Badge colorPalette="blue" variant="subtle">{silo.name}</Badge>
@@ -70,8 +72,8 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                     )}
                 </HStack>
 
-                {/* Global Stats */}
-                <HStack gap={4}>
+                {/* 每月真正要看的六项：合法性、叛乱、人口、补给、行动点、猜忌 */}
+                <HStack gap={4} wrap="wrap">
                     <Tooltip content="市长的正统性。随管理决策与事件变化，也会受叛乱侵蚀。">
                         <HStack gap={1} cursor="help">
                             <Shield size={16} color="#3182ce" />
@@ -80,7 +82,7 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                             </Text>
                         </HStack>
                     </Tooltip>
-                    
+
                     <Tooltip content="地堡叛乱度。受居民不满情绪和激进阵营影响。">
                         <HStack gap={1} cursor="help">
                             <Flame size={16} color="#e53e3e" />
@@ -111,15 +113,12 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                         </HStack>
                     </Tooltip>
 
-                    <ResourcePanel silo={silo} />
-                </HStack>
+                    <ResourcePanel silo={silo} types={["Supplies"]} />
 
-                {/* Agent Stats */}
-                <HStack gap={6} wrap="wrap">
                     <Tooltip 
                         content={
                             <VStack align="start" gap={1} p={1}>
-                                <Text fontWeight="bold" borderBottom="1px solid" borderColor="whiteAlpha.300" w="full" pb={1}>行动点 (AP)</Text>
+                                <Text fontWeight="bold" borderBottom="1px solid" borderColor="whiteAlpha.300" w="full" pb={1}>行动点</Text>
                                 <HStack justify="space-between" w="full">
                                     <Text>基础恢复/年:</Text>
                                     <Text color="green.300">+{agentStats.ap_base_recovery.toFixed(2)}</Text>
@@ -128,7 +127,7 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                                     <Text>威望加成/年:</Text>
                                     <Text color="green.300">+{agentStats.ap_prestige_bonus.toFixed(2)}</Text>
                                 </HStack>
-                                <Text fontWeight="bold" pt={1} color="blue.300">年度总恢复: {agentStats.ap_total_recovery.toFixed(2)} AP</Text>
+                                <Text fontWeight="bold" pt={1} color="blue.300">年度总恢复: {agentStats.ap_total_recovery.toFixed(2)}</Text>
                                 <Text fontSize="10px" color="gray.400" mt={2} borderTop="1px solid" borderColor="whiteAlpha.200" pt={1}>
                                     上限: {agentStats.ap_max.toFixed(0)}
                                 </Text>
@@ -138,7 +137,7 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                         <HStack gap={1} cursor="help">
                             <Zap size={16} color="#3182ce" />
                             <Text fontSize="sm" fontWeight="bold" color="blue.600">
-                                {Math.floor(agent.action_points)} AP
+                                {Math.floor(agent.action_points)} 行动点
                             </Text>
                         </HStack>
                     </Tooltip>
@@ -164,81 +163,89 @@ export const HeaderStats = memo(function HeaderStats({ agent, silo, agentStats, 
                             </Text>
                         </HStack>
                     </Tooltip>
-
-                    <Tooltip 
-                        content={
-                            <VStack align="start" gap={1} p={1}>
-                                <Text fontWeight="bold" borderBottom="1px solid" borderColor="whiteAlpha.300" w="full" pb={1}>政治威望</Text>
-                                <HStack justify="space-between" w="full">
-                                    <Text>野心 ×50:</Text>
-                                    <Text>{(agentStats.ambition * 50).toFixed(1)}</Text>
-                                </HStack>
-                                <HStack justify="space-between" w="full">
-                                    <Text>影响力 ×50:</Text>
-                                    <Text>{(agentStats.influence * 50).toFixed(1)}</Text>
-                                </HStack>
-                                <Text fontSize="10px" color="gray.400">威望 = 50×(野心+影响力)。野心开局定死，仅事件可改；影响力随时间缓慢增长。</Text>
-                                <Text fontWeight="bold" pt={1} color="orange.300">最终威望值: {Math.floor(agentStats.political_prestige)}</Text>
-                            </VStack>
-                        }
-                    >
-                        <HStack gap={1} cursor="help">
-                            <Star size={16} color="#d69e2e" />
-                            <Text fontSize="sm" fontWeight="bold" color="orange.600">
-                                {Math.floor(agentStats.political_prestige)}
-                            </Text>
-                        </HStack>
-                    </Tooltip>
-
-                    <Tooltip 
-                        content={
-                            <VStack align="start" gap={1} p={1}>
-                                <Text fontWeight="bold" borderBottom="1px solid" borderColor="whiteAlpha.300" w="full" pb={1}>宣传力度</Text>
-                                <Text>当前等级: {agentStats.propaganda_level.toFixed(1)}</Text>
-                                <Text fontSize="10px" color="gray.400">会放大 `Incite Rebellion` 的最终效果。</Text>
-                                <Text fontSize="10px" color="blue.300" mt={1}>宣传倍率: ×{agentStats.propaganda_multiplier.toFixed(2)}</Text>
-                                <Text fontSize="10px" color="blue.300">叛乱基础强度: {agentStats.rebellion_base_effect.toFixed(3)}</Text>
-                            </VStack>
-                        }
-                    >
-                        <HStack gap={1} cursor="help">
-                            <Megaphone size={16} color="#d53f8c" />
-                            <Text fontSize="sm" fontWeight="bold" color="pink.600">
-                                {agentStats.propaganda_level.toFixed(1)}
-                            </Text>
-                        </HStack>
-                    </Tooltip>
                 </HStack>
 
-                {/* Identity */}
-                <Tooltip 
-                    content={
-                        <VStack align="start" gap={2}>
-                            <Box>
-                                <Text fontWeight="bold" fontSize="xs" mb={1}>特质 (Traits)</Text>
-                                <HStack wrap="wrap" gap={1}>
-                                    {agent.traits?.map(t => (
-                                        <Badge key={t} colorPalette="yellow" size="xs">{t}</Badge>
-                                    ))}
-                                </HStack>
-                            </Box>
-                            <Box>
-                                <Text fontWeight="bold" fontSize="xs" mb={1}>已知碎片 (Known Fragments)</Text>
-                                <HStack wrap="wrap" gap={1}>
-                                    {agent.known_fragments?.map(f => (
-                                        <Badge key={f} colorPalette="purple" size="xs" variant="solid" title={fragmentTooltip(fragmentLib, f)}>{fragmentTitle(fragmentLib, f)}</Badge>
-                                    ))}
-                                </HStack>
-                            </Box>
-                        </VStack>
-                    }
-                >
-                    <HStack gap={2} cursor="help">
+                {/* Identity + 入口：其余状态收进「更多状态」 */}
+                <HStack gap={3} wrap="wrap">
+                    <HStack gap={2}>
                         <Text fontSize="xs" color="gray.500">{agent.name}</Text>
-                        <Badge colorPalette="purple" size="sm">{agent.profession}</Badge>
+                        <Badge colorPalette="purple" size="sm">{professionLabel(agent.profession)}</Badge>
                     </HStack>
-                </Tooltip>
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        colorPalette="gray"
+                        aria-expanded={showDetails}
+                        onClick={() => setShowDetails(v => !v)}
+                    >
+                        {showDetails ? '收起' : '更多状态'}
+                        {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    </Button>
+                </HStack>
             </HStack>
+
+            {showDetails && (
+                <Box
+                    position="absolute"
+                    right={6}
+                    top="100%"
+                    mt={2}
+                    w="380px"
+                    maxW="calc(100vw - 48px)"
+                    bg="white"
+                    border="1px solid"
+                    borderColor="gray.200"
+                    borderRadius="lg"
+                    boxShadow="lg"
+                    p={4}
+                    zIndex={200}
+                >
+                    <VStack align="stretch" gap={4}>
+                        <Box>
+                            <Text fontSize="xs" fontWeight="bold" color="gray.500" mb={2}>全部资源</Text>
+                            <ResourcePanel silo={silo} />
+                        </Box>
+                        <HStack gap={6} align="start">
+                            <Box>
+                                <Text fontSize="xs" color="gray.500">政治威望</Text>
+                                <HStack gap={1}>
+                                    <Star size={14} color="#d69e2e" />
+                                    <Text fontWeight="bold" color="orange.600">{Math.floor(agentStats.political_prestige)}</Text>
+                                </HStack>
+                                <Text fontSize="10px" color="gray.400">50×(野心+影响力)</Text>
+                            </Box>
+                            <Box>
+                                <Text fontSize="xs" color="gray.500">宣传力度</Text>
+                                <HStack gap={1}>
+                                    <Megaphone size={14} color="#d53f8c" />
+                                    <Text fontWeight="bold" color="pink.600">{agentStats.propaganda_level.toFixed(1)}</Text>
+                                </HStack>
+                                <Text fontSize="10px" color="gray.400">倍率 ×{agentStats.propaganda_multiplier.toFixed(2)}</Text>
+                            </Box>
+                        </HStack>
+                        <Box>
+                            <Text fontSize="xs" fontWeight="bold" color="gray.500" mb={1}>特质</Text>
+                            <HStack wrap="wrap" gap={1}>
+                                {agent.traits?.length
+                                    ? agent.traits.map(t => <Badge key={t} colorPalette="yellow" size="xs">{t}</Badge>)
+                                    : <Text fontSize="xs" color="gray.400">无</Text>}
+                            </HStack>
+                        </Box>
+                        <Box>
+                            <Text fontSize="xs" fontWeight="bold" color="gray.500" mb={1}>已知碎片</Text>
+                            <HStack wrap="wrap" gap={1}>
+                                {agent.known_fragments?.length
+                                    ? agent.known_fragments.map(f => (
+                                        <Badge key={f} colorPalette="purple" size="xs" variant="solid" title={fragmentTooltip(fragmentLib, f)}>
+                                            {fragmentTitle(fragmentLib, f)}
+                                        </Badge>
+                                    ))
+                                    : <Text fontSize="xs" color="gray.400">无</Text>}
+                            </HStack>
+                        </Box>
+                    </VStack>
+                </Box>
+            )}
         </Box>
     );
 });

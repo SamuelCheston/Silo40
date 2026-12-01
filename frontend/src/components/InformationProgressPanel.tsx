@@ -69,8 +69,8 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
             {freshStart && (
                 <Box p={2} mb={3} bg="white" borderRadius="sm" border="1px dashed" borderColor="blue.300">
                     <Text fontSize="xs" color="gray.700">
-                        链还没有开始。路径：用「Gather Info」取得可核验的材料（确信 B ≥ {progress.belief_floor.toFixed(2)} 才可分享）→
-                        用「Share Info」把它交给能独立查账的人 → 对方吸收后，本面板开始点亮。
+                        链还没有开始。路径：用「探查」取得可核验的材料（确信 B ≥ {progress.belief_floor.toFixed(2)} 才可分享）→
+                        用「分享事实」把它交给能独立查账的人 → 对方吸收后，本面板开始点亮。
                     </Text>
                 </Box>
             )}
@@ -102,7 +102,7 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
             <Text fontSize="xs" fontWeight="bold" color="blue.700" mb={1}>部门渗透进度（成熟事实数 / 门槛 {need}）</Text>
             {absorbedTotal === 0 && (
                 <Text fontSize="xs" color="gray.600" mb={1}>
-                    还没有任何部门开始持有事实——第一次「Share Info」被吸收后，这里出现第一个计数；再连续保持 {progress.permeation_months} 个月才成熟。
+                    还没有任何部门开始持有事实——第一次「分享事实」被吸收后，这里出现第一个计数；再连续保持 {progress.permeation_months} 个月才成熟。
                 </Text>
             )}
             <SimpleGrid columns={3} gap={2} mb={3}>

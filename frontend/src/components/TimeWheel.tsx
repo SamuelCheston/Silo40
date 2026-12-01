@@ -118,7 +118,7 @@ export const TimeWheel: React.FC<TimeWheelProps> = ({ onSelect }) => {
                                             size="sm"
                                             onClick={() => handleManualSelect(option)}
                                         >
-                                            {option.label} (Year {option.year})
+                                            {option.label}（第 {option.year} 年）
                                         </Button>
                                     ))}
                                 </SimpleGrid>

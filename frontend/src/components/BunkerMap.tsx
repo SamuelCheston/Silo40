@@ -13,6 +13,7 @@ import {
 import { ProgressBar, ProgressRoot } from './ui/progress';
 import { Profession, Silo, Agent } from '../logic/models';
 import { useFragmentLibrary, fragmentTitle, fragmentTooltip } from '../logic/fragmentLibrary';
+import { professionLabel } from '../logic/labels';
 import { X, Network } from 'lucide-react';
 import './BunkerMap.css';
 
@@ -22,8 +23,8 @@ interface BunkerMapProps {
 }
 
 const CLASS_DATA = [
-    { id: 'ELITE', name: '精英阶层 (Elite Class)', color: 'purple', bg: 'purple.50', borderColor: 'purple.500' },
-    { id: 'COMMONER', name: '平民阶层 (Commoner Class)', color: 'green', bg: 'green.50', borderColor: 'green.500' }
+    { id: 'ELITE', name: '精英阶层', color: 'purple', bg: 'purple.50', borderColor: 'purple.500' },
+    { id: 'COMMONER', name: '平民阶层', color: 'green', bg: 'green.50', borderColor: 'green.500' }
 ];
 
 export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMapProps) {
@@ -62,10 +63,10 @@ export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMa
                                 <HStack justify="space-between" mb={6}>
                                     <VStack align="start" gap={0}>
                                         <Heading size="sm" color={`${cls.color}.700`} textTransform="uppercase" letterSpacing="wider">{cls.name}</Heading>
-                                        <Text fontSize="xs" color="gray.500" fontWeight="bold">SOCIETY RANK: {cls.id}</Text>
+                                        <Text fontSize="xs" color="gray.500" fontWeight="bold">阶层：{cls.id === 'ELITE' ? '精英' : '平民'}</Text>
                                     </VStack>
                                     <Badge colorPalette={cls.color} variant="solid" size="md" px={3} py={1} borderRadius="full">
-                                        {silo.professions.filter(p => p.class_type === cls.id).length} DEPARTMENTS
+                                        {silo.professions.filter(p => p.class_type === cls.id).length} 个部门
                                     </Badge>
                                 </HStack>
 
@@ -94,10 +95,10 @@ export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMa
                                                     position="relative"
                                                 >
                                                     <HStack w="full" justify="space-between" mb={2}>
-                                                        <Text fontWeight="black" fontSize="sm" color="gray.800">{dept.name}</Text>
+                                                        <Text fontWeight="black" fontSize="sm" color="gray.800">{professionLabel(dept.name)}</Text>
                                                         {connVal > 0 && (
                                                             <Badge colorPalette="blue" size="xs" variant="solid" borderRadius="sm"
-                                                                title={`你与 ${dept.name} 的人脉：${(connVal * 100).toFixed(0)}%（越高，分享传输越强）`}>
+                                                                title={`你与 ${professionLabel(dept.name)} 的人脉：${(connVal * 100).toFixed(0)}%（越高，分享传输越强）`}>
                                                                 <HStack gap={0.5}>
                                                                     <Network size={10} />
                                                                     <Text fontSize="9px">人脉 {(connVal * 100).toFixed(0)}%</Text>
@@ -139,8 +140,8 @@ export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMa
                         >
                             <HStack justify="space-between" mb={4} borderBottom="1px solid" borderColor="gray.100" pb={3}>
                                 <VStack align="start" gap={0}>
-                                    <Heading size="sm" color="gray.800">{selectedDept.name}</Heading>
-                                    <Text fontSize="xs" color="gray.500">Department Intelligence Data</Text>
+                                    <Heading size="sm" color="gray.800">{professionLabel(selectedDept.name)}</Heading>
+                                    <Text fontSize="xs" color="gray.500">部门档案</Text>
                                 </VStack>
                                 <IconButton 
                                     aria-label="Close" 
@@ -213,11 +214,11 @@ export const BunkerMap = React.memo(function BunkerMap({ silo, agent }: BunkerMa
                                 </Box>
 
                                 <Box>
-                                    <Text fontSize="xs" fontWeight="bold" mb={2} color="gray.700">INTEL FRAGMENTS ({selectedDept.known_fragments?.length || 0})</Text>
+                                    <Text fontSize="xs" fontWeight="bold" mb={2} color="gray.700">情报碎片（{selectedDept.known_fragments?.length || 0}）</Text>
                                     <HStack wrap="wrap" gap={1.5}>
                                         {selectedDept.known_fragments?.map(f => (
                                             <Badge key={f} colorPalette="cyan" variant="solid" size="xs" borderRadius="sm" title={fragmentTooltip(fragmentLib, f)}>{fragmentTitle(fragmentLib, f)}</Badge>
-                                        )) || <Text fontSize="xs" color="gray.400" fontStyle="italic">No fragments known</Text>}
+                                        )) || <Text fontSize="xs" color="gray.400" fontStyle="italic">暂无已知碎片</Text>}
                                     </HStack>
                                 </Box>
                             </VStack>

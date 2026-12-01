@@ -1637,6 +1637,9 @@ type AgentAction struct {
 type ActionResult struct {
 	Executed bool   `json:"executed"`
 	Message  string `json:"message"`
+	// Failed 表示动作已经执行，但这次没有办成（例如探查失手）。
+	// 与 Executed=false 的参数/引擎错误区分开，界面据此显示明确的失败状态。
+	Failed bool `json:"failed,omitempty"`
 }
 
 // StoryEvent 剧情随机事件 (响应用)
