@@ -7,6 +7,7 @@ interface Props {
   monthKey: string;
   slotsUsed: number;
   slotLimit: number;
+  enforced?: boolean;
   busy: boolean;
   receipts: Record<string, Receipt>;
   executedKeys: Set<string>;
@@ -23,6 +24,7 @@ export function AgendaColumn({
   monthKey,
   slotsUsed,
   slotLimit,
+  enforced,
   busy,
   receipts,
   executedKeys,
@@ -126,6 +128,7 @@ export function AgendaColumn({
         <h2>本月议程</h2>
         <span>
           已写入 {slotsUsed}/{slotLimit} 条 · 未指派的局势不会自动办好
+          {enforced ? ' · 服务端门槛' : ''}
         </span>
       </div>
 
@@ -204,6 +207,7 @@ export function AgendaColumn({
             </div>
             <h3>{card.title}</h3>
             <p>{card.note}</p>
+            {card.deadline && <div className="card-deadline">{card.deadline}</div>}
             {card.options.map((option) => {
               if (option.defer) {
                 return (
@@ -227,9 +231,9 @@ export function AgendaColumn({
               }
               const isSelected = selected === option.key;
               const receipt = receipts[option.key];
-              const isExecuted = executedKeys.has(option.actionKey);
-              const reason = executeReason(option);
               const target = targets[option.key];
+              const isExecuted = executedKeys.has(`${option.key}@${target || ''}`);
+              const reason = executeReason(option);
               const picked = fragments[option.key] || [];
               return (
                 <div
@@ -264,6 +268,8 @@ export function AgendaColumn({
                   {isSelected && (
                     <div className="opt-body">
                       {option.description && <p className="desc">{option.description}</p>}
+                      {option.expectedEffect && <p className="opt-meta">{option.expectedEffect}</p>}
+                      {option.knownRisk && <p className="opt-risk">已知风险：{option.knownRisk}</p>}
 
                       {option.targetType === 'DEPT' && (
                         <div className="targets">

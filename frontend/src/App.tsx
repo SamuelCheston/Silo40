@@ -11,8 +11,10 @@ import { VictoryScreen } from './components/VictoryScreen';
 import { resolveClient } from './game/client';
 import { STATIC_FRAGMENT_IDS, STATIC_FRAGMENT_LIBRARY } from './logic/fragmentLibraryStatic';
 import {
+  BUDGET_OCCUPY,
   SLOT_LIMIT,
   buildAgenda,
+  buildAgendaFromView,
   buildSeats,
   buildSettlement,
   headMeters,
@@ -48,6 +50,8 @@ function App() {
   const [history, setHistory] = useState<Raw[]>([]);
   const [library, setLibrary] = useState<Map<string, Raw>>(new Map());
   const [allFragments, setAllFragments] = useState<string[]>([]);
+  const [agenda, setAgenda] = useState<Raw | null>(null);
+  const [pending, setPending] = useState<Raw | null>(null);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | null>(null);
 
@@ -96,11 +100,56 @@ function App() {
     };
   }, [client, loadLibrary, showToast]);
 
-  const seats = useMemo(() => (state ? buildSeats(state, occupancy) : []), [state, occupancy]);
-  const cards = useMemo(
-    () => (state ? buildAgenda(state, occupancy, library, allFragments) : []),
-    [state, occupancy, library, allFragments],
+  // 只读投影随局面刷新：议程与待结算后果都由引擎给实值，前端不再自己推算。
+  useEffect(() => {
+    let alive = true;
+    if (!client || !state) {
+      setAgenda(null);
+      setPending(null);
+      return () => {
+        alive = false;
+      };
+    }
+    Promise.all([
+      client.getAgendaView().catch(() => null),
+      client.getPendingConsequences().catch(() => null),
+    ]).then(([nextAgenda, nextPending]) => {
+      if (!alive) return;
+      setAgenda(nextAgenda);
+      setPending(nextPending);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, state]);
+
+  const budget = state?.directive_budget;
+  const budgetLimit = Number(budget?.limit || SLOT_LIMIT);
+  const budgetUsed = Number(budget?.used ?? issued.length);
+  const budgetEnforced = Boolean(budget?.enforced);
+  const effectiveOccupancy = useMemo(() => {
+    const out: Record<string, string> = { ...occupancy };
+    for (const dept of budget?.departments || []) {
+      if (!out[String(dept)]) out[String(dept)] = BUDGET_OCCUPY;
+    }
+    return out;
+  }, [occupancy, budget]);
+
+  const seats = useMemo(
+    () => (state ? buildSeats(state, effectiveOccupancy) : []),
+    [state, effectiveOccupancy],
   );
+  const cards = useMemo(() => {
+    if (!state) return [];
+    const fresh =
+      agenda &&
+      Number(agenda.year) === Number(state?.silo?.current_year) &&
+      Number(agenda.month) === Number(state?.silo?.current_month);
+    if (fresh) {
+      return buildAgendaFromView(agenda, state, effectiveOccupancy, library, allFragments);
+    }
+    return buildAgenda(state, effectiveOccupancy, library, allFragments);
+  }, [state, agenda, effectiveOccupancy, library, allFragments]);
   const meters = useMemo(() => (state ? headMeters(state) : []), [state]);
   const info = useMemo(() => (state ? infoSummary(state) : null), [state]);
   const rumors = useMemo(() => (state ? neighborItems(state) : []), [state]);
@@ -215,7 +264,7 @@ function App() {
           resetMonthLedger();
         } else {
           setReceipts((prev) => ({ ...prev, [option.key]: receipt }));
-          setExecuted((prev) => new Set(prev).add(option.actionKey));
+          setExecuted((prev) => new Set(prev).add(`${option.key}@${target || ''}`));
           if (target && option.targetType === 'DEPT') {
             setOccupancy((prev) => ({ ...prev, [target]: option.label }));
           }
@@ -223,17 +272,18 @@ function App() {
         }
         void refreshHistory();
       } catch (err) {
+        const reason = errText(err);
         setReceipts((prev) => ({
           ...prev,
           [option.key]: {
             kind: 'warn',
-            title: '请求没有送达引擎',
-            message: errText(err),
+            title: /指令|部门|预算/.test(reason) ? '引擎拒绝这条指令' : '请求没有送达引擎',
+            message: reason,
             deltas: [],
             stories: [],
           },
         }));
-        showToast(`动作执行失败：${errText(err)}`);
+        showToast(`动作执行失败：${reason}`);
       } finally {
         setBusy(false);
       }
@@ -315,7 +365,9 @@ function App() {
       <TopBar
         state={state}
         meters={meters}
-        slotsUsed={issued.length}
+        slotsUsed={budgetUsed}
+        slotLimit={budgetLimit}
+        enforced={budgetEnforced}
         clientKind={client?.kind || 'debug'}
         busy={busy}
         onOpenDrawer={openSituation}
@@ -327,8 +379,9 @@ function App() {
         <AgendaColumn
           cards={cards}
           monthKey={monthKey(state)}
-          slotsUsed={issued.length}
-          slotLimit={SLOT_LIMIT}
+          slotsUsed={budgetUsed}
+          slotLimit={budgetLimit}
+          enforced={budgetEnforced}
           busy={busy}
           receipts={receipts}
           executedKeys={executed}
@@ -337,6 +390,7 @@ function App() {
         <TimelineColumn
           issued={issued}
           queued={queued}
+          pending={pending}
           rumors={rumors}
           suspicion={Number(state?.agent?.suspicion_level || 0)}
           busy={busy}

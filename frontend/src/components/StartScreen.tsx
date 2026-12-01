@@ -79,6 +79,7 @@ export function StartScreen({ client, onStarted }: Props) {
   const [profession, setProfession] = useState('Mechanical');
   const [selected, setSelected] = useState<string[]>([]);
   const [seed, setSeed] = useState('2401');
+  const [enforceBudget, setEnforceBudget] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -108,6 +109,7 @@ export function StartScreen({ client, onStarted }: Props) {
         seed: Number.isFinite(seedNumber) ? seedNumber : undefined,
         include_silo1: true,
         neighbor: {},
+        enforce_directive_budget: enforceBudget,
       };
       const state = await client.createGame(req);
       onStarted(state);
@@ -168,6 +170,16 @@ export function StartScreen({ client, onStarted }: Props) {
           </label>
         </div>
         <div className="field-note">同种子 + 同一串选择，会得到同一局。</div>
+
+        <label className="budget-toggle">
+          <input
+            type="checkbox"
+            checked={enforceBudget}
+            onChange={(e) => setEnforceBudget(e.target.checked)}
+            data-testid="start-enforce-budget"
+          />
+          <span>由服务端强制「每月 3 条 · 同部门 1 条」（关闭后只剩界面约束）</span>
+        </label>
 
         <h2 className="start-section">你的合法身份</h2>
         <div className="dept-grid">

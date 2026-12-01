@@ -38,6 +38,14 @@ export function GetGameState() {
   return window['go']['main']['App']['GetGameState']();
 }
 
+export function GetAgendaView() {
+  return window['go']['main']['App']['GetAgendaView']();
+}
+
+export function GetPendingConsequences() {
+  return window['go']['main']['App']['GetPendingConsequences']();
+}
+
 export function GetLlmDecisions(arg1) {
   return window['go']['main']['App']['GetLlmDecisions'](arg1);
 }

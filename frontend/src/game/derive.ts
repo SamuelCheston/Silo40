@@ -17,9 +17,11 @@ import type {
   Tone,
 } from './types';
 
-// 议事桌的界面预算：每月最多写入 3 条指令。真正的服务端限制属于 P1，
-// 这里只防误操作，不冒充引擎门槛。
+// 议事桌的界面预算：每月最多写入 3 条指令。服务端门槛开启时以
+// state.directive_budget 为准；这里只做未开启时的界面兜底。
 export const SLOT_LIMIT = 3;
+// 服务端账本里「本月已接过指令」的部门，在目标选择里的占位文案。
+export const BUDGET_OCCUPY = '本月已接过一条指令';
 // 与引擎分享地板一致（events/mechanics 的 INFO_CFG.qual_rumor）。
 export const SHARE_FLOOR = 0.3; // TODO(balance)：随并行轨稳定后由配置下发
 
@@ -191,10 +193,29 @@ export function buildSeats(state: Raw, occupancy: Record<string, string>): SeatV
   for (const d of info?.departments || []) coverage.set(String(d.name), d);
   return (state?.silo?.professions || []).map((p: Raw) => {
     const cover = coverage.get(String(p.name));
-    const facts = (p.beliefs || [])
-      .filter((b: Raw) => Number(b?.b || 0) > 0)
-      .map((b: Raw) => ({ factId: String(b.fact_id), b: Number(b.b || 0), matured: Boolean(b.matured) }))
-      .sort((a: Raw, b: Raw) => b.b - a.b);
+    // 公开快照的 professions[].beliefs 可能不下发；优先用引擎新补的
+    // information_progress.departments[].facts（带标题、成熟、剩余渗透月）。
+    const detailed: Raw[] = cover?.facts || [];
+    const facts =
+      detailed.length > 0
+        ? detailed.map((f: Raw) => ({
+            factId: String(f.fact_id || ''),
+            title: f.title ? String(f.title) : undefined,
+            b: Number(f.b || 0),
+            matured: Boolean(f.matured),
+            shareable: Boolean(f.shareable),
+            monthsLeft: Number(f.months_left || 0),
+            leak: Boolean(f.leak),
+            faction: Boolean(f.faction),
+          }))
+        : (p.beliefs || [])
+            .filter((b: Raw) => Number(b?.b || 0) > 0)
+            .map((b: Raw) => ({
+              factId: String(b.fact_id),
+              b: Number(b.b || 0),
+              matured: Boolean(b.matured),
+            }))
+            .sort((a: Raw, b: Raw) => b.b - a.b);
     const status = professionStatus(p, Boolean(occupancy[p.name]));
     return {
       id: Number(p.id || 0),
@@ -233,11 +254,17 @@ function targetChoices(
         value: String(p.name),
         label: professionLabel(String(p.name)),
         note: occupiedBy
-          ? `本月已接「${occupiedBy}」`
+          ? occupiedBy === BUDGET_OCCUPY
+            ? occupiedBy
+            : `本月已接「${occupiedBy}」`
           : `戒备 ${fmtB(alert)} · 人脉 ${fmtB(Number(conn.get(String(p.name)) || 0))}`,
         tone: occupiedBy ? 'flat' : tone,
         disabled: Boolean(occupiedBy),
-        disabledReason: occupiedBy ? `该部门本月已承接「${occupiedBy}」` : undefined,
+        disabledReason: occupiedBy
+          ? occupiedBy === BUDGET_OCCUPY
+            ? '该部门本月已接过一条指令'
+            : `该部门本月已承接「${occupiedBy}」`
+          : undefined,
       };
     });
   }
@@ -390,6 +417,25 @@ function deferOption(cardId: string): OptionView {
 // 策展式议程：先读本月真实局面，再把可用动作按「局势」重新编排。
 // 没有新的局势字段可用，所以标题与正文只引用快照里已经存在的读数；
 // 缺的「局势 / 待结算后果」放在 04 文档的只读 DTO 请求里，不在这里编造。
+function makeBuildCtx(
+  state: Raw,
+  occupancy: Record<string, string>,
+  library: Map<string, Raw>,
+  allFragments: string[],
+): BuildCtx {
+  const libraryWithAll = new Map(library);
+  for (const id of allFragments) {
+    if (!libraryWithAll.has(id)) libraryWithAll.set(id, { id, title: id });
+  }
+  return {
+    state,
+    occupancy,
+    library: libraryWithAll,
+    knownIds: new Set<string>(state?.agent?.known_fragments || []),
+    knownOnly: allFragments.length === 0,
+  };
+}
+
 export function buildAgenda(
   state: Raw,
   occupancy: Record<string, string>,
@@ -398,17 +444,7 @@ export function buildAgenda(
 ): AgendaCardView[] {
   const actions: Raw[] = (state?.available_actions || []).filter((a: Raw) => a && a.id);
   if (actions.length === 0) return [];
-  const libraryWithAll = new Map(library);
-  for (const id of allFragments) {
-    if (!libraryWithAll.has(id)) libraryWithAll.set(id, { id, title: id });
-  }
-  const ctx: BuildCtx = {
-    state,
-    occupancy,
-    library: libraryWithAll,
-    knownIds: new Set<string>(state?.agent?.known_fragments || []),
-    knownOnly: allFragments.length === 0,
-  };
+  const ctx = makeBuildCtx(state, occupancy, library, allFragments);
   const byId = new Map<string, Raw>();
   for (const a of actions) byId.set(String(a.id), a);
   const depts: Raw[] = state?.silo?.professions || [];
@@ -441,7 +477,7 @@ export function buildAgenda(
     .filter((x: { b: number }) => x.b >= SHARE_FLOOR)
     .sort((a: { b: number }, b: { b: number }) => b.b - a.b);
   const strongest = shareable[0];
-  const factTitle = (id: string) => String(libraryWithAll.get(id)?.title || '一份材料');
+  const factTitle = (id: string) => String(ctx.library.get(id)?.title || '一份材料');
   const gather = actions.find((a) => a.action_type === 'GATHER_INFO');
   const share = actions.find((a) => a.action_type === 'SHARE_INFO');
   const build = actions.find((a) => a.action_type === 'BUILD_CONNECTION');
@@ -804,6 +840,102 @@ export function buildAgenda(
     });
   }
 
+  return cards;
+}
+
+function agendaTone(raw: unknown): Tone {
+  const v = String(raw || '');
+  if (v === 'ok' || v === 'warn' || v === 'bad') return v;
+  return 'flat';
+}
+
+function deadlineText(card: Raw): string | undefined {
+  const year = Number(card?.deadline_year || 0);
+  const month = Number(card?.deadline_month || 0);
+  const note = String(card?.deadline_note || '').trim();
+  if (year > 0 && month > 0) {
+    return `${note ? `${note} · ` : '倒计时：'}${year} 年 ${month} 月到期`;
+  }
+  return note || undefined;
+}
+
+// 引擎策展议程：标题、风险分档、倒计时、选项与指令预算都来自
+// GetAgendaView；这里只把 action_id 接回动作定义，并补界面自己的
+// 「按住不动」与长尾案卷。卡组按 id 对齐，重排不会串卡。
+export function buildAgendaFromView(
+  view: Raw,
+  state: Raw,
+  occupancy: Record<string, string>,
+  library: Map<string, Raw>,
+  allFragments: string[],
+): AgendaCardView[] {
+  const actions: Raw[] = (state?.available_actions || []).filter((a: Raw) => a && a.id);
+  const ctx = makeBuildCtx(state, occupancy, library, allFragments);
+  const byId = new Map<string, Raw>();
+  for (const action of actions) byId.set(String(action.id), action);
+
+  const cards: AgendaCardView[] = [];
+  const covered = new Set<string>();
+  for (const raw of view?.cards || []) {
+    const id = String(raw?.id || '');
+    if (!id) continue;
+    const options: OptionView[] = [];
+    const rawOptions: Raw[] = raw?.options || [];
+    rawOptions.forEach((option: Raw, index: number) => {
+      const action = byId.get(String(option?.action_id || ''));
+      if (!action) return;
+      const built = makeOption(ctx, id, action, {
+        label: String(option.label || action.label || action.id),
+        suffix: `${String(option.preset_target || 'no-target')}-${index}`,
+        presetTarget: option.preset_target ? String(option.preset_target) : undefined,
+        presetFragments: Array.isArray(option.preset_fragments)
+          ? option.preset_fragments.map(String)
+          : undefined,
+      });
+      // 引擎下发的代价/门槛是权威读数，覆盖动作定义里的默认值。
+      built.enabled = Boolean(option.enabled);
+      built.disabledReason = option.disabled_reason
+        ? zhText(String(option.disabled_reason))
+        : undefined;
+      built.apCost = Number(option.ap_cost ?? built.apCost);
+      built.durationMonths = Number(option.duration_months ?? built.durationMonths);
+      built.expectedEffect = option.expected_effect
+        ? zhText(String(option.expected_effect))
+        : undefined;
+      built.knownRisk = option.known_risk ? zhText(String(option.known_risk)) : undefined;
+      covered.add(`${action.action_type}:${action.id}`);
+      options.push(built);
+    });
+    if (options.length === 0) continue;
+    options.push(deferOption(id));
+    cards.push({
+      id,
+      kicker: String(raw.kicker || ''),
+      title: String(raw.title || ''),
+      note: String(raw.note || ''),
+      severity: agendaTone(raw.severity),
+      deadline: deadlineText(raw),
+      options,
+    });
+  }
+
+  // 案卷：引擎没有排进四张局势卡的真实动作，默认折叠。
+  const rest = actions.filter((a) => !covered.has(`${a.action_type}:${a.id}`));
+  if (rest.length > 0) {
+    cards.push({
+      id: 'catalog',
+      kicker: '案卷',
+      title: `其余可做的事（${rest.length}）`,
+      note: '引擎没有排进本月局势的长尾指令；在这里仍可执行，但不会自动进入议程。',
+      severity: 'flat',
+      catalog: true,
+      options: rest.map((a) =>
+        makeOption(ctx, 'catalog', a, {
+          tag: GROUP_LABELS[String(a.group || '')] || '',
+        }),
+      ),
+    });
+  }
   return cards;
 }
 

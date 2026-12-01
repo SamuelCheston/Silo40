@@ -1,4 +1,4 @@
-import type { TimelineItem } from '../game/types';
+import type { Raw, TimelineItem, Tone } from '../game/types';
 import { professionLabel } from '../logic/labels';
 
 export interface IssuedInstruction {
@@ -13,6 +13,7 @@ export interface IssuedInstruction {
 interface Props {
   issued: IssuedInstruction[];
   queued: TimelineItem[];
+  pending: Raw | null;
   rumors: TimelineItem[];
   suspicion: number;
   busy: boolean;
@@ -25,6 +26,7 @@ interface Props {
 export function TimelineColumn({
   issued,
   queued,
+  pending,
   rumors,
   suspicion,
   busy,
@@ -33,6 +35,8 @@ export function TimelineColumn({
   onSave,
   onOpenDrawer,
 }: Props) {
+  const items: Raw[] = pending?.items || [];
+  const hasPending = pending !== null;
   return (
     <aside className="panel future" aria-label="后果时间轴">
       <div className="section-head">
@@ -61,20 +65,60 @@ export function TimelineColumn({
         ))}
       </div>
 
-      <div className="box">
-        <h3>预计回执</h3>
-        <div className="box-note">回执月份按动作耗时推算；引擎尚未下发待结算后果。</div>
-        {queued.length === 0 && (
-          <div className="empty">没有跨月排期。耗时动作会在这里留下预计回执月份。</div>
+      <div className="box" data-testid="pending-consequences">
+        <h3>待结算后果</h3>
+        <div className="box-note">
+          {hasPending
+            ? '来自引擎排期：到期月与状态是实值；效果未定的条目只报来源，不预填结果。'
+            : '引擎未下发排期，暂以本月指令的耗时作参考。'}
+        </div>
+        {hasPending && items.length === 0 && (
+          <div className="empty">没有待结算的跨月后果。</div>
         )}
-        {queued.map((item) => (
-          <div className={`tl-item ${item.tone || ''}`} key={item.id}>
-            <div className="t">{item.title}</div>
-            <div className="d">
-              预计 {item.due} · 按动作耗时推算
+        {hasPending &&
+          items.map((item: Raw) => {
+            const effects: string[] = item.effects_known ? item.expected_effects || [] : [];
+            const due =
+              Number(item.due_year) > 0 && Number(item.due_month) > 0
+                ? `${item.due_year} 年 ${item.due_month} 月`
+                : '';
+            const remaining = Number(item.remaining_months || 0);
+            const meta = [
+              consequenceStatus(item.status),
+              due,
+              remaining > 0 ? `还剩 ${remaining} 月` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <div className={`tl-item ${consequenceTone(item.status)}`} key={String(item.id)}>
+                <div className="t">{String(item.title || '未命名后果')}</div>
+                {meta && <div className="d">{meta}</div>}
+                {effects.length > 0 && (
+                  <div className="d">预计：{zhEffect(effects.join('；'))}</div>
+                )}
+                {!item.effects_known && <div className="d">效果在结算时决定</div>}
+                {item.rewritten && (
+                  <div className="d">
+                    {item.rewritten_by === 'target_ended'
+                      ? '已被改写：目标已结束，原样不会生效'
+                      : `已被改写：${item.rewritten_by || '来源已变化'}`}
+                  </div>
+                )}
+                {item.resolution && <div className="d">{String(item.resolution)}</div>}
+              </div>
+            );
+          })}
+        {!hasPending &&
+          queued.map((item) => (
+            <div className={`tl-item ${item.tone || ''}`} key={item.id}>
+              <div className="t">{item.title}</div>
+              <div className="d">预计 {item.due} · 按动作耗时推算</div>
             </div>
-          </div>
-        ))}
+          ))}
+        {!hasPending && queued.length === 0 && (
+          <div className="empty">没有跨月排期。</div>
+        )}
       </div>
 
       <div className="box">
@@ -114,4 +158,64 @@ export function TimelineColumn({
       </div>
     </aside>
   );
+}
+
+// 引擎效果文案里的指标键名是内部标识；只做展示层替换，不改引擎文本。
+const EFFECT_ZH: Record<string, string> = {
+  silo_population_delta: '人口变化',
+  floor_stability_delta: '楼层稳定变化',
+  history_burden: '历史包袱',
+  panic_value: '恐慌',
+  dept_tension: '部门张力',
+  productivity: '生产力',
+  legitimacy: '合法性',
+  rebellion: '叛乱',
+  cohesion: '凝聚力',
+  alertness: '戒备',
+  population: '人口',
+  materials: '材料',
+  supplies: '补给',
+  energy: '能源',
+};
+
+function zhEffect(text: string): string {
+  let out = text;
+  for (const key of Object.keys(EFFECT_ZH).sort((a, b) => b.length - a.length)) {
+    out = out.split(key).join(EFFECT_ZH[key]);
+  }
+  return out;
+}
+
+function consequenceStatus(status: unknown): string {  switch (String(status || '')) {
+    case 'pending':
+    case 'scheduled':
+      return '待结算';
+    case 'in_progress':
+      return '进行中';
+    case 'resolved':
+    case 'completed':
+    case 'triggered':
+      return '已结算';
+    case 'failed':
+      return '未办成';
+    case 'superseded':
+      return '已作废';
+    default:
+      return String(status || '状态未知');
+  }
+}
+
+function consequenceTone(status: unknown): Tone {
+  switch (String(status || '')) {
+    case 'resolved':
+    case 'completed':
+    case 'triggered':
+      return 'ok';
+    case 'failed':
+      return 'bad';
+    case 'superseded':
+      return 'flat';
+    default:
+      return 'warn';
+  }
 }

@@ -112,7 +112,7 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
 
 > L3：G5 三线不进正式发布，标为实验轨、默认关闭；等有可感知内容与验收剧本后再单独排期。
 
-## 6. 已知缺口与接口请求（交 L1/L2 排期，本泳道未改 Go）
+## 6. 已知缺口与接口请求（历史记录；1–4 已在第 9 节接入）
 
 1. **议程策展数据**：本轮已把前端议程从「按动作用途分组」改成「当前局势 + 四个选项」，
    只用现有快照字段（资源净耗、部门戒备、`agent.connections`、`agent.known_fragments`、
@@ -199,3 +199,83 @@ python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
 3. 部门信念明细：公开快照 `professions[].beliefs` 不下发，座位只能报计数。
 4. 服务端指令预算：`每月 3 条 / 同部门不重复` 仍只在前端生效。
 5. 动作成功率/把握：引擎不下发，界面不编造百分比。
+
+> 以上 1–4 已在 `feat/l3-engine-readonly` 下发，本轮（第 9 节）已接入；5 保持
+> 「引擎不建模成功率」的设计约束。
+
+## 9. 引擎只读接口接入（本轮）
+
+基线：把 `feat/l3-engine-readonly`（`105a249`，基于 `5adf3f1`）合入
+`lane/L3-table-shell`；本泳道仍只改 `frontend/` 与 30 号卷记录，未改 Go。
+
+### 9.1 后果时间轴改为实值
+
+- 新边界方法：`GetPendingConsequences()` / `GET /debug/game/pending-consequences`。
+- 右栏「预计回执」改为「待结算后果」：显示引擎下发的 `status`、`due_year/due_month`、
+  `remaining_months`、`expected_effects`、`rewritten/rewritten_by`、`resolution`。
+- `effects_known=false` 的条目只显示「效果在结算时决定」，不预填效果。
+- 效果文案里的内部指标键（`rebellion`、`panic_value`、`silo_population_delta` 等）
+  只做展示层中文替换，不改引擎文本。
+- 接口不可用时（例如未重新生成 Wails 绑定的旧桌面壳）回退到本月指令的耗时参考，
+  并在标题旁说明；不会伪造引擎排期。
+
+### 9.2 议程改用 GetAgendaView
+
+- 新边界方法：`GetAgendaView()` / `GET /debug/game/agenda`。
+- 四张局势卡（ground / people / wall / office）的 `title / note / severity /
+  deadline_* / deadline_note / options[]` 全部来自引擎；选项的
+  `enabled / disabled_reason / ap_cost / duration_months / preset_target /
+  preset_fragments / expected_effect / known_risk` 覆盖前端默认值。
+- 接口按 `id` 对齐卡组；执行后卡组重排不会串卡，回执仍落在原选项上，
+  原选项消失时置顶为「刚刚的指令」。
+- 前端只补两件界面自己的事：每卡「按住不动」（不耗指令、不调引擎）与
+  默认折叠的「案卷」（引擎未排进局势卡的长尾动作）。
+- `success_rate` 恒为 `null`，`success_rate_available=false`；界面不显示任何成功率百分比，
+  只显示门槛与引擎下发的已知风险。
+
+### 9.3 座位信念明细
+
+- `information_progress.departments[].facts[]`（`fact_id/title/b/matured/shareable/
+  months_left/leak/faction`）接入座位抽屉；优先用明细，字段缺失时回退旧的
+  `professions[].beliefs` 与计数。
+- 抽屉逐条显示材料标题、确信、是否成熟/还差几个月、可分享、泄漏/派系标记。
+
+### 9.4 服务端指令预算
+
+- 开局请求新增 `enforce_directive_budget`，开始页提供开关，默认开启；关闭后只剩界面约束。
+- 顶栏与议程标题使用 `directive_budget.limit/used/remaining/enforced`；
+  被引擎拒绝时，回执标题为「引擎拒绝这条指令」，正文直接展示引擎返回的中文原因，
+  同时弹出 toast。
+- 已验证并发/陈旧页面场景：两个标签页同时打开，A 页写入某部门后，B 页仍用旧账本
+  写入同一部门，引擎返回「本月已向…写入过指令：同一部门每月只能接一件指令」，
+  B 页原样展示。该场景浏览器会记录一条预期的 400 网络日志，不是页面异常。
+- 服务端拒绝发生在 `ExecuteAction` 发放前，不改变任何已执行动作的结算。
+
+### 9.5 验证
+
+- `npm --prefix frontend run build` 通过。
+- 用合并后的 `cmd/agenthost` 构建无头宿主（只构建、未跑全量测试），种子 2401、IT、
+  服务端预算开启：
+  - 开始页默认勾选服务端预算；开局顶栏显示「本月指令 · 服务端 0/3」。
+  - 议程标题/倒计时来自引擎，例如「能源按当前速度还能撑 0 个月」
+    「按当前能源净变化外推 · 122 年 2 月到期」。
+  - 写入一条真实指令后账本变为 1/3；耗时动作推进到 122 年 2 月后账本归零。
+  - 待结算后果显示真实条目（清洗反弹、底层结构事故）与到期月/剩余月/预计效果。
+  - 司法部抽屉显示「越区执法的法警 · 确信 0.77 · 还差 18 月 · 可分享」。
+  - 浏览器页面控制台无未捕获异常；拒绝场景仅有一条预期的 400 网络日志。
+- 截图（`screenshots/`）：
+  - `1280x720-engine-agenda.png`：开局引擎议程 + 服务端预算
+  - `1280x720-engine-receipt.png`：写入后的就地回执与 1/3
+  - `1280x720-pending-real.png`：真实待结算后果与引擎倒计时
+  - `1920x1080-engine-agenda.png`、`1920x1080-pending-real.png`
+  - `1280x720-seat-facts.png`：部门信念明细
+  - `1280x720-engine-reject.png`：陈旧页面被引擎拒绝时的中文原因
+
+### 9.6 仍需注意
+
+- `frontend/wailsjs/go/main/App.{js,d.ts}` 是 Wails 生成物；本轮为让 Vite 构建先通过，
+  手工补了 `GetPendingConsequences / GetAgendaView` 两个导出。桌面壳重新执行
+  `wails generate module` / `wails build` 会以生成结果覆盖，方法签名一致。
+- 生产 Wails 路径未重打包验证；浏览器验收走的是同进程调试 HTTP。打包验证仍属 L6。
+- 成功率不是缺口而是设计约束：引擎明确不建模，界面继续不显示百分比。
+
