@@ -611,9 +611,13 @@ type World struct {
 	// Silo1BlackBoxEnabled 权衡层功能开关 (建档请求 Silo1BlackBox 持久化)：
 	// false (默认/旧档) → 黑箱回合、4.55/4.65、指标一/二全部跳过，零 RNG 消耗，
 	// 与既有 parity 基线逐位一致。
-	Silo1BlackBoxEnabled bool      `gorm:"default:false" json:"silo1_black_box_enabled"`
-	CreatedAt            time.Time `json:"created_at"`
-	UpdatedAt            time.Time `json:"updated_at"`
+	Silo1BlackBoxEnabled bool `gorm:"default:false" json:"silo1_black_box_enabled"`
+	// DirectiveBudgetEnforced 把「每自然月 3 条指令、同部门不重复」的服务端
+	// 门槛随局持久化：true 时读档/重启后仍由引擎拒绝超额指令，不会静默降级。
+	// 默认 false (旧档/未开启) → 既有动作语义逐位不变。增量字段，不改存档版本。
+	DirectiveBudgetEnforced bool      `gorm:"default:false" json:"directive_budget_enforced,omitempty"`
+	CreatedAt               time.Time `json:"created_at"`
+	UpdatedAt               time.Time `json:"updated_at"`
 }
 
 // LineShift 一次主线变化：From 为空表示首次确立主线。
@@ -1680,6 +1684,11 @@ type CreateGameRequest struct {
 	// Silo1BlackBox 权衡层功能开关 (22 黑箱学习系列)：开启后 1 号黑箱回合、
 	// 4.55/4.65 步骤与指标一/二启用；关闭 (默认) 时行为与既有基线逐位一致。
 	Silo1BlackBox bool `json:"silo1_black_box,omitempty"`
+	// EnforceDirectiveBudget 开启后由服务端强制「每自然月最多 3 条指令、
+	// 同一部门每月不重复」。默认 false：既有动作语义与测试逐位不变；
+	// 产品壳 (L3) 需要真门槛时在开局请求里置 true。开关随局持久化到
+	// World.DirectiveBudgetEnforced，读档/重启后不会静默降级。
+	EnforceDirectiveBudget bool `json:"enforce_directive_budget,omitempty"`
 }
 
 // NeighborSiloConfig 双地堡模式的启用开关。第二堡固定为 18 号地堡并跑
@@ -1756,6 +1765,123 @@ type GameState struct {
 	InformationProgress *InformationProgress   `json:"information_progress,omitempty"`
 	LinesProgress       *LinesProgress         `json:"lines_progress,omitempty"`
 	WitnessTree         *WitnessTree           `json:"witness_tree,omitempty"`
+	// DirectiveBudget 是本月议事指令的权威读数（只读投影）。未开启服务端
+	// 门槛时 Enforced=false，但 Used/Limit 仍如实反映本月已写入条数。
+	DirectiveBudget *DirectiveBudgetView `json:"directive_budget,omitempty"`
+}
+
+// DirectiveBudgetView 是本自然月「最多 3 条指令、同部门不重复」的服务端
+// 读数。它是账本投影，不参与结算、不消耗 RNG。
+type DirectiveBudgetView struct {
+	Limit     int    `json:"limit"`
+	Used      int    `json:"used"`
+	Remaining int    `json:"remaining"`
+	Enforced  bool   `json:"enforced"`
+	MonthKey  string `json:"month_key,omitempty"`
+	// Departments 是本月已接过指令的部门名，升序。
+	Departments []string `json:"departments,omitempty"`
+}
+
+// ============ 只读后果与议程投影 (L3 产品壳 3b 接入) ============
+//
+// 这两个 DTO 只做状态投影：不排期、不改写、不消费 RNG、不改变任何动作
+// 语义与结算顺序。前端据此显示「后果时间轴」与「局势议程」，不再用
+// duration_months 或原始数值自行推算。
+
+// PendingConsequence 一条已排期/已结算的后果。
+type PendingConsequence struct {
+	// ID 引擎内稳定标识：Silo1/驻地行动为 "silo1#<n>"/"station#<n>"，
+	// 延迟事件为 "delay#<n>"，进行中的同步操作为 "operation#current"。
+	ID string `json:"id"`
+	// Kind: silo1_operation | station_operation | scheduled_event | operation
+	Kind string `json:"kind"`
+	// Title 来自真实来源标签（行动 Label / 内容事件标题）。
+	Title string `json:"title"`
+	// SourceAction 发起该后果的玩家动作 ID；无法确定时为空，不臆造。
+	SourceAction string `json:"source_action,omitempty"`
+	// SourceEventID 排期来源事件 ID（延迟事件专用）。
+	SourceEventID string `json:"source_event_id,omitempty"`
+	// Status: pending | resolved | failed | superseded | scheduled |
+	// triggered | completed | in_progress。小写稳定枚举。
+	Status string `json:"status"`
+	// DueYear/DueMonth 是引擎记录的到期月（不是前端按时长推算的）。
+	DueYear  int `json:"due_year,omitempty"`
+	DueMonth int `json:"due_month,omitempty"`
+	// RemainingMonths 距到期还需经过的月度结算次数；已结算为 0。
+	RemainingMonths int `json:"remaining_months"`
+	// Rewritten 表示该后果已确定不会按原样生效（目前仅驻地/1 号行动
+	// 的 SUPERSEDED 状态置真；延迟事件引擎尚无改写通路，恒为 false）。
+	Rewritten   bool   `json:"rewritten"`
+	RewrittenBy string `json:"rewritten_by,omitempty"`
+	// AppliedYear/AppliedMonth 是延迟事件实际触发所在月；行动类可能缺省
+	// （引擎未持久化行动结算时刻，不臆造）。
+	AppliedYear  int `json:"applied_year,omitempty"`
+	AppliedMonth int `json:"applied_month,omitempty"`
+	// Description 是来源内容/行动的既有文案。
+	Description string `json:"description,omitempty"`
+	// Resolution 是已结算后果的引擎回执。
+	Resolution string `json:"resolution,omitempty"`
+	// EffectsKnown=false 表示引擎无法静态列出该后果的效果（脚本事件在
+	// apply 时才决定效果），此时 ExpectedEffects 为空，不编造。
+	EffectsKnown    bool     `json:"effects_known"`
+	ExpectedEffects []string `json:"expected_effects,omitempty"`
+	TargetSiloID    uint     `json:"target_silo_id,omitempty"`
+}
+
+// PendingConsequences 是后果时间轴的完整只读快照。
+type PendingConsequences struct {
+	Year  int                  `json:"year"`
+	Month int                  `json:"month"`
+	Items []PendingConsequence `json:"items"`
+}
+
+// AgendaView 是引擎策展的本月局势议程。
+type AgendaView struct {
+	Year  int `json:"year"`
+	Month int `json:"month"`
+	// Cards 按固定顺序输出（底盘 / 人 / 墙外 / 职务），确定性。
+	Cards []AgendaCard `json:"cards"`
+	// DirectiveBudget 与 GameState.directive_budget 同源同口径。
+	DirectiveBudget DirectiveBudgetView `json:"directive_budget"`
+	// SuccessRateAvailable 恒为 false：引擎不建模动作成功率，不下发百分比。
+	SuccessRateAvailable bool `json:"success_rate_available"`
+	// SuccessRateNote 明确说明"不下发"，供界面直接展示，避免前端自算。
+	SuccessRateNote string `json:"success_rate_note"`
+}
+
+// AgendaCard 一张局势卡。标题/风险/到期由引擎根据真实状态策展。
+type AgendaCard struct {
+	ID     string `json:"id"`     // ground | people | wall | office
+	Kicker string `json:"kicker"` // 底盘 | 人 | 墙外 | 职务
+	Title  string `json:"title"`
+	Note   string `json:"note"`
+	// Severity: ok | warn | bad（展示分档，不是结算门槛）。
+	Severity string `json:"severity"`
+	// DeadlineYear/DeadlineMonth 来自真实倒计时；无倒计时为 0。
+	DeadlineYear  int `json:"deadline_year,omitempty"`
+	DeadlineMonth int `json:"deadline_month,omitempty"`
+	// DeadlineNote 说明倒计时的来源（真实读数，不是推测）。
+	DeadlineNote string         `json:"deadline_note,omitempty"`
+	Options      []AgendaOption `json:"options"`
+}
+
+// AgendaOption 议程卡上的一个真实动作入口。
+type AgendaOption struct {
+	ActionID        string   `json:"action_id"`
+	ActionType      string   `json:"action_type"`
+	Label           string   `json:"label"`
+	PresetTarget    string   `json:"preset_target,omitempty"`
+	PresetFragments []string `json:"preset_fragments,omitempty"`
+	// ExpectedEffect 只引用真实字段（AP/耗时/来源文案/确信值），不预测结果。
+	ExpectedEffect string `json:"expected_effect,omitempty"`
+	// KnownRisk 只引用真实读数（目标戒备等）；不知道时留空。
+	KnownRisk      string `json:"known_risk,omitempty"`
+	Enabled        bool   `json:"enabled"`
+	DisabledReason string `json:"disabled_reason,omitempty"`
+	APCost         int    `json:"ap_cost"`
+	DurationMonths int    `json:"duration_months"`
+	// SuccessRate 恒为 nil：引擎不建模成功率，界面不得据此自算百分比。
+	SuccessRate *float64 `json:"success_rate"`
 }
 
 // InformationChainNode 是《共证》链上单个节点的点亮状态。链的推进只存在于
@@ -1780,6 +1906,24 @@ type DepartmentFactCoverage struct {
 	// Permeating 正在渗透 (已过地板、尚未成熟) 的事实剩余月数，
 	// 按剩余月数升序；跌破地板的事实计数清零，不在此列。
 	Permeating []PermeationProgress `json:"permeating,omitempty"`
+	// Facts 是该部门信念层的逐条明细（只读投影，不改状态）。L3 产品壳的
+	// 座位详情需要材料标题与强度，不能只靠 above_floor/matured 计数。
+	// 按 B 降序、FactID 升序，确定性；泄漏/派系事实保留并打标，不并入
+	// 证据门口径。
+	Facts []DepartmentFactDetail `json:"facts,omitempty"`
+}
+
+// DepartmentFactDetail 单个部门持有的单条事实信念。纯展示投影：
+// 标题来自碎片内容库（未加载时为空），不参与任何判定。
+type DepartmentFactDetail struct {
+	FactID     string  `json:"fact_id"`
+	Title      string  `json:"title,omitempty"`
+	Belief     float64 `json:"b"`
+	Matured    bool    `json:"matured"`
+	Shareable  bool    `json:"shareable"`
+	MonthsLeft int     `json:"months_left"`
+	Leak       bool    `json:"leak,omitempty"`
+	Faction    bool    `json:"faction,omitempty"`
 }
 
 // PermeationProgress 一条部门信念的渗透进度 (18-time-permeation §7.2 反馈面)。
