@@ -2375,6 +2375,7 @@ normal 35 局全部在第 97–98 月结算：RULE_OF_LAW《公议》28、INFORM
 
 ## 31. 20 张从未下发卡：5d 口径逐张归因（不依赖两个常数）
 
+> **时点标记：本节是 `b3a4897` 时点（旧 main）的读数，保留作对照；`37b5d1e` 的重跑见 §32。**
 > 绑定 5d 口径 A 基线（`9360e5d` 的延迟结局开关；仓库当时仍为 1/12；日志 `/tmp/reach_final13.log`；35 个 normal 局全部在 97–98 月结算）。
 > 本节不消费 `informationGateFactCount` / `PermeationMonths`；2/18 落地后只需复核同一张表是否仍成立。
 > 分类：**A** = harness 策略没有做触发它的前置动作（写明要哪个动作、在哪一步）；**B** = 内容或前置条件断了，任何玩法都碰不到。
@@ -2426,3 +2427,52 @@ B 类为零的依据：每张卡的首个未满足条件都有可执行的生产
 - §23 把 10 张撤离卡与 `LEGITIMACY_SURVEY` 记为“早结算截断”不成立：5d 已把 normal 跑到 97–98 月，它们仍不下发；真实原因是 §31.1 第 3 条的建联目标选择。
 - §23/§25 的“`contact_watch["IT"]` 整局没有生产者”需要订正：生产者存在——玩家分享会对 IT/Judicial 写 `leak:` 观察（`common_actions.js` 100–116），月度 `AdvanceCountermeasures` 在 `departmentLeakBelief≥0.60` 时写 T3-2（`countermeasures.go` 82–99）。5d 的失败是量不足：`share_meets_closed_door` 0/0（从未有活跃 watch），但 `receiver_backs_off` 35/35（T1-3 的 0.45 已越过）——同一指标从 0.45 到 0.60 的缺口是“同一条泄漏事实没有被反复分享”，不是断链。
 - `reset_completed`（`canTrigger` 恒 false）与 `charter_lock_day`（W/Q/事实数）不在这 20 张卡里，§25 的结构性缺口判断不变。
+
+## 32. `37b5d1e` 重跑：20 张卡的新读数
+
+> 读数：`37b5d1e`（新 epoch，未复用旧日志；日志 `/tmp/reach_37b5d1e_epoch.log`；`-timeout 45m`；5 seeds × 7 routes；`SILO40_REACH_AUDIT_CAP=0`；`SILO40_DEV_DEFER_ENDING_UNTIL_YEAR=130`；AP 10000）。
+> harness 为 §31 修复版：建联按“Mayor→Medical→Supply→Mechanical→Mines→Agricultural”找第一个未过 0.25 的部门、每个 run 轮换起点；分享固定最高 B 事实、选最高人脉目标；分享/建联按月交替先手。
+> normal 35 局结局：`AGENT_COMPROMISED 1 / DEATH 12 / FRACTURE 6 / PERSONAL_RULE 9 / REBELLION 1 / RULE_OF_LAW 4 / TIME 2`。关系峰值：Agricultural 0.394 / Mayor 0.443 / Mechanical 0.387 / Medical 0.477 / Mines 0.3375 / Supply 0.3375；`contact_watch["IT"]` 首月 39。
+
+### 32.1 逐卡读数
+
+| 卡 | `b3a4897` 首月 | `37b5d1e` 首月 | `37b5d1e` offered / clicked | 层级 |
+|---|---:|---:|---:|---|
+| `CHECKSUM_REOPEN_LINE` | 43 | 43 | 30 / 24 | 已下发 |
+| `ESCAPE_PLAN_AGRICULTURAL` | 89 | 89 | 30 / 29 | 已下发（末段） |
+| `ESCAPE_PLAN_MECHANICAL` | 65 | 65 | 18 / 18 | 已下发 |
+| `ESCAPE_PLAN_MEDICAL` | 53 | **37** | 24 / 23 | 已下发（提前） |
+| `ESCAPE_PLAN_MINES` | 77 | 77 | 26 / 24 | 已下发 |
+| `ESCAPE_PLAN_ORDER` | 25 | 25 | 28 / 28 | 已下发 |
+| `ESCAPE_PLAN_SUPPLY` | 47 | 47 | 12 / 12 | 已下发 |
+| `ESCAPE_PREP_CARE` | 53 | **37** | 120 / 23 | 已下发（提前） |
+| `ESCAPE_PREP_PRODUCTION` | 89 | 89 | 37 / 12 | 已下发（末段） |
+| `ESCAPE_PREP_TRANSFER_MATERIALS` | 51 | 51 | 129 / 71 | 已下发 |
+| `ESCAPE_PREP_TRANSFER_SUPPLIES` | 54 | 53 | 216 / 66 | 已下发 |
+| `LEGITIMACY_SURVEY` | 10 | 10 | 59 / 32 | 已下发 |
+| `MAYOR_ALLY_ACCEPT` | 10 | 10 | 32 / 18 | 已下发 |
+| `MAYOR_ALLY_BYPASS` | 10 | 10 | 32 / 14 | 已下发 |
+| `PURGE_PLOT_LEAK` | 27 | 26 | 59 / 23 | 已下发 |
+| `PURGE_ROSTER_TAMPER` | 27 | 26 | 36 / 23 | 已下发 |
+| `REVIEW_ACCEPT_EXTRA_STEP` | 26 | 26 | 33 / 33 | 已下发 |
+| `SUCCESSION_PURE_RULE` | 10 | 10 | 17 / 17 | 已下发 |
+| `SUCCESSION_SEED_PROCEDURE` | 10 | 10 | 17 / **0** | 下发但未点击（同组先手） |
+| `TERMINATION_CHANNEL_JAM` | 40 | **32** | 27 / 17 | 已下发（提前） |
+
+### 32.2 三项回答
+
+1. **下发数量**：20/20 都在 normal 局进入过 `AvailableActions`，首月见上表。若把“真的下发”严格定义为“实际点击执行”，则是 19/20；唯一未执行的是 `SUCCESSION_SEED_PROCEDURE`。
+2. **仍然不下的**：0 张。`SUCCESSION_SEED_PROCEDURE` 不是卡在某层前置——两张继承卡同在首月 10 下发（各 offered 17），但同组里 `SUCCESSION_PURE_RULE` 每次先被点到（17/17），SEED 为 0。层级是“同组互斥的点击顺序”，属 harness 选择缺口，不是事件/关系/新时序门。
+3. **建联目标不累计**：修复后的 harness 下根因消失；六部门峰值 0.3375–0.477，均已过 0.25。旧读数的 560 次空转是 harness 策略问题，不是机制问题，机制行为见 §32.3。
+
+### 32.3 机制对“建联目标”的行为
+
+- `BUILD_CONNECTION` 的 `target_type` 是 `DEPT`，目标由玩家选；引擎对所选部门执行 `actor_connection_delta`：`+0.05 + 0.005×prestige`，夹到 1.0。
+- 没有“每月归零”、没有自然衰减；唯一折减是 T1-3：该部门 `departmentLeakBelief ≥ 0.45` 时，当月增量减半（`common_actions.js` 建联段）。
+- 因此同一个部门跨月点击会持续累积，5–6 次即可从 0 过 0.25，并保持。旧 harness 的 `deptIdx` 每月归零 + ShareInfo 先手，把建联固定导向 index 1/2（Judicial 1.0 / IT 0.4），才出现“560 次不累计”。这是 harness 策略，不是机制上限。
+
+### 32.4 新时序的影响
+
+- 20 张卡的 `action_gates` 条件在 `37b5d1e` 未改；改的是 escape 链：`ESCAPE_NEGOTIATION_GUARANTEE` 改挂 `route_confirmed`，`ESCAPE_DEPARTURE_LAUNCH` 新增 `escape_survivable_capacity ≥ 5`，两者都不在这 20 张里。
+- 新的 `underground_coordination` 早赛跑（`route_confirmed` + rebellion 0.62）与窗口期能量保底改变了结局分布和月份：`ESCAPE_PLAN_MEDICAL`/`ESCAPE_PREP_CARE` 从 53 提前到 37，`TERMINATION_CHANNEL_JAM` 从 40 提前到 32，`PURGE_*` 从 27 提前到 26；Agricultural / Production 仍在 89 的末段，因为它们是单局建联顺序的最后一位，只有跑到 89–98 月的局才覆盖。
+- 没有出现“新时序引入的新前置”把 20 张卡重新锁死；`escape_survivable_capacity` 只挡发射动作，不挡这 20 张。
