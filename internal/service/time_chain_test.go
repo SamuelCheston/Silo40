@@ -456,13 +456,18 @@ func testTimeLineUnreachableAfterAnchorRemoval(t *testing.T, archetype string) {
 		t.Fatalf("route did not exercise its real maintenance levers: shares=%d rations=%d", shares, rations)
 	}
 
-	for _, key := range []string{
-		"special:open_discourse_milestone",
+	if !contentTriggered(svc, "special:open_discourse_milestone") {
+		t.Error("real TIME route did not produce special:open_discourse_milestone")
+	}
+	// 锚点移除后 pre_fall_choice/pre_fall_echo 已标为 dead content，不再有
+	// 任何可衔接的覆灭时刻；真实路线必须证明它们不会自行点火。
+	for _, dead := range []string{
 		"special:pre_fall_choice",
+		"special:pre_fall_echo",
 		"player_actions:pre_fall_open_inquiry",
 	} {
-		if !contentTriggered(svc, key) {
-			t.Errorf("real TIME route did not produce %s", key)
+		if contentTriggered(svc, dead) {
+			t.Errorf("dead pre-fall content must not fire, got %s", dead)
 		}
 	}
 	if svc.silo.Silo1Destroyed {

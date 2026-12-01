@@ -4,19 +4,18 @@ defineEvent({
   description: "最后的异常预警过后，驻地面对同一个问题：先听谁的。封闭派系要求暂停全部外部讨论，等待下一道命令；开放派系要求按原计划举行公开核验与质询。双方都真心相信自己在拯救驻地。这是覆灭之前最后一次'先听谁的'——快照会记住这一刻的选择。",
   type: "SOCIAL",
   fire_mode: "ONCE",
-  // T-1 (33-nodes §3, 34-spec §1): the pre-fall moment. The moment itself is
-  // a world fact (ADR-0010: it arrives whether or not the player is ready);
-  // the three responses are player actions unlocked by this key. The deadline
-  // force-raises the moment at relative Y7M10 (code 129/10) if the event
-  // chain never delivered it — the last choice must not be killed by
-  // precondition timing (硬伤 #3 fallback).
-  trigger: all(
-    timestampAtOrAfter(129, 1), // relative Y7, initial calibration, TODO(balance)
-    eventTriggered("special", "open_discourse_milestone")
-  ),
-  deadline_year: 129,  // relative Y7M10, initial calibration, TODO(balance)
-  deadline_month: 10,
+  // DEAD CONTENT (2026-12-02)：原为 Y130 终局锚点的"覆灭前夕"抉择，靠
+  // 相对 Y7 的日历兜底强制拉起。锚点移除后，TIME 已无稳定新局来路，
+  // 该事件也不再有任何可衔接的"覆灭"时刻，因此标记为 dead：
+  //   - 触发条件只保留状态事实（不再含任何写死年份/截止月）；
+  //   - canTrigger 恒 false，内容与三选一动作保留为档案，不参与实际流程。
+  // 若将来 TIME 恢复合法来路，应先把 canTrigger 接到那个真实事实上，
+  // 再恢复三个动作的解锁，而不是恢复日历。
+  trigger: eventTriggered("special", "open_discourse_milestone"),
   script: {
+    canTrigger: function(ctx) {
+      return false;
+    },
     apply: function(ctx) {
       return { effects: [], emit: [] };
     },

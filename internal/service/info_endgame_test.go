@@ -597,7 +597,8 @@ func testInformationEndingPlayableFromNewGame(t *testing.T, archetype string) {
 						continue
 					}
 				}
-				// 播种截止 (26 §四 F)：结算 Y130M1 前必须走完 30 月渗透窗。
+				// 播种截止 (26 §四 F，移除前口径)：原为 Y130M1 前走完 30 月渗透窗；
+				// Y130 锚点已移除，这里只作历史种子边界，不再对应结算时刻。
 				// 这里必须用日历而非循环序号——一次 share/gather 自带 1 月
 				// 时长，循环 8 次能走掉 12 个月历月，旧的 `month > 60` 实际
 				// 已越过结算，种下去也来不及成熟。
