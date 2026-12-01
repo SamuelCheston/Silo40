@@ -934,7 +934,8 @@ func TestBedrockInformationLinePlayable(t *testing.T) {
 					}
 				}
 				// 播种截止：以日历为准——动作自带时长，循环序号会漂移；
-				// 结算 Y130M1 前不足 30 月的新种已无法成熟。
+				// 移除前按 Y130M1 结算倒推：不足 30 月的新种无法成熟；锚点已移除，
+				// 这个边界只保留为同种子历史策略，不再对应结算时刻。
 				if 130*12+1-(svc.silo.CurrentYear*12+svc.silo.CurrentMonth) <= 30 {
 					continue
 				}

@@ -82,8 +82,9 @@ func (s *GameService) fullSilo1() *model.Silo {
 }
 
 // syncSilo1Peer keeps the legacy world fact alias consistent with the real
-// silo. Silo 18's canon terminal signal can still destroy Silo 1 through the
-// same world fact used by the original two-silo scenario.
+// silo. After the 2026-12-02 Y130 anchor removal there is no calendar signal
+// that destroys Silo 1; the world fact can only be set by Silo 1's own local
+// DEATH (or an external legacy two-silo fact), never by a timed node.
 func (s *GameService) syncSilo1Peer() {
 	silo := s.fullSilo1()
 	if silo == nil || s.world == nil {
