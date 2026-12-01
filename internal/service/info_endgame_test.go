@@ -759,6 +759,18 @@ func testInformationEndingPlayableFromNewGame(t *testing.T, archetype string) {
 	// 才允许请求/结算；结局本身留给当前加权（《共证》解耦落地后会再变）。
 	assertPassiveLineSettlesAtGate(t, svc)
 
+	// 纯自然玩法走到《共证》时，居民接受层必须在可见快照里已经打开；
+	// 否则玩家只能在结算后才知道居民层不够，这就是「机制阻碍内容」。
+	if status := svc.silo.VictoryStatus; status != nil && status.Decision != nil && status.Decision.Selected == endingInformation {
+		progress := svc.informationProgress()
+		if progress == nil {
+			t.Fatal("settled INFORMATION without an information_progress snapshot")
+		}
+		if !progress.Resident.GateOpen || progress.Resident.AcceptedFacts < informationGateFactCount {
+			t.Fatalf("settled INFORMATION while the visible resident layer was still closed: %+v", progress.Resident)
+		}
+	}
+
 	t.Logf("real INFORMATION route: Judicial_2 B=%.6f observations=%d Q=%.6f at %d-%02d", judicialBelief.B, judicialBelief.ObsCount, svc.silo.Authority.Judicial.PublicEvidenceQ, svc.silo.CurrentYear, svc.silo.CurrentMonth)
 
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
