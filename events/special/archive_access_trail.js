@@ -7,23 +7,25 @@ defineEvent({
   // 档案线中期摩擦：archive_review_opened（身份链计数≥5）之后 4 个月，
   // 调阅痕迹被注意到。仅当操作者已有一定怀疑度时点火（痕迹被盯上需要前因）。
   // 不新增机制：读既有事件完成键 + actorMetricGte。
+  // 身份链的档案复查可能在开局期就完成（第五次秘密行动 + 4 月），但调阅
+  // 留痕是中期摩擦，不应在 16 月就整段结算掉；最早从第 25 月（Y124M1）起
+  // 才进入可观察面 (TODO(balance))。这是内容自身的时序，不是观测窗放宽。
   trigger: all(
-    eventTriggered("special", "archive_review_opened")
+    eventTriggered("special", "archive_review_opened"),
+    timestampAtOrAfter(124, 1)
   ),
   script: {
     canTrigger: function(ctx) {
-      // 20 分册 §4.5：联系人被监视 (T3-2) 时，问话会把档案线带出来，
-      // 调阅留痕更容易被注意到：监视窗口内取消怀疑度门槛，并允许
-      // 复查当月就暴露；其余情况维持 4 个月间隔 + 怀疑度 0.30 门。
-      // 只读既有 actor 与反制账本。
+      // 20 分册 §4.5：联系人被监视 (T3-2) 时，问话会把档案线带出来。
+      // T3-2 同源一次性去重后监视窗口会归零，但键保留；只要这条线曾被问话
+      // 带出过，就按"档案室整理上报"路径取消怀疑度门槛。其余情况维持 4 个
+      // 月间隔 + 怀疑度 0.30 门。只读既有 actor 与反制账本。
       var cm = ctx.countermeasure || {};
       var watch = cm.contact_watch || {};
       var watched = false;
       for (var dept in watch) {
-        if (watch[dept] > 0) {
-          watched = true;
-          break;
-        }
+        watched = true;
+        break;
       }
       var st = ctx.states["special:archive_review_opened"];
       if (!(st && st.triggered)) {
