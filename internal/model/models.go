@@ -223,6 +223,9 @@ type ItAuthorityState struct {
 	ITInternalFear    float64  `json:"it_internal_fear"`
 	DispatchCount     int      `json:"dispatch_count"`         // 法警调度次数 (暴露事实编号用)
 	LastActions       []string `json:"last_actions,omitempty"` // 审计：最近动作 (升序追加，截断保留)
+	// LastThreatActivityMonth IT 注意力最近一次被玩家公开活动刷新的绝对月索引
+	// (year*12+month)。0 = 旧档/尚未记录；此时按满注意力处理，保持旧档行为。
+	LastThreatActivityMonth int `json:"last_threat_activity_month,omitempty"`
 }
 
 // ProtocolState 堡级 Protocol 运行时状态 (持久化)。

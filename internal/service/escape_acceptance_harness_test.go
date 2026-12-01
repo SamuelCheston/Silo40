@@ -107,6 +107,10 @@ type escapeRecord struct {
 	PopulationAtSettlement int              `json:"population_at_settlement"`
 	Prestige               float64          `json:"prestige"`
 	Suspicion              float64          `json:"suspicion"`
+	SuspicionPeak          float64          `json:"suspicion_peak"`
+	Cross70Month           int              `json:"cross_70_month,omitempty"`
+	Cross85Month           int              `json:"cross_85_month,omitempty"`
+	Cross95Month           int              `json:"cross_95_month,omitempty"`
 	Timeline               []acceptanceBeat `json:"timeline"`
 	Fires                  map[string]int   `json:"fires,omitempty"`
 	Actions                map[string]int   `json:"actions,omitempty"`
@@ -325,6 +329,66 @@ func (r *escapeRunner) basicEnergyUpkeep() {
 		return
 	}
 	r.execute("basic_energy_maintenance", r.playerEvent("BASIC_ENERGY_MAINTENANCE"))
+}
+
+// sampleSuspicion 记录整局的怀疑度峰值与首次跨线月份。月度调用；只读状态。
+func (r *escapeRunner) sampleSuspicion() {
+	s := r.svc.agent.SuspicionLevel
+	if s > r.rec.SuspicionPeak {
+		r.rec.SuspicionPeak = s
+	}
+	if r.rec.Cross70Month == 0 && s >= 0.70 {
+		r.rec.Cross70Month = r.month()
+	}
+	if r.rec.Cross85Month == 0 && s >= 0.85 {
+		r.rec.Cross85Month = r.month()
+	}
+	if r.rec.Cross95Month == 0 && s >= 0.95 {
+		r.rec.Cross95Month = r.month()
+	}
+}
+
+// restrainedUpkeep 是“克制线”的维生：只在能源低于 400 时补一次，
+// 不把每个月都花在维护上；不做大修（大修吃整月）。
+func (r *escapeRunner) restrainedUpkeep() {
+	if r.svc.gameOver() {
+		return
+	}
+	if resourceAmount(r.svc.silo, "Energy") >= 400 { // TODO(balance)
+		return
+	}
+	if !r.cardEnabled("BASIC_ENERGY_MAINTENANCE") {
+		return
+	}
+	if r.svc.agent.ActionPoints < 20 { // TODO(balance)
+		return
+	}
+	r.execute("basic_energy_maintenance", r.playerEvent("BASIC_ENERGY_MAINTENANCE"))
+}
+
+// loudActions 是“鲁莽线”：每月向 3 个部门散播已知事实，并周期性宣传/煽动。
+// 分享是 0 月动作，会刷新 IT 注意力；宣传/煽动按月结算，直接加怀疑。
+func (r *escapeRunner) loudActions() {
+	if r.svc.gameOver() {
+		return
+	}
+	frags := r.svc.agent.KnownFragments
+	if len(frags) > 0 {
+		depts := []string{"Mayor", "IT", "Police", "Judicial", "Medical", "Supply", "Mechanical", "Mines", "Agricultural"}
+		for i := 0; i < 3; i++ {
+			dept := depts[(r.month()+i)%len(depts)]
+			frag := frags[i%len(frags)]
+			r.execute("share", model.AgentAction{
+				Type: model.ActionShareInfo, TargetDept: dept, FragmentIds: []string{frag},
+			})
+		}
+	}
+	if r.month()%3 == 0 {
+		r.execute("propaganda", model.AgentAction{Type: model.ActionConductPropaganda})
+	}
+	if r.month()%6 == 0 {
+		r.execute("incite_rebellion", model.AgentAction{Type: model.ActionInciteRebellion})
+	}
 }
 
 func (r *escapeRunner) passTime() {
@@ -650,6 +714,7 @@ func (r *escapeRunner) settle() {
 	r.rec.GroupPopulationAtSettlement = group.Population
 	r.rec.GroupSurvivingAtSettlement = group.Surviving
 	r.rec.Prestige = engine.DerivedPrestige(r.svc.agent.Ambition, r.svc.agent.Influence)
+	r.sampleSuspicion()
 	r.rec.Suspicion = r.svc.agent.SuspicionLevel
 	r.rec.ReevaluationsTotal = silo.TopStance.Reevaluations
 	// The launch draw is recorded by the snapshot AFTER the launch action; at
@@ -722,6 +787,13 @@ func runEscapeLineWithUpkeep(t *testing.T, line string, seed int64, level string
 // strategy instead of a drifting copy.
 func (r *escapeRunner) playLine(level string) {
 	svc := r.svc
+	// 克制线：只做开局必要的 1 次探查 + 1 次分享，之后不碰 IT 可见面、
+	// 不做反制分享、不煽动、不堆砌高频动作，只按低阈值维生。用来测量
+	// “谨言慎行”本身是否仍会被 IT 的月度反调查收掉。
+	restrained := os.Getenv("SILO40_ESCAPE_RESTRAINED") != ""
+	// 鲁莽线：每月向多个部门散播已知事实，并定期宣传/煽动；用来证明
+	// 注意力衰减不会让“到处散播”免于被收。
+	loud := os.Getenv("SILO40_ESCAPE_LOUD") != ""
 	r.beat("game created (profession=Mechanical, prep=" + level + ")")
 
 	// Opening: first local observation + one share open the stage ladder.
@@ -744,11 +816,26 @@ func (r *escapeRunner) playLine(level string) {
 			break
 		}
 		if r.upkeep {
-			r.basicEnergyUpkeep()
+			if restrained {
+				r.restrainedUpkeep()
+			} else {
+				r.basicEnergyUpkeep()
+			}
 		}
-		r.countermeasures()
+		if !restrained && !loud {
+			r.countermeasures()
+		}
 		if svc.gameOver() {
 			break
+		}
+		if loud {
+			r.loudActions()
+			r.sampleSuspicion()
+			continue
+		}
+		if restrained {
+			r.sampleSuspicion()
+			continue
 		}
 
 		// 内容层开窗与 runner 缓存可能差一个月：先同步，避免把开窗月
@@ -982,6 +1069,7 @@ func (r *escapeRunner) playLine(level string) {
 		if r.monthHook != nil {
 			r.monthHook()
 		}
+		r.sampleSuspicion()
 	}
 	r.settle()
 }

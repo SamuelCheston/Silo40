@@ -1935,6 +1935,28 @@ func (s *GameService) applyPublicEvidenceWrites(siloID uint, records []model.Pub
 	}
 }
 
+// markThreatActivity 只在玩家做出公开暴露动作时刷新 IT 注意力。
+// 私下的探查/维护/大修不刷新；分享、宣传、煽动、公开派系会。
+func (s *GameService) markThreatActivity(action model.AgentAction) {
+	mark := false
+	switch action.Type {
+	case model.ActionShareInfo, model.ActionInciteRebellion,
+		model.ActionConductPropaganda, model.ActionPublicizeFaction:
+		mark = true
+	case model.ActionPlayerEvent:
+		// 玩家主动发布/核验也算公开活动；环境事件自动登记的公开证据不刷新。
+		switch action.ActionID {
+		case "publish_evidence", "verify_evidence", "receiver_verify_accompany", "escape_spillover_package_verify":
+			mark = true
+		}
+	}
+	if mark {
+		if silo := s.playerActionSilo(); silo != nil {
+			engine.MarkThreatActivity(silo)
+		}
+	}
+}
+
 // applyVerifiedFacts 落地 evidence_verify 效果：核验名单按 ID 升序去重。
 func (s *GameService) applyVerifiedFacts(siloID uint, facts []string) {
 	if len(facts) == 0 {
@@ -2538,6 +2560,7 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 
 	if result.Executed {
 		s.recordActionType(action.Type)
+		s.markThreatActivity(action)
 		// 筹备动作刚改了账本：立即刷新容量，供发射前检查与审计读取。
 		s.refreshEscapeCapacity()
 		duration := s.actionDurationMonths(action)

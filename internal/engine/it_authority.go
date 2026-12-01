@@ -81,11 +81,15 @@ func InitializeItAuthority(silo *model.Silo) {
 	if silo == nil || silo.ItAuthority.Initialized {
 		return
 	}
+	// 首次月度初始化可能发生在玩家已经分享之后：保留已记录的注意力标记，
+	// 否则“第 0 月分享 → 第 1 月被初始化清零”会让衰减永远不生效。
+	lastThreatActivity := silo.ItAuthority.LastThreatActivityMonth
 	silo.ItAuthority = model.ItAuthorityState{
-		Initialized:       true,
-		ROp:               rOpInitial,
-		BailiffLoyalty:    loyaltyBaseline,
-		ITInternalLoyalty: loyaltyBaseline,
+		Initialized:             true,
+		ROp:                     rOpInitial,
+		BailiffLoyalty:          loyaltyBaseline,
+		ITInternalLoyalty:       loyaltyBaseline,
+		LastThreatActivityMonth: lastThreatActivity,
 	}
 }
 
@@ -143,6 +147,56 @@ func applyItMaintenance(state *model.ItAuthorityState, group, method string) {
 // 核验名单或已成形的曝光。IT 读不到玩家私人信念。
 func playerThreatVisible(silo *model.Silo) bool {
 	return len(silo.PublicEvidence) > 0 || len(silo.VerifiedEvidence) > 0 || silo.Authority.E >= 0.2
+}
+
+// 注意力衰减：公开证据本身永久保留，但“IT 当前有多在意”只由最近一次
+// 玩家公开活动决定。静默越久，反调查的边际怀疑收益越低；再次分享/宣传
+// 会把注意力刷新回满值。数值为 sim 起点，TODO(balance)。
+const (
+	threatAttentionFullMonths  = 12
+	threatAttentionDecayMonths = 24
+	threatAttentionStaleFactor = 0.45
+)
+
+func absoluteMonth(silo *model.Silo) int {
+	if silo == nil {
+		return 0
+	}
+	return silo.CurrentYear*12 + silo.CurrentMonth
+}
+
+// MarkThreatActivity 记录一次玩家公开活动 (分享/发布/核验/宣传/煽动/公开派系)。
+// 这是“注意力刷新”的唯一入口；只读状态，不产生怀疑度。
+func MarkThreatActivity(silo *model.Silo) {
+	if silo == nil {
+		return
+	}
+	silo.ItAuthority.LastThreatActivityMonth = absoluteMonth(silo)
+}
+
+// threatAttentionFactor 返回 [stale,1] 的注意力系数：
+//   - 最近 12 个月：1.0；
+//   - 第 12~24 个月：线性衰减到 0.45；
+//   - 24 个月后：0.45 的残余注意力。
+//
+// 0 表示旧档/尚未标记，按 1.0 处理，保证旧档行为不变。
+func threatAttentionFactor(silo *model.Silo) float64 {
+	if silo == nil {
+		return 1
+	}
+	last := silo.ItAuthority.LastThreatActivityMonth
+	if last == 0 {
+		return 1
+	}
+	age := absoluteMonth(silo) - last
+	if age <= threatAttentionFullMonths {
+		return 1
+	}
+	if age >= threatAttentionDecayMonths {
+		return threatAttentionStaleFactor
+	}
+	t := float64(age-threatAttentionFullMonths) / float64(threatAttentionDecayMonths-threatAttentionFullMonths)
+	return 1 + (threatAttentionStaleFactor-1)*t
 }
 
 // itUtility §5.5 双动机 utility。IT 读自己的预测 (believed 一侧)，不读真实
@@ -291,7 +345,8 @@ func (e *GameEngine) executeItAction(silo *model.Silo, agent *model.Agent, actio
 	switch action.ID {
 	case "counter_investigate_player":
 		if agent != nil {
-			agent.SuspicionLevel = math.Max(0, agent.SuspicionLevel+0.08)
+			// 同一份旧证据反复调查的边际收益随注意力衰减，而不是每轮固定 +0.08。
+			agent.SuspicionLevel = math.Max(0, agent.SuspicionLevel+0.08*threatAttentionFactor(silo))
 		}
 	case "counter_seize_materials":
 		for i := range silo.Professions {
