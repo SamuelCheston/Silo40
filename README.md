@@ -51,6 +51,7 @@ Linux 需要 `libgtk-3-dev`、`libwebkit2gtk-4.1-dev`（SQLite 驱动走 CGO）�
 wails dev          # 开发模式
 wails build        # 产物: build/bin/silo40（前端已内嵌）
 go test ./...      # 测试（引擎/服务/调试 API）
+./scripts/verify-all.sh  # 整仓验收：build/vet/test 全过才算绿，单包通过不算
 ```
 
 ### 可试玩构建
