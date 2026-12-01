@@ -22,6 +22,30 @@
 4. **文档防过期**（任务 C）：README 打包段补一行「文档改动后必须重打 tarball」提醒；
    `CurrentSaveVersion=17` 与代码（`internal/model/models.go:86`）及 README/PLAYTEST/KNOWN_GAPS 三处一致。
 
+## 补派核对（只读 · 零计算，2026-12-02）
+
+> 约束：L4 独占 `./scripts/verify-all.sh`、load≈12/12，本会话仅做只读核对 + 文档落盘，
+> 未跑任何 go build / go test / wails build / npm / 58 sweep / 整仓验证；未改 `internal/` 代码。
+
+核对命令与结论：
+- `git status --porcelain`：动手前工作树干净，分支 `lane/L6-release-eng`。
+- 读 `internal/model/models.go:86`：`const CurrentSaveVersion = 17`。
+- 读 `internal/service/save_upgrade.go` + `app.go:65-128`：升级链为 legacy→v1→v2→v3→v4→v5 与
+  v7→v8→…→v14→v15，止于 `UpgradeV14ToBlackBoxSave`（v14→v15），无 v15→v16 / v16→v17 步；
+  v7–v14 链注释明确标注仅服务调试复现。
+- 读 `internal/service/game_service.go:1199-1208`：v5 / v6 显式拒载，其余 `SaveVersion != 17`
+  一律拒载 → v15 / v16 硬切断拒载成立。
+- `test -e build/bin/silo40`：存在；`bash -n start-playable.sh`：语法通过（exit 0）。
+- `ldd build/bin/silo40`：解析出 `libgtk-3.so.0`、`libwebkit2gtk-4.1.so.0`、
+  `libjavascriptcoregtk-4.1.so.0`、`libsoup-3.0.so.0`，无 `not found`；与 README L48/L65/L80
+  的 GTK3 + WebKitGTK 4.1 依赖说明一致。
+- 文档引用核对：README / knowledge/07 提到的 `TestUpgradeStepsWriteFixedVersions` 真实存在
+  于 `internal/service/save_upgrade_test.go:1187`，引用无误。
+
+漂移点：无。`README.md` / `PLAYTEST.md` / `KNOWN_GAPS.md` / `knowledge/07-save-compatibility.md`
+四处对 `CurrentSaveVersion=17`、v7–v14 调试迁移链、v15/v16 拒载的声明均与代码一致，未做任何文档修改
+（不为凑提交编造改动）。
+
 ## 未完成 / 待后续（诚实标注，未假装跑通）
 
 - **首个动作实跑 + 中文回执 + 截图**：`/tmp/silo40-inv` 是 idle 局（只 tick 未执行玩家动作），缺这一项实证。
