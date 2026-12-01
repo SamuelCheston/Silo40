@@ -60,13 +60,30 @@ go test ./...      # 测试（引擎/服务/调试 API）
 ./start-playable.sh
 ```
 
+### 发布打包（Linux amd64）
+
+依赖：GTK3 与 WebKitGTK 4.1 运行库（Debian/Ubuntu 为 `libgtk-3-0`、`libwebkit2gtk-4.1-0`；构建机还需 `-dev` 包）。包内二进制已内嵌前端与 `events/`，首次启动会把内容同步到可执行文件同目录。
+
+```bash
+npm --prefix frontend install && npm --prefix frontend run build   # 无 frontend/dist 时先构建
+wails build -s -clean          # 产物 build/bin/silo40（-s 复用已构建的 frontend/dist）
+PKG=/tmp/silo40-linux-amd64
+rm -rf "$PKG" && mkdir -p "$PKG"
+cp build/bin/silo40 start-playable.sh README.md PLAYTEST.md "$PKG"/
+cp -r events "$PKG/events"
+tar --sort=name --owner=0 --group=0 --numeric-owner \
+    -czf /tmp/silo40-linux-amd64.tar.gz -C /tmp silo40-linux-amd64
+```
+
+包内应包含 `silo40`、`events/`、`start-playable.sh`、`README.md`、`PLAYTEST.md`；解包后在空数据目录执行 `./start-playable.sh` 即可开局。缺少 GTK/WebKitGTK 依赖时二进制会报动态库缺失，不能只发裸二进制。
+
 普通开局中，你是 **40 号派出的特工**，不是 40 号内部居民。世界只有三个模拟实体：随机分配的驻地（2–17 号）、Silo 1、Silo 18；40 号只作为叙事中的派出方存在。行动由 `events/action_gates.json` 按剧情节点、阶段、属性和关系逐步解锁，开局不再平铺全部按钮；非灾难结局由玩家、驻地派系、关键人物与 Silo 1 加权分流，配置参数集中且尚待实测调整。Silo 18 只运行原著链条且不可干预。详见 [三分钟试玩说明](PLAYTEST.md) 与 [已知缺口](KNOWN_GAPS.md)。
 
 存档为工作目录下 `silo40.db`，带版本标记（当前为 `model.CurrentSaveVersion = 17`）：
 
 - **v17 当前档**：正常加载，恢复三堡、阶段、永久解锁、operation、历史影响、结局仲裁、逃出准备与堡外维持、线信息架构、谈判状态、部门信念渗透进度、黑箱/盲区状态与事件驱动派系。
 - **v15/v16 旧档**：显式拒绝并提示开新局——v16 威望派生、v17 派系语义都是硬切断（ADR-0017），不写伪迁移。
-- **v7–v14 旧档**：保留 `v7 → v8 → … → v14 → v15` 逐级调试迁移链，每一步都经时间戳备份、单事务和回读校验；但链尾 v15 已被 v17 闸拒绝，实际不可续玩。v7 的 Mayor 个人正统性继承旧 `Silo.Legitimacy`，W 使用保守初值 50；后续新增状态按各版本契约零值起步或从既有事实确定性重推，不回填推测进度。
+- **v7–v14 旧档**：保留 `v7 → v8 → … → v14 → v15` 逐级迁移链**仅服务调试复现**，每一步都经时间戳备份、单事务和回读校验；但链尾 v15 已被 v17 闸拒绝，实际不可续玩。每一步只写自己的固定目标版本，不得直接顶 `CurrentSaveVersion`（由 `TestUpgradeStepsWriteFixedVersions` 锁住）。v7 的 Mayor 个人正统性继承旧 `Silo.Legitimacy`，W 使用保守初值 50；后续新增状态按各版本契约零值起步或从既有事实确定性重推，不回填推测进度。
 - **v6 旧档**：缺少行动门控与多实体结局状态，显式拒绝并提示开新局；不伪迁移。
 - **v5 旧身份模型档**：显式拒绝并提示“旧档基于旧身份模型，无法继续，请开新局”；不提供伪迁移，也不会静默加载。
 - **无标记或 v1–v4 旧档**：启动链仍按带时间戳备份、单事务、回读校验与失败回滚升级到 v5，随后因上述身份语义断裂而明确拒绝；请保留备份并开新局。
