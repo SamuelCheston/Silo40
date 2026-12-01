@@ -30,8 +30,16 @@ func (stubGameAPI) GetPendingConsequences() (*model.PendingConsequences, error) 
 	return &model.PendingConsequences{Year: 122, Month: 1}, nil
 }
 
+func (stubGameAPI) GetPendingConsequencesFiltered(filter model.PendingConsequenceFilter) (*model.PendingConsequences, error) {
+	return &model.PendingConsequences{Year: 122, Month: 1, IncludeResolved: filter.IncludeResolved}, nil
+}
+
 func (stubGameAPI) GetAgendaView() (*model.AgendaView, error) {
 	return &model.AgendaView{Year: 122, Month: 1}, nil
+}
+
+func (stubGameAPI) GetEventHistoryBefore(limit int, beforeEventID uint) (*model.EventHistoryResult, error) {
+	return &model.EventHistoryResult{BeforeEventID: beforeEventID}, nil
 }
 
 func (stubGameAPI) GetEventHistory(limit int) (*model.EventHistoryResult, error) {

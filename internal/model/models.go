@@ -330,6 +330,10 @@ type Silo1Operation struct {
 	Effect         string  `json:"effect"`
 	TraceSuspicion float64 `json:"trace_suspicion"`
 	Resolution     string  `json:"resolution,omitempty"`
+	// AppliedYear/AppliedMonth 是行动真正结算所在月 (PENDING 时为 0)。
+	// 只读回执字段：增量字段，旧档反序列化为 0，不升存档版本。
+	AppliedYear  int `json:"applied_year,omitempty"`
+	AppliedMonth int `json:"applied_month,omitempty"`
 }
 
 // OperationTrack tracks operations against the player's assigned station.
@@ -1285,6 +1289,10 @@ type EndingDecision struct {
 	Reason   string            `json:"reason,omitempty"`
 	Pool     []string          `json:"pool,omitempty"`
 	Excluded map[string]string `json:"excluded,omitempty"`
+	// ExcludedDetails 是 excluded 的结构化版本：稳定 reason_code + 真实
+	// params + 已本地化的中文 text。新界面读这里，不再解析旧字符串里的
+	// "Mayor=1"、"gate=2" 这类内部键。纯增量字段，旧档为 nil。
+	ExcludedDetails map[string]EndingExclusion `json:"excluded_details,omitempty"`
 	// Explanations 候选结局的四维审计解释 (10 §9：动机/介入/证据/附着)。
 	Explanations map[string]string `json:"explanations,omitempty"`
 	// Recap 本局关键抉择回读：按时序投影 3–6 条因果相关条目 (何时/哪条线/
@@ -1299,6 +1307,15 @@ type EndingDecision struct {
 	GateGaps    map[string]string           `json:"gate_gaps,omitempty"`
 	ScoreShare  map[string]EndingScoreShare `json:"score_share,omitempty"`
 	ActionTypes map[string]int              `json:"action_types,omitempty"`
+}
+
+// EndingExclusion 一个候选结局被排除的结构化原因。
+// ReasonCode 是稳定枚举 (information_gate/rebellion_no_group/...)；
+// Params 是真实读数 (部门成熟数、门槛条数等)，不夹带展示用内部键名。
+type EndingExclusion struct {
+	Code   string                 `json:"reason_code"`
+	Params map[string]interface{} `json:"params,omitempty"`
+	Text   string                 `json:"text"`
 }
 
 // EndingScoreShare 一个入池候选的玩家贡献分与结构分 (派系/居民/1 号堡/制度
@@ -1651,6 +1668,10 @@ type ActionResult struct {
 	// Failed 表示动作已经执行，但这次没有办成（例如探查失手）。
 	// 与 Executed=false 的参数/引擎错误区分开，界面据此显示明确的失败状态。
 	Failed bool `json:"failed,omitempty"`
+	// SpawnedConsequenceIDs 是本次动作结算过程中新排期的后果 ID
+	// (延迟内容事件等)。分享回执据此把"这份材料 → 后续排期"的因果链接上；
+	// 只读观测字段，不改变任何排期或结算。
+	SpawnedConsequenceIDs []string `json:"spawned_consequence_ids,omitempty"`
 }
 
 // StoryEvent 剧情随机事件 (响应用)
@@ -1768,6 +1789,8 @@ type GameState struct {
 	// DirectiveBudget 是本月议事指令的权威读数（只读投影）。未开启服务端
 	// 门槛时 Enforced=false，但 Used/Limit 仍如实反映本月已写入条数。
 	DirectiveBudget *DirectiveBudgetView `json:"directive_budget,omitempty"`
+	// EndingHorizon 结局时点预告，口径同 AgendaView.ending_horizon。
+	EndingHorizon *EndingHorizon `json:"ending_horizon,omitempty"`
 }
 
 // DirectiveBudgetView 是本自然月「最多 3 条指令、同部门不重复」的服务端
@@ -1813,8 +1836,8 @@ type PendingConsequence struct {
 	// 的 SUPERSEDED 状态置真；延迟事件引擎尚无改写通路，恒为 false）。
 	Rewritten   bool   `json:"rewritten"`
 	RewrittenBy string `json:"rewritten_by,omitempty"`
-	// AppliedYear/AppliedMonth 是延迟事件实际触发所在月；行动类可能缺省
-	// （引擎未持久化行动结算时刻，不臆造）。
+	// AppliedYear/AppliedMonth 是后果实际结算所在月：延迟事件在触发时记录，
+	// 驻地/1 号行动在 resolve 时记录；仍未结算为 0。
 	AppliedYear  int `json:"applied_year,omitempty"`
 	AppliedMonth int `json:"applied_month,omitempty"`
 	// Description 是来源内容/行动的既有文案。
@@ -1828,11 +1851,27 @@ type PendingConsequence struct {
 	TargetSiloID    uint     `json:"target_silo_id,omitempty"`
 }
 
-// PendingConsequences 是后果时间轴的完整只读快照。
+// PendingConsequences 是后果时间轴的只读快照。
 type PendingConsequences struct {
 	Year  int                  `json:"year"`
 	Month int                  `json:"month"`
 	Items []PendingConsequence `json:"items"`
+	// IncludeResolved/ Since 回显本次过滤条件，便于前端确认口径。
+	IncludeResolved bool `json:"include_resolved"`
+	SinceYear       int  `json:"since_year,omitempty"`
+	SinceMonth      int  `json:"since_month,omitempty"`
+	// ActiveCount/ResolvedCount 是过滤后的分项计数（过滤前统计）。
+	ActiveCount   int `json:"active_count"`
+	ResolvedCount int `json:"resolved_count"`
+}
+
+// PendingConsequenceFilter 控制后果时间轴的只读过滤。默认只返回未结算项；
+// IncludeResolved=true 时才带上已结算历史，避免一次返回上百条旧条目。
+// SinceYear/SinceMonth 只裁剪"已结算"项 (按 applied 月)，未结算项始终返回。
+type PendingConsequenceFilter struct {
+	IncludeResolved bool `json:"include_resolved,omitempty"`
+	SinceYear       int  `json:"since_year,omitempty"`
+	SinceMonth      int  `json:"since_month,omitempty"`
 }
 
 // AgendaView 是引擎策展的本月局势议程。
@@ -1847,6 +1886,38 @@ type AgendaView struct {
 	SuccessRateAvailable bool `json:"success_rate_available"`
 	// SuccessRateNote 明确说明"不下发"，供界面直接展示，避免前端自算。
 	SuccessRateNote string `json:"success_rate_note"`
+	// Revision 是整张议程内容的确定性指纹（不含 revision 本身）。
+	// ChangedSinceLastView / ChangedCardIDs 由服务端权威比较：
+	// 前端不要再用标题比对判断"有没有变"。
+	Revision             string `json:"revision"`
+	MonthKey             string `json:"month_key"`
+	ChangedSinceLastView bool   `json:"changed_since_last_view"`
+	// ChangedThisMonth 相对"本月第一次读取"是否有变化；跨月自动重置基线。
+	ChangedThisMonth bool     `json:"changed_this_month"`
+	ChangedCardIDs   []string `json:"changed_card_ids,omitempty"`
+	// ShareableFactCount/ShareableFacts 与 InformationProgress.player_facts
+	// 同源，供"够格材料"计数直接使用，不再从 known_fragments 反推。
+	ShareableFactCount int                `json:"shareable_fact_count"`
+	ShareableFacts     []PlayerFactDetail `json:"shareable_facts,omitempty"`
+	// EndingHorizon 是引擎按真实倒计时/外推给出的最早可预告收束点。
+	EndingHorizon *EndingHorizon `json:"ending_horizon,omitempty"`
+}
+
+// EndingHorizon 结局时点的只读预告。引擎没有固定结局月：这里给的是
+// "当前状态里最早的真实收束约束"，而不是写死 130 或任何日历锚点。
+// Source 取值：
+//   - resolved: 已经结算
+//   - reset_execution: 重置执行令硬倒计时 (estimated=false)
+//   - resource_depletion: 按当前补给/能源净变化外推见底 (estimated=true)
+//   - permeation_maturity: 最近一条部门事实成熟 (estimated=true)
+//   - none: 没有已知收束约束 (MonthsToHorizon=-1)
+type EndingHorizon struct {
+	Year            int    `json:"ending_horizon_year,omitempty"`
+	Month           int    `json:"ending_horizon_month,omitempty"`
+	MonthsToHorizon int    `json:"months_to_horizon"`
+	Source          string `json:"ending_horizon_source"`
+	Label           string `json:"ending_horizon_label,omitempty"`
+	Estimated       bool   `json:"ending_horizon_estimated"`
 }
 
 // AgendaCard 一张局势卡。标题/风险/到期由引擎根据真实状态策展。
@@ -1861,8 +1932,12 @@ type AgendaCard struct {
 	DeadlineYear  int `json:"deadline_year,omitempty"`
 	DeadlineMonth int `json:"deadline_month,omitempty"`
 	// DeadlineNote 说明倒计时的来源（真实读数，不是推测）。
-	DeadlineNote string         `json:"deadline_note,omitempty"`
-	Options      []AgendaOption `json:"options"`
+	DeadlineNote string `json:"deadline_note,omitempty"`
+	// Revision 是单卡内容指纹；Changed 表示自上次服务端议程读取后该卡变化。
+	// 前端据此标"本月有新变化"，不依赖标题文本比较。
+	Revision string         `json:"revision"`
+	Changed  bool           `json:"changed"`
+	Options  []AgendaOption `json:"options"`
 }
 
 // AgendaOption 议程卡上的一个真实动作入口。
@@ -1916,14 +1991,32 @@ type DepartmentFactCoverage struct {
 // DepartmentFactDetail 单个部门持有的单条事实信念。纯展示投影：
 // 标题来自碎片内容库（未加载时为空），不参与任何判定。
 type DepartmentFactDetail struct {
-	FactID     string  `json:"fact_id"`
+	FactID string `json:"fact_id"`
+	// Kind 区分事实层级：normal | leak | faction。leak/faction 是感知
+	// 情报，不计入证据门；ID 里的内部前缀不再需要前端自己解析。
+	Kind string `json:"kind"`
+	// DisplayTitle 是可直接展示的标题：leak:/faction: 已剥掉内部前缀，
+	// 取基础事实标题；内容库未加载时回退为可读基础 ID，不臆造文案。
+	DisplayTitle string `json:"display_title"`
+	// Title 保留原始层级标题（兼容旧字段）；新界面应优先用 DisplayTitle。
 	Title      string  `json:"title,omitempty"`
 	Belief     float64 `json:"b"`
 	Matured    bool    `json:"matured"`
 	Shareable  bool    `json:"shareable"`
-	MonthsLeft int     `json:"months_left"`
-	Leak       bool    `json:"leak,omitempty"`
-	Faction    bool    `json:"faction,omitempty"`
+	Permeating bool    `json:"permeating"`
+	// MonthsLeft 只在 Permeating=true 时有意义；其余为 0，不再下发 -1。
+	MonthsLeft int  `json:"months_left"`
+	Leak       bool `json:"leak,omitempty"`
+	Faction    bool `json:"faction,omitempty"`
+}
+
+// PlayerFactDetail 是玩家自己手里的材料（不是部门信念层）。议事"够格材料"
+// 计数与分享资格读同一份数据：B ≥ QualRumor 才可分享。
+type PlayerFactDetail struct {
+	FactID       string  `json:"fact_id"`
+	DisplayTitle string  `json:"display_title"`
+	Belief       float64 `json:"b"`
+	Shareable    bool    `json:"shareable"`
 }
 
 // PermeationProgress 一条部门信念的渗透进度 (18-time-permeation §7.2 反馈面)。
@@ -1962,6 +2055,12 @@ type InformationProgress struct {
 	// 真正接受事实（ADR-0023 解耦）。此前这层只存在于结算口径里，玩家
 	// 看不到自己离 60% 还有多远，会误以为「分享到位 = 共证可成」。
 	Resident ResidentAcceptanceProgress `json:"resident"`
+	// PlayerFacts 是玩家自己的材料账本（与 Share Info 的 B≥QualRumor
+	// 资格同源）。座位区展示部门信念层，议事区展示"够格材料"；两处
+	// 需要各自明确层级，不能拿部门计数冒充玩家可分享数量。
+	PlayerFacts []PlayerFactDetail `json:"player_facts"`
+	// ShareableFactCount = PlayerFacts 中 Shareable 的条数，权威口径。
+	ShareableFactCount int `json:"shareable_fact_count"`
 }
 
 // ResidentAcceptanceProgress 居民接受层的只读进度快照。门槛口径与
@@ -2198,6 +2297,12 @@ type EventStepResult struct {
 // EventHistoryResult 事件历史查询结果
 type EventHistoryResult struct {
 	Events []StoryEventLog `json:"events"`
+	// NextBeforeEventID 下一页游标：把它作为 before_event_id 再次请求即可
+	// 继续向更早翻页。0 表示没有更多。基于原始日志 ID，先合并再看游标仍安全。
+	NextBeforeEventID uint `json:"next_before_event_id,omitempty"`
+	HasMore           bool `json:"has_more"`
+	// BeforeEventID 回显本次请求使用的游标 (0 = 最新一页)。
+	BeforeEventID uint `json:"before_event_id,omitempty"`
 }
 
 // ProfessionActionMeta 职业专属行动元数据 (前端渲染按钮用，不含执行逻辑)

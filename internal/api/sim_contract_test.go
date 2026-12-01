@@ -30,12 +30,20 @@ func (a serviceAPI) GetPendingConsequences() (*model.PendingConsequences, error)
 	return a.svc.GetPendingConsequences()
 }
 
+func (a serviceAPI) GetPendingConsequencesFiltered(filter model.PendingConsequenceFilter) (*model.PendingConsequences, error) {
+	return a.svc.GetPendingConsequencesFiltered(filter)
+}
+
 func (a serviceAPI) GetAgendaView() (*model.AgendaView, error) {
 	return a.svc.GetAgendaView()
 }
 
 func (a serviceAPI) GetEventHistory(limit int) (*model.EventHistoryResult, error) {
 	return a.svc.GetEventHistory(limit)
+}
+
+func (a serviceAPI) GetEventHistoryBefore(limit int, beforeEventID uint) (*model.EventHistoryResult, error) {
+	return a.svc.GetEventHistoryBefore(limit, beforeEventID)
 }
 
 func (a serviceAPI) PassTime(months int) (*model.TickResult, error) { return a.svc.PassTime(months) }
