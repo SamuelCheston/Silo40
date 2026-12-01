@@ -38,6 +38,10 @@ type publishProbe struct {
 	MaintenanceShares       int
 	FirstVisibleInvestigate int
 	ResidentSummary         []string
+	// FirstGuidedMonth 是第一条自然引出「建立联系/核验/发布」的叙事卡或
+	// 通知出现的月份；用于验证非司法职业在居民门打开前就能从游戏本身学到
+	// 这条路径，而不是只能从进度面板读。
+	FirstGuidedMonth int
 }
 
 func TestPublishRouteDiscoverabilityAndAffordability(t *testing.T) {
@@ -80,11 +84,11 @@ func TestPublishRouteDiscoverabilityOtherProfessions(t *testing.T) {
 	for _, profession := range []string{"Supply", "IT", "Mines"} {
 		probe := runPublishProbe(t, engine.ArchetypeBedrock, profession, 2401)
 		t.Logf("PROF=%s visible_verify=M%d enabled_verify=M%d visible_publish=M%d enabled_publish=M%d "+
-			"visible_investigate=M%d resident_gate=M%d game_over=M%d ending=%s peak_susp=%.2f "+
+			"visible_investigate=M%d guided=M%d resident_gate=M%d game_over=M%d ending=%s peak_susp=%.2f "+
 			"verified=%v published=%v resident=%v",
 			profession, probe.FirstVisibleVerify, probe.FirstEnabledVerify,
 			probe.FirstVisiblePublish, probe.FirstEnabledPublish, probe.FirstVisibleInvestigate,
-			probe.ResidentGateMonth, probe.GameOverMonth, probe.Ending, probe.PeakSuspicion,
+			probe.FirstGuidedMonth, probe.ResidentGateMonth, probe.GameOverMonth, probe.Ending, probe.PeakSuspicion,
 			probe.VerifiedFacts, probe.PublishedFacts, probe.ResidentSummary)
 
 		// 面板提示（建立联系→定向调查→核验→发布）必须让非司法职业也能
@@ -98,6 +102,10 @@ func TestPublishRouteDiscoverabilityOtherProfessions(t *testing.T) {
 		}
 		if probe.ResidentGateMonth == 0 {
 			t.Errorf("%s: 居民门没有打开（published=%v）", profession, probe.PublishedFacts)
+		}
+		if probe.FirstGuidedMonth == 0 || probe.FirstGuidedMonth >= probe.ResidentGateMonth {
+			t.Errorf("%s: 「建立联系/核验/发布」的叙事引导月份 = M%d，居民门 = M%d（引导必须在居民门打开之前出现）",
+				profession, probe.FirstGuidedMonth, probe.ResidentGateMonth)
 		}
 		if probe.GameOverMonth > 0 && (probe.ResidentGateMonth == 0 || probe.GameOverMonth < probe.ResidentGateMonth) {
 			t.Errorf("%s: 居民门打开前被 P0 收掉（game over M%d, gate M%d, ending=%s）",
@@ -148,8 +156,17 @@ func runPublishProbe(t *testing.T, archetype, profession string, seed int64) pub
 		if svc.gameOver() {
 			break
 		}
-		if _, err := svc.PassTime(1); err != nil {
+		tick, err := svc.PassTime(1)
+		if err != nil {
 			t.Fatalf("%s: pass time M%d: %v", archetype, month, err)
+		}
+		if probe.FirstGuidedMonth == 0 {
+			for _, story := range tick.Stories {
+				if mentionsInfoGuidance(story.Title + " " + story.Description) {
+					probe.FirstGuidedMonth = month
+					break
+				}
+			}
 		}
 		if svc.gameOver() {
 			probe.GameOverMonth = month

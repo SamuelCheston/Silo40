@@ -1,7 +1,7 @@
 defineEvent({
   id: "replication_progress",
   title: "复制推进",
-  description: "流通过的材料有了后续的公开记录：有些部门已经能够谈起副本和它的来处。历史包袱也多沉下一分。",
+  description: "流通过的材料有了后续的公开记录：有些部门已经能够谈起副本和它的来处。要把这份记录变成居民真正接受的公开事实，先核验成档案，再公开发布；若另一条核心事实还有缺口，先与 Judicial 建立联系，再做定向调查。历史包袱也多沉下一分。",
   type: "INTERNAL",
   fire_mode: "REPEATABLE",
   cooldown_months: 3,
