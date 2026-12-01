@@ -173,14 +173,67 @@ func TestWeightedEndingFactionsAndNamedResidentsCanOverridePlayer(t *testing.T) 
 
 	svc2, station2, _ := weightedEndingFixture("INFORMATION")
 	station2.EscapedGroup = model.EscapeGroup{Initialized: true, Population: 200, Surviving: true}
-	station2.Residents = []model.Resident{{
+	// 请求的结局必须先自己入池（新的“请求被拒=继续模拟”语义）：先让《共证》
+	// 的两层资格成立，再看具名居民能否把它改写成《越岭》。
+	for _, prof := range []model.Profession{{ID: 1, Name: "IT"}, {ID: 2, Name: "Judicial"}} {
+		prof.KnownFragments = beliefFacts
+		beliefs := make([]model.FactBelief, 0, len(beliefFacts))
+		for _, fact := range beliefFacts {
+			beliefs = append(beliefs, model.FactBelief{FactID: fact, B: permeationSeedB})
+		}
+		prof.Beliefs = beliefs
+		station2.Professions = append(station2.Professions, prof)
+	}
+	matureStationBeliefsThroughRealMonths(station2)
+	qualifyInformationResidents(station2)
+	station2.Residents = append(station2.Residents, model.Resident{
 		ID: 5, Name: "Ambitious Resident", Alive: true, Influence: 50, Ambition: 1,
 		Ideologies: map[string]float64{},
-	}}
+		Beliefs:    informationResidentBeliefs(informationResidentFactIDs(informationGateFactCount)),
+	})
 	withResident := svc2.resolveWeightedEnding(station2, svc2.agent)
 	if withResident.Selected != "REBELLION" {
 		t.Fatalf("named resident weight did not affect the outcome: %+v", withResident)
 	}
+}
+
+// 请求被拒 = 继续模拟：一次《共证》请求只有在它自己通过两层资格、进入 pool
+// 时才进入加权。未准备好时即便《深闭》可以入池，也不能把这次请求判成出局。
+func TestUnqualifiedTerminalRequestContinuesSimulation(t *testing.T) {
+	svc, station, _ := weightedEndingFixture("INFORMATION")
+	station.EscapedGroup = model.EscapeGroup{Initialized: true, Population: 200, Surviving: true}
+	// 1 号覆灭会让《深闭》有资格入池；这是旧行为下“请求被拒 → 深闭”的复现条件。
+	station.Silo1Destroyed = true
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision.Selected != "" {
+		t.Fatalf("unqualified INFORMATION request must continue simulating, got %s: %+v", decision.Selected, decision)
+	}
+	if !contains(decision.Pool, endingExclusionist) {
+		t.Fatalf("fixture should keep EXCLUSIONIST in pool to reproduce the old failure: %+v", decision.Pool)
+	}
+	if !contains(decision.Pool, endingRebellion) {
+		t.Fatalf("fixture should keep REBELLION qualified: %+v", decision.Pool)
+	}
+}
+
+// 地平线例外：Silo 1 覆灭后的 TIME 请求是 130 的收束；TIME 自己的思潮闸
+// 未过时，封闭惯性仍按原口径落《深闭》，不把地平线无限推迟。
+func TestHorizonTimeRequestStillSettlesExclusionist(t *testing.T) {
+	svc, station, _ := weightedEndingFixture("TIME")
+	station.Silo1Destroyed = true
+	decision := svc.resolveWeightedEnding(station, svc.agent)
+	if decision.Selected != endingExclusionist {
+		t.Fatalf("horizon TIME request with failed gate should settle EXCLUSIONIST, got %q: %+v", decision.Selected, decision)
+	}
+}
+
+func contains(list []string, want string) bool {
+	for _, got := range list {
+		if got == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestWeightedEndingUsesSilo1AndDeterministicTieOrder(t *testing.T) {
