@@ -68,6 +68,11 @@ func TestCovenantConvergenceDailyPressureAloneFails(t *testing.T) {
 		if station.DeptTension < 0.3 {
 			station.DeptTension = 0.3
 		}
+		// 2/18 之后 W 跌进谷底会先触发人治/其它终局，游戏结束时就停止推演，
+		// 后续断言按“本局没有锁约章”重定期望值。
+		if svc.gameOver() {
+			break
+		}
 
 		// Chain: investigate -> verify -> publish, Judicial_1 only. The second
 		// core fact is deliberately never published, so the qualifying-fact
@@ -89,9 +94,12 @@ func TestCovenantConvergenceDailyPressureAloneFails(t *testing.T) {
 		// fact circulation with spare AP.
 		if exposes < 8 && gameMonth-lastExposeMonth >= 3 && svc.agent.ActionPoints >= 25 &&
 			playerCoreBelief(svc, "Judicial_1") >= 0.6 {
-			mustAct(t, svc, "expose_execution_failure", 20)
-			exposes++
-			lastExposeMonth = gameMonth
+			// 2/18 起 expose 的 canTrigger 要求“本局真发生过危机”；等待期里
+			// 动作可能整月不可用，用 tryAct 逐月重试，而不是 mustAct 硬断言。
+			if tryAct(t, svc, "expose_execution_failure", 20) {
+				exposes++
+				lastExposeMonth = gameMonth
+			}
 		}
 		for _, dept := range []string{"Mechanical", "Supply"} {
 			for _, fact := range []string{"Judicial_1", "Judicial_3"} {
@@ -184,6 +192,12 @@ func TestCovenantConvergenceDecisiveEventSucceeds(t *testing.T) {
 	decisiveFired := false
 	minW := station.Authority.W
 	decisivePublishW, decisiveImpactW := 0.0, 0.0
+	// 2/18 语义：约章锁窗前必须先有起草窗口在场（起草召集会冻结《人治》抢先
+	// 结算）。本测试只验证“决定性冲击能否把约章推进窗口”，起草线不重复驱动，
+	// 直接预置已召集状态。
+	svc.statesMapFor(svc.silo.ID)["special:charter_draft_convened"] = model.ContentEventState{
+		SiloID: svc.silo.ID, EventKey: "special:charter_draft_convened", Triggered: true,
+	}
 	judicialBelief := func(factID string) float64 {
 		for i := range station.Professions {
 			if station.Professions[i].Name == "Judicial" {
@@ -268,9 +282,10 @@ func TestCovenantConvergenceDecisiveEventSucceeds(t *testing.T) {
 		exposeForDecisive := decisiveFired && svc.agent.ActionPoints >= 20
 		if (exposeForPressure || exposeForDecisive) && gameMonth-lastExposeMonth >= 3 &&
 			(playerCoreBelief(svc, "Judicial_1") >= 0.6 || playerCoreBelief(svc, "Judicial_2") >= 0.6) {
-			mustAct(t, svc, "expose_execution_failure", 20)
-			exposes++
-			lastExposeMonth = gameMonth
+			if tryAct(t, svc, "expose_execution_failure", 20) {
+				exposes++
+				lastExposeMonth = gameMonth
+			}
 		}
 		// Keep Judicial's live beliefs above the covenant evidence floor as well
 		// as spreading to the large departments; publication alone now decays.

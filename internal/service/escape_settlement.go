@@ -47,7 +47,7 @@ const (
 	escapeTrackingLoss            = 0.30 // 折减比例
 	escapeCooperateTrackingFactor = 0.40 // IT 配合：本地追踪大降
 	// 立场塑形系数。
-	escapeCooperateSuitFactor  = 2.0  // IT 配合：开防护服库
+	// 配合立场不乘 suitCap：防护服是物理准备，立场只能敞开路线/动员。
 	escapeCooperateRouteFactor = 1.5  // IT 配合：正式调度提高路线吞吐
 	escapeCooperateOrgFactor   = 1.5  // 市长配合：正式调拨与动员
 	escapeBlockOrgFactor       = 0.10 // 市长阻挠：秩序侧追缉，动员被压制
@@ -103,9 +103,11 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 		suitCap = 0
 		settle.Notes = append(settle.Notes, "IT 阻挠：通道封闭、防护服库未开")
 	case model.TopStanceCooperate:
-		suitCap *= escapeCooperateSuitFactor
+		// 配合立场能敞开路线、能让正式调度生效，但防护服是实打实的物理准备：
+		// suitCap 只由 SuitsFunctional 决定，不再被立场乘。抬高它会让出发人数
+		// 超过真实保暖覆盖，人走得出去却活不下去 (famine 48 人 19 个月冻死)。
 		routeCap *= escapeCooperateRouteFactor
-		settle.Notes = append(settle.Notes, "IT 配合：防护服库开启、监控被压、正式调度")
+		settle.Notes = append(settle.Notes, "IT 配合：监控被压、正式调度（防护服仍按实际库存）")
 	}
 	switch mayorStance {
 	case model.TopStanceBlock:
