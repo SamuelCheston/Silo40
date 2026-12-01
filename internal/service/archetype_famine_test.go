@@ -243,9 +243,10 @@ func TestFamineReachabilityRebellionLine(t *testing.T) {
 	rec := r.rec
 	track.sample(svc.silo)
 
-	t.Logf("famine 《越岭》 reachability: seed=%d settled_month=%d ending=%s won=%v departed=%d survivors=%d months_out=%d stance_at_launch=%s; resource mins: energy=%.0f@m%d materials=%.0f@m%d supplies=%.0f@m%d",
+	t.Logf("famine 《越岭》 reachability: seed=%d settled_month=%d ending=%s won=%v departed=%d survivors=%d months_out=%d stance_at_launch=%s group_at_settlement=%d surviving=%v demise=%q; resource mins: energy=%.0f@m%d materials=%.0f@m%d supplies=%.0f@m%d",
 		seed, rec.SettledMonth, rec.Ending, rec.Won, rec.Departed, rec.Survivors, rec.MonthsOut,
-		rec.StanceAtLaunch, track.MinEnergy, track.MinEnergyMonth, track.MinMaterials,
+		rec.StanceAtLaunch, rec.GroupPopulationAtSettlement, rec.GroupSurvivingAtSettlement, rec.Demise,
+		track.MinEnergy, track.MinEnergyMonth, track.MinMaterials,
 		track.MinMaterialsMonth, track.MinSupplies, track.MinSuppliesMonth)
 
 	if rec.LaunchMonth == 0 || rec.Departed <= 0 {

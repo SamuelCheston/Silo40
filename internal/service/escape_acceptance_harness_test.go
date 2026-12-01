@@ -703,9 +703,21 @@ func (r *escapeRunner) playLine(level string) {
 		// 裂隙满筹备在窗口当月落地保障/有序、在断裂带内发射；原堡随后
 		// 断裂是可接受的惨胜 (仲裁读存续群体，原堡崩坏只作尾声)。
 		// 发射后值班照常。
+		//
+		// 窗口前缓冲 (19 §6.3)：断裂带在 rebellion≥0.9 才读 Energy≤0，但
+		// 危机在 passTime 内先评估，等到 0.85 再补已经来不及。rebellion
+		// 0.60–0.72 这一段是窗口前唯一不挤占发射月的空档，用它把 Energy
+		// 垫到 1500 以上；裂隙档同样享受这段缓冲（它在发射前，不是窗口月）。
+		preWindowBuffer := !r.launched && !r.window && svc.silo.Rebellion >= 0.60 && svc.silo.Rebellion < 0.72
 		riftPreLaunch := svc.silo.Archetype == engine.ArchetypeRift && !r.launched
-		if !riftPreLaunch && svc.silo.Rebellion >= 0.85 && resourceAmount(svc.silo, "Energy") < 400 &&
-			svc.agent.ActionPoints >= 18 {
+		// 窗口月不再跑生存值班：overhaul 的 duration 会吃掉整个窗口月，把满筹备
+		// 的发射推到断裂带之后 (实测 full 在 126-10 窗口月只做了 overhaul，
+		// 126-11 rebellion=1 直接 FRACTURE)。发射优先级高于补能，窗口前的
+		// 缓冲负责把 Energy 垫高，窗口月交给发射。
+		needsEnergy := !r.window &&
+			(preWindowBuffer || (!riftPreLaunch && svc.silo.Rebellion >= 0.85)) &&
+			resourceAmount(svc.silo, "Energy") < 1500
+		if needsEnergy && svc.agent.ActionPoints >= 18 {
 			r.execute("mechanical_overhaul", model.AgentAction{Type: model.ActionProfession, ProfessionAction: "MECHANICAL_OVERHAUL"})
 		}
 

@@ -401,10 +401,13 @@ func testDeathPhysicalStrikePlayableFromNewGame(t *testing.T, archetype string) 
 		strikeChannelLive := contentTriggered(svc, "special:termination_channel_test") &&
 			!contentTriggered(svc, "special:strike_reconnaissance")
 		energyGuard := svc.silo.Rebellion >= 0.6 && resourceAmount(svc.silo, "Energy") < 1500
-		if svc.silo.Archetype == engine.ArchetypeFamine {
-			// 荒年档的资源枯竭才需要信道维护的额外能量底线 (见上)；磐石/裂隙
-			// 的能量轨迹不靠这条兜底，保留它会长期堵死策反 (磐石实测 deceives=0)。
-			energyGuard = energyGuard || (strikeChannelLive && resourceAmount(svc.silo, "Energy") < 500)
+		// 物理投送信道自检点亮后，投送窗口对 Energy≥1 有硬门槛：侦察必须落在
+		// 第一个可用月，否则 +3 月的投送会被 +10 月的远程终止反超，违反
+		// TestReactionScheduleKeepsPhysicalStrikeReachable 的先后设计。此前只给
+		// 荒年档保底，磐石档在 124-05 后能源归零，侦察被拖到 124-12，投送落
+		// 在终止之后。这里对全部原型在信道点亮期间保能源，直到侦察点火。
+		if strikeChannelLive {
+			energyGuard = energyGuard || resourceAmount(svc.silo, "Energy") < 1500
 		}
 		if buildingRebellion && deceives < deceiveCap && !pending && !energyGuard && deceive != nil && deceive.Enabled &&
 			svc.agent.ActionPoints >= float64(deceive.APCost+15) {

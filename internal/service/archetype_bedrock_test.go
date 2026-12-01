@@ -239,11 +239,18 @@ func TestBedrockRuleOfLawLinePlayable(t *testing.T) {
 	// 决定性发布时机 (磐石教训)：−24 冲击必须落在日常磨到谷底带的 W 上
 	// (≤42：−24−5 后落进 ≤18 锁定窗)；过早发布被高 W 吞掉，窗口打不开。
 	const decisiveWGate = 42.0
+	// 与 TestRuleOfLawLinePlayableFromNewGame 同一顺序：《公议》锁定日最早 127-01
+	// 点火，开发期 AP 充足时若一开局就压 W，约章会在 123 年锁定并直接结算，
+	// 127 前 game over。先靠分享把 charter_draft_convened 在 W 高位完成，再把
+	// 压力曝光与两条核心事实的公开推迟到窗口年前。
+	windowAbs := 127*12 + 1
+	exposeStartAbs := windowAbs - 20
 	for month := 1; month <= 140 && !svc.gameOver(); month++ {
 		passTime()
 		if svc.gameOver() {
 			break
 		}
+		absMonth := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
 		progressResetCountermeasureForRoute(t, svc, execute)
 		if svc.gameOver() {
 			break
@@ -271,17 +278,22 @@ func TestBedrockRuleOfLawLinePlayable(t *testing.T) {
 
 		// 证据链：先核验发布第一条，再集中资源做第二条的决定性发布。
 		secondPublishReady := exposes >= 3 && gameMonth-lastExposeMonth >= 3 &&
-			svc.agent.ActionPoints >= 40 && svc.silo.Authority.W <= decisiveWGate
+			svc.agent.ActionPoints >= 40 && svc.silo.Authority.W <= decisiveWGate &&
+			absMonth >= windowAbs
 		if playerCoreBelief(svc, "Judicial_1") >= 0.85 && !factVerified(svc.silo, "Judicial_1") &&
 			svc.agent.ActionPoints >= 15 {
 			attempt("verify_evidence", 15)
 		}
-		if factPublished(svc.silo, "Judicial_1") && !factVerified(svc.silo, "Judicial_2") &&
+		if !factVerified(svc.silo, "Judicial_2") &&
 			playerCoreBelief(svc, "Judicial_2") >= 0.85 && svc.agent.ActionPoints >= 15 {
 			attempt("verify_evidence", 15)
 		}
 		for _, fact := range []string{"Judicial_1", "Judicial_2"} {
 			if fact == "Judicial_2" && !secondPublishReady {
+				continue
+			}
+			// 第一条不触发决定性 −24，可提前两个月公开，让第二条在窗口首月落地。
+			if fact == "Judicial_1" && (svc.silo.Authority.W > decisiveWGate || absMonth < windowAbs-2) {
 				continue
 			}
 			if playerCoreBelief(svc, fact) >= 0.9 && factVerified(svc.silo, fact) &&
@@ -301,7 +313,8 @@ func TestBedrockRuleOfLawLinePlayable(t *testing.T) {
 		}
 
 		// 公开执行失败是日常磨 W 的主通道 (−8 冲击)：决定性发布前允许更多次。
-		exposeForPressure := !decisiveFired && exposes < 6 && svc.agent.ActionPoints >= 25
+		exposeForPressure := !decisiveFired && exposes < 7 && svc.agent.ActionPoints >= 25 &&
+			absMonth >= exposeStartAbs
 		exposeForDecisive := decisiveFired && windowOpenAt == 0 && svc.agent.ActionPoints >= 20
 		if (exposeForPressure || exposeForDecisive) && gameMonth-lastExposeMonth >= 3 &&
 			(playerCoreBelief(svc, "Judicial_1") >= 0.6 || playerCoreBelief(svc, "Judicial_2") >= 0.6) {
@@ -311,10 +324,13 @@ func TestBedrockRuleOfLawLinePlayable(t *testing.T) {
 			}
 		}
 		// 共享供给：核心调度事实喂给平民部门，产生 Q 与独立公开事实，扩大流通面。
+		// 磐石司法档没有矿工隧道 (MINES_TUNNEL_NETWORK 不可用)，亲外只能靠分享
+		// 累积；2 次/部门×4 部门不足以压过封闭秩序，仲裁池会只剩《深闭》，
+		// 在约章 3 个月入窗完成前先结算。把每个部门×事实的上限提到 6。
 		for _, dept := range []string{"Mechanical", "Supply", "Mines", "Agricultural"} {
 			for _, fact := range []string{"Judicial_1", "Judicial_2"} {
 				if playerCoreBelief(svc, fact) < 0.6 || svc.agent.ActionPoints < 25 ||
-					shares[dept+":"+fact] >= 2 || (exposes >= 6 && !decisiveFired) {
+					shares[dept+":"+fact] >= 6 || (exposes >= 7 && !decisiveFired) {
 					continue
 				}
 				outcome, err := svc.ExecuteAction(model.AgentAction{
@@ -335,9 +351,9 @@ func TestBedrockRuleOfLawLinePlayable(t *testing.T) {
 			windowOpenAt, exposes)
 	}
 	if !svc.silo.Authority.Judicial.PactLocked {
-		t.Fatalf("bedrock route ended without a locked pact: W=%.2f Q=%.4f facts=%d",
+		t.Fatalf("bedrock route ended without a locked pact: W=%.2f Q=%.4f facts=%d ending=%s pool=%v",
 			svc.silo.Authority.W, svc.silo.Authority.Judicial.PublicEvidenceQ,
-			svc.silo.Authority.Judicial.IndependentPublicFacts)
+			svc.silo.Authority.Judicial.IndependentPublicFacts, status.Type, status.Decision.Pool)
 	}
 	if windowOpenAt == 0 {
 		t.Fatalf("the decisive event never opened the covenant window (W≤18+Q≥0.85+facts≥2)")

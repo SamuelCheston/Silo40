@@ -397,6 +397,17 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		if offer != nil && offer.Enabled {
 			break
 		}
+		// 公开执行失败的 −8 W 冲击有 3 个月冷却：在等接触卡的这段时间就把
+		// 冲击窗口跑起来，否则第一条核心事实公开后只有 12 个月 (部门信念
+		// 成熟 → 《共证》请求) 到约章锁窗，W 来不及从 95 磨到 ≤42。
+		expose := actionByID(svc.availablePlayerActions(), "expose_execution_failure")
+		if expose != nil && expose.Enabled && svc.agent.ActionPoints >= 20 {
+			if outcome, err := svc.ExecuteAction(model.AgentAction{
+				Type: model.ActionPlayerEvent, ActionID: "expose_execution_failure",
+			}); err == nil && outcome.Result.Executed {
+				continue
+			}
+		}
 		build := actionByID(svc.availablePlayerActions(), "action_build_connection")
 		if build != nil && build.Enabled && svc.agent.ActionPoints >= model.ACTION_COSTS[model.ActionBuildConnection] {
 			execute(model.AgentAction{Type: model.ActionBuildConnection, TargetDept: "Judicial"})
@@ -434,13 +445,39 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		warnWMargin  = 2.0
 		warnAPMargin = 2.0
 	)
+	// 《公议》锁定日 (charter_lock_day) 最早在 127-01 点火。开发期 AP=10000，
+	// 若一开局就把 W 压进谷底，约章会在 123 年锁定并直接结算，游戏在 127 前
+	// 就结束，锁定日永远不会出现。顺序改成：起草线先起手 (分享喂
+	// charter_draft_step，在 W 还高时就 charter_draft_convened)，压力曝光与
+	// 两条核心事实的公开推迟到 127-01 之后。这样决定性 −24 落在 127-01 之后，
+	// W≤18/Q≥0.85/facts≥2/起草已召集 四个条件同月成立，《人治》被冻结，
+	// 约章才有 3 个月的入窗期可比。
+	windowAbs := 127*12 + 1
+	// 6 次曝光 × 3 个月冷却 ≈ 18 个月；从 125-05 起跑，正好在窗口年前把 W
+	// 磨进 ≤42 谷底带，又不会提前一个月掉进 W≤30 的人治带。
+	exposeStartAbs := windowAbs - 20
+	if archetype == engine.ArchetypeFamine {
+		// 荒年档的 W 对曝光更敏感：从 125-05 起跑会在 126-10 就跌到 29，
+		// 早于约章窗口一个月掉进 W≤30 的人治带（此时 facts 还没到 2，冻结
+		// 不生效）。后移 6 个月，让 W 在 127-01 前保持在 30 以上。
+		exposeStartAbs = windowAbs - 15
+	}
 	// 原型分流：压力曝光的次数上限按档拆开。磐石/灾荒的 W 高位平台要 6 次曝光
 	// 才磨进 ≤42 谷底带；裂隙的秩序螺旋最早 (实测 crisis:fracture_point_of_no_return
 	// 在 128-01 点火、128-05 rebellion=1.000 结算 FRACTURE)，第 3 次曝光就得停手，
 	// 把 AP 让给探查、核验与决定性发布 (19 §6.3 重心迁移)。
 	pressureExposes := 6
+	if archetype == engine.ArchetypeFamine {
+		// 荒年档 W 对曝光最敏感：6 次会在 126-11 就压到 29.9，早于约章窗口
+		// 掉进 W≤30 的人治带；此时 facts 还没凑满两份，冻结不生效。4 次
+		// 止于 126-08 (W≈34)，127-01 第二条公开后 −24 才把人治资格打掉。
+		pressureExposes = 4
+	}
 	if archetype == engine.ArchetypeRift {
-		pressureExposes = 3
+		// 裂隙档的 W 平台更低，3 次曝光只能到 ~45；推迟到 127 前压 W 后，
+		// 需要多两次曝光才进 ≤42 谷底带。狡兔的怀疑度封顶靠下面的收手
+		// 守卫处理，不再靠少曝光来躲。
+		pressureExposes = 5
 	}
 	attempt := func(actionID string, cost float64) bool {
 		if svc.agent.ActionPoints < cost {
@@ -455,6 +492,12 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		}
 		if svc.gameOver() {
 			break
+		}
+		// 路线现在要活到 127 年（锁定日的最早时点），裂隙档的检测系数会把
+		// 怀疑度推到 1.0 封顶 (P0《除名》)。接近封顶时像 TIME 线一样彻底收手，
+		// 只靠年度 5% 衰减拖到约章窗口。
+		if svc.agent.SuspicionLevel >= 0.90 {
+			continue
 		}
 		progressResetCountermeasureForRoute(t, svc, execute)
 		if svc.gameOver() {
@@ -518,6 +561,7 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 			investigateReserve = 0
 		}
 		gameMonth := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth - startAbs
+		absMonth := svc.silo.CurrentYear*12 + svc.silo.CurrentMonth
 		if windowOpenAt == 0 && svc.silo.Authority.W <= 18 &&
 			svc.silo.Authority.Judicial.PublicEvidenceQ >= 0.85 &&
 			svc.silo.Authority.Judicial.IndependentPublicFacts >= 2 {
@@ -533,17 +577,28 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		// −24 必须落在日常磨到谷底带的 W 上 (≤42：−24−12 后落进 ≤18 锁定窗)；
 		// 过早发布被高 W 回升吞掉窗口 (实测 publishW=58 → impactW=27，从未开窗)。
 		secondPublishReady := exposes >= 3 && gameMonth-lastExposeMonth >= 3 &&
-			svc.agent.ActionPoints >= 20 && svc.silo.Authority.W <= decisiveWGate
+			svc.agent.ActionPoints >= 20 && svc.silo.Authority.W <= decisiveWGate &&
+			absMonth >= windowAbs
 		if playerCoreBelief(svc, "Judicial_1") >= 0.85 && !factVerified(svc.silo, "Judicial_1") &&
 			svc.agent.ActionPoints >= 15 {
 			attempt("verify_evidence", 15)
 		}
-		if factPublished(svc.silo, "Judicial_1") && !factVerified(svc.silo, "Judicial_2") &&
+		if !factVerified(svc.silo, "Judicial_2") &&
 			playerCoreBelief(svc, "Judicial_2") >= 0.85 && svc.agent.ActionPoints >= 15 {
 			attempt("verify_evidence", 15)
 		}
 		for _, fact := range []string{"Judicial_1", "Judicial_2"} {
 			if fact == "Judicial_2" && !secondPublishReady {
+				continue
+			}
+			// 第一条核心事实也必须等 W 磨进谷底带：publish_evidence 会给全部
+			// 部门 0.85 吸收，满渗透月数后引擎发出《共证》请求；若公开时 W
+			// 还在 95，12 个月内根本磨不到 ≤42，约章未锁就被 INFORMATION 结算。
+			// 两条事实都在 W≤42 时公开，决定性 −24 才能把窗口打开。
+			// 第一条不触发决定性 −24，可以提前两个月公开，好让第二条在大窗口
+			// 首月就落地：−24 在 127-01 生效，约章 127-04 锁定，赶在裂隙档
+			// 的《断层》点 (127-06, rebellion/pop 双门) 之前完成。
+			if fact == "Judicial_1" && (svc.silo.Authority.W > decisiveWGate || absMonth < windowAbs-2) {
 				continue
 			}
 			if playerCoreBelief(svc, fact) >= 0.9 && factVerified(svc.silo, fact) &&
@@ -567,8 +622,10 @@ func testRuleOfLawLinePlayableFromNewGame(t *testing.T, archetype string) {
 		// 发布后窗口未开就继续补 expose：−24 谷底必须靠后续 2-3 个月的日常磨损
 		// 顶住 (W 半衰 8 月，实测回补轨迹 ≈11→14→16→18)，否则"连续 3 月在窗"
 		// 攒不齐、special:charter_lock_day 不点火。
-		exposeForPressure := !decisiveFired && exposes < pressureExposes && svc.agent.ActionPoints >= 25
-		exposeForDecisive := decisiveFired && windowOpenAt == 0 && svc.agent.ActionPoints >= 20
+		exposeForPressure := !decisiveFired && exposes < pressureExposes && svc.agent.ActionPoints >= 25 &&
+			absMonth >= exposeStartAbs
+		exposeForDecisive := decisiveFired && windowOpenAt == 0 && archetype != engine.ArchetypeRift &&
+			svc.agent.ActionPoints >= 20
 		if (exposeForPressure || exposeForDecisive) && gameMonth-lastExposeMonth >= 3 &&
 			(playerCoreBelief(svc, "Judicial_1") >= 0.6 || playerCoreBelief(svc, "Judicial_2") >= 0.6) {
 			if attempt("expose_execution_failure", 20) {
