@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"silo40/internal/engine"
@@ -25,6 +26,9 @@ type actionCondition struct {
 	Trait string   `json:"trait,omitempty"`
 	Min   *float64 `json:"min,omitempty"`
 	Max   *float64 `json:"max,omitempty"`
+	// Reason 原子条件的可读说明 (可选)。锁定原因只拼接真正未满足的原子
+	// 条件，已满足的条件不再出现在红字里；留空时用按 metric 的默认措辞。
+	Reason string `json:"reason,omitempty"`
 }
 
 // knownAgentTraits 是门控条件可引用的特工特质封闭集 (与
@@ -246,6 +250,201 @@ func (s *GameService) refreshActionProgress() {
 		s.world.UnlockedActions = append(s.world.UnlockedActions, key)
 		unlocked[key] = true
 	}
+}
+
+// unmetActionReasons 返回 cond 当前不成立的可读原因，只列真正未满足的原子
+// 条件。已满足的分支不再出现在锁定原因里——红字只能描述当下确实挡住玩家的
+// 那几件事，不能把"已分享"和"未建立信任"混在同一句里。
+func (s *GameService) unmetActionReasons(cond actionCondition) []string {
+	return s.unmetActionReasonsWithFallback(cond, "")
+}
+
+// unmetActionReasonsWithFallback 的 fallback 是 action 级 reason，只用于没有
+// 自带措辞的匿名窗口条件（例如"同组其他抉择已选定"）；有原子 reason 的分支
+// 仍然只报自己的真实原因。
+func (s *GameService) unmetActionReasonsWithFallback(cond actionCondition, fallback string) []string {
+	if s.evaluateActionCondition(cond) {
+		return nil
+	}
+	var reasons []string
+	if cond.Not != nil && s.evaluateActionCondition(*cond.Not) {
+		reason := cond.Reason
+		if reason == "" {
+			reason = cond.Not.Reason
+		}
+		if reason == "" {
+			reason = fallback
+		}
+		if reason == "" {
+			reason = "相关窗口已关闭"
+		}
+		reasons = append(reasons, reason)
+	}
+	for _, child := range cond.All {
+		reasons = append(reasons, s.unmetActionReasonsWithFallback(child, fallback)...)
+	}
+	if len(cond.Any) > 0 {
+		anySatisfied := false
+		for _, child := range cond.Any {
+			if s.evaluateActionCondition(child) {
+				anySatisfied = true
+				break
+			}
+		}
+		if !anySatisfied {
+			alternatives := make([]string, 0, len(cond.Any))
+			for _, child := range cond.Any {
+				childReasons := s.unmetActionReasons(child)
+				if len(childReasons) == 0 {
+					childReasons = []string{s.actionConditionReason(child)}
+				}
+				alternatives = append(alternatives, strings.Join(childReasons, "、"))
+			}
+			reasons = append(reasons, strings.Join(alternatives, " 或 "))
+		}
+	}
+	leaf := actionCondition{
+		EventCompleted: cond.EventCompleted,
+		StageAtLeast:   cond.StageAtLeast,
+		Metric:         cond.Metric,
+		Relation:       cond.Relation,
+		Trait:          cond.Trait,
+		Min:            cond.Min,
+		Max:            cond.Max,
+		Reason:         cond.Reason,
+	}
+	if leaf.hasConstraint() && !s.evaluateActionCondition(leaf) {
+		if reason := s.actionConditionReason(leaf); reason != "" {
+			reasons = append(reasons, reason)
+		}
+	}
+	return reasons
+}
+
+func (cond actionCondition) hasConstraint() bool {
+	return cond.EventCompleted != "" || cond.StageAtLeast != "" || cond.Metric != "" ||
+		cond.Relation != "" || cond.Trait != "" || cond.Min != nil || cond.Max != nil
+}
+
+// actionConditionReason 是单个未满足原子条件的玩家可读措辞。配置里的
+// reason 优先；否则按关系/阶段/metric 生成，保证不会把内部键名漏到界面。
+func (s *GameService) actionConditionReason(cond actionCondition) string {
+	if cond.Reason != "" {
+		return cond.Reason
+	}
+	switch {
+	case cond.Trait != "":
+		return "需要特质：" + cond.Trait
+	case cond.Relation != "":
+		name := strings.TrimPrefix(cond.Relation, "relation:")
+		if cond.Min != nil {
+			return fmt.Sprintf("需要 %s 关系达到 %s", name, formatGateThreshold(*cond.Min))
+		}
+		return "需要先与 " + name + " 建立关系"
+	case cond.StageAtLeast != "":
+		if label, ok := actionStageGateLabels[cond.StageAtLeast]; ok {
+			return "需要先推进到「" + label + "」阶段"
+		}
+		return "需要先建立驻地阶段进度"
+	case cond.Metric != "":
+		return actionMetricGateReason(cond)
+	case cond.EventCompleted != "":
+		return "需要先满足相关前置"
+	default:
+		return "当前可用条件未满足"
+	}
+}
+
+// actionStageGateLabels 与前端 stageLabel 同一套阶段名，避免把裸 key 下发给玩家。
+var actionStageGateLabels = map[string]string{
+	"arrival":           "初到驻地",
+	"first_signal":      "第一次本地观察",
+	"archive_awakened":  "档案苏醒",
+	"chain_living":      "活链成立",
+	"chain_public_fact": "公共事实",
+}
+
+func actionMetricGateReason(cond actionCondition) string {
+	threshold := ""
+	if cond.Min != nil {
+		threshold = formatGateThreshold(*cond.Min)
+	}
+	switch cond.Metric {
+	case "action_points":
+		return "行动点不足"
+	case "political_prestige":
+		return "需要政治威望达到 " + threshold
+	case "propaganda_level":
+		return "需要宣传力度达到 " + threshold
+	case "known_fragments":
+		return "需要至少 " + threshold + " 个已知碎片"
+	case "ideology_intensity":
+		return "需要意识形态强度达到 " + threshold
+	case "political_faction_count":
+		return "需要先加入或建立一个政治派系"
+	case "legitimacy":
+		return "需要合法性达到 " + threshold
+	case "cohesion":
+		return "需要凝聚力达到 " + threshold
+	case "rebellion":
+		return "需要叛乱达到 " + threshold
+	case "history_burden":
+		return "需要历史包袱达到 " + threshold
+	case "negotiation_channel":
+		return "需要先建立谈判信道"
+	case "negotiation_compromise":
+		return "需要妥协成立"
+	case "negotiation_takeover_decided":
+		return "妥协后已经作出选择，不能再改"
+	case "package_quality":
+		return "需要包裹里至少装入一种能力"
+	case "spillover_channel_it_line":
+		return "需要已建立 IT 专线信道"
+	case "spillover_channel_cross_signal":
+		return "需要已建立跨堡信号信道"
+	case "spillover_channel_physical":
+		return "需要已建立实体交接信道"
+	case "identity_location_lock":
+		return "例行核查期间不便前往"
+	case "identity_profession_lock":
+		return "职务暂时交接"
+	case "identity_erasure_stage":
+		return "身份已进入抹除准备期，秘密行动不再安全"
+	case "escape_survivable_capacity":
+		return "当前班底不足以支撑撤离"
+	case "suspicion_level":
+		if cond.Max != nil {
+			return "怀疑度已经超过该动作允许的上限"
+		}
+		return "需要怀疑度达到 " + threshold
+	default:
+		return "当前可用条件未满足"
+	}
+}
+
+func formatGateThreshold(v float64) string {
+	if v == float64(int64(v)) {
+		return strconv.FormatFloat(v, 'f', 0, 64)
+	}
+	return strconv.FormatFloat(v, 'f', 2, 64)
+}
+
+// actionAvailableLockedReason 汇总一个 gate 当前真实的未满足条件。
+func (s *GameService) actionAvailableLockedReason(gate actionGate) string {
+	reasons := make([]string, 0, 2)
+	for _, reason := range s.unmetActionReasonsWithFallback(gate.Available, gate.Reason) {
+		if reason == "" {
+			continue
+		}
+		reasons = append(reasons, reason)
+	}
+	if len(reasons) > 0 {
+		return strings.Join(reasons, "；")
+	}
+	if gate.Reason != "" {
+		return gate.Reason
+	}
+	return "当前可用条件未满足"
 }
 
 func (s *GameService) evaluateActionCondition(condition actionCondition) bool {
@@ -521,10 +720,7 @@ func (s *GameService) applyActionGate(meta model.PlayerActionMeta) (model.Player
 		}
 		meta.Enabled = false
 		meta.Visibility = model.ActionUnlocked
-		meta.DisabledReason = gate.Reason
-		if meta.DisabledReason == "" {
-			meta.DisabledReason = "当前可用条件未满足"
-		}
+		meta.DisabledReason = s.actionAvailableLockedReason(gate)
 		return meta, true
 	}
 	if !meta.Enabled {
@@ -582,10 +778,7 @@ func (s *GameService) validateActionGate(action model.AgentAction) error {
 		return fmt.Errorf("action %q has not been unlocked", id)
 	}
 	if !s.evaluateActionCondition(gate.Available) {
-		if gate.Reason != "" {
-			return fmt.Errorf("%s", gate.Reason)
-		}
-		return fmt.Errorf("action %q is unlocked but currently unavailable", id)
+		return fmt.Errorf("%s", s.actionAvailableLockedReason(gate))
 	}
 	if s.agent.ActionPoints < action.Cost {
 		return fmt.Errorf("not enough Action Points (AP): need %.2f, have %.2f", action.Cost, s.agent.ActionPoints)

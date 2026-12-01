@@ -13,6 +13,8 @@ defineEvent({
     target_type: "NONE",
     ap_cost: 20,
     duration_months: 0,
+    unavailable_behavior: "disable",
+    unavailable_reason: "需要一份已核验、尚未发布、确信度 ≥ 0.80 的核心事实",
   },
   script: {
     // §3.6：B ≥ 0.80 且材料已核验才可发布；发布过的事实不再重复发布。

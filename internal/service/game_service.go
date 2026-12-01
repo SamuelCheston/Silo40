@@ -4057,6 +4057,10 @@ func (s *GameService) contentPlayerActions(stats model.AgentStats) []model.Playe
 		if !enabled && def.PlayerAction.UnavailableBehavior == "hide" {
 			continue
 		}
+		disabledReason := ""
+		if !enabled {
+			disabledReason = def.PlayerAction.UnavailableReason
+		}
 		actions = append(actions, model.PlayerActionMeta{
 			ID:                  engine.ContentPlayerActionID(def),
 			Source:              "content",
@@ -4069,6 +4073,7 @@ func (s *GameService) contentPlayerActions(stats model.AgentStats) []model.Playe
 			APCost:              def.PlayerAction.APCost,
 			DurationMonths:      def.PlayerAction.DurationMonths,
 			Enabled:             enabled,
+			DisabledReason:      disabledReason,
 			UnavailableBehavior: def.PlayerAction.UnavailableBehavior,
 		})
 	}

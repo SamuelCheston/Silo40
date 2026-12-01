@@ -13,6 +13,10 @@ defineEvent({
     target_type: "NONE",
     ap_cost: 15,
     duration_months: 1,
+    // 核验是卡片常驻、按材料状态锁定的动作：不能因为暂时没有够硬的材料
+    // 就从列表里消失，否则阶段提示会让玩家去找一个看不见的按钮。
+    unavailable_behavior: "disable",
+    unavailable_reason: "需要一份尚未核验、确信度 ≥ 0.85 的司法核心事实",
   },
   script: {
     // §3.6：B ≥ 0.85 才能支撑正式举报/申请归档级的核验。

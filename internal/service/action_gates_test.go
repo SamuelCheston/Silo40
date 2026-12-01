@@ -248,6 +248,77 @@ func TestReceiverVerifyGateReasonStaysReadable(t *testing.T) {
 	}
 }
 
+// TestLockedReasonsOnlyNameUnmetConditions locks the truthfulness rule: a
+// disabled card may only cite conditions that are actually failing. Sharing is
+// done and the window is open, so "需要先完成一次分享" must not appear; a low
+// suspicion must not produce "身份已进入抹除准备期".
+func TestLockedReasonsOnlyNameUnmetConditions(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "gates-truthful-reasons.db"))
+	if _, err := svc.CreateGame(threeSiloRequest(105)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	completeGateEvent(svc, observationFirstLocalKey)
+	completeGateEvent(svc, "player_action:action_share_info")
+	setGateConnection(svc, "Judicial", 0)
+	svc.agent.SuspicionLevel = 0
+
+	receiver := actionByID(svc.availablePlayerActions(), "RECEIVER_VERIFY_ACCOMPANY")
+	if receiver == nil || receiver.Enabled {
+		t.Fatalf("receiver verification should be visible and locked: %+v", receiver)
+	}
+	if strings.Contains(receiver.DisabledReason, "需要先完成一次分享") {
+		t.Errorf("reason cites an already-completed share: %q", receiver.DisabledReason)
+	}
+	if !strings.Contains(receiver.DisabledReason, "0.10") {
+		t.Errorf("reason omits the actual Judicial bar: %q", receiver.DisabledReason)
+	}
+
+	limit := 0.0
+	min := 0.05
+	gate := actionGate{
+		Available: actionCondition{All: []actionCondition{
+			{Relation: "Supply", Min: &min},
+			{Metric: "identity_erasure_stage", Max: &limit},
+		}},
+		Reason: "需要先建立驻地阶段进度；身份已进入抹除准备期",
+	}
+	setGateConnection(svc, "Supply", 0)
+	reason := svc.actionAvailableLockedReason(gate)
+	if strings.Contains(reason, "抹除准备期") {
+		t.Errorf("low suspicion still reports the erasure stage: %q", reason)
+	}
+	if !strings.Contains(reason, "0.05") {
+		t.Errorf("reason omits the failing relation bar: %q", reason)
+	}
+}
+
+// TestEvidenceActionsStayVisibleAsLockedCards locks ①: after sharing, the
+// stage banner points at 核验/发布, so both cards must exist in the action list
+// even while their material conditions are unmet — with a concrete reason.
+func TestEvidenceActionsStayVisibleAsLockedCards(t *testing.T) {
+	svc := newGatedService(t, filepath.Join(t.TempDir(), "gates-evidence-visible.db"))
+	if _, err := svc.CreateGame(threeSiloRequest(106)); err != nil {
+		t.Fatalf("create game: %v", err)
+	}
+	completeGateEvent(svc, observationFirstLocalKey)
+	completeGateEvent(svc, "player_action:action_share_info")
+
+	verify := actionByID(svc.availablePlayerActions(), "verify_evidence")
+	if verify == nil {
+		t.Fatal("verify_evidence must stay in the action list as a locked card")
+	}
+	if !verify.Enabled && (verify.DisabledReason == "" || strings.Contains(verify.DisabledReason, "当前目标或剧情条件未满足")) {
+		t.Fatalf("locked verify card needs a concrete reason: %q", verify.DisabledReason)
+	}
+	publish := actionByID(svc.availablePlayerActions(), "publish_evidence")
+	if publish == nil {
+		t.Fatal("publish_evidence must stay in the action list as a locked card")
+	}
+	if !publish.Enabled && publish.DisabledReason == "" {
+		t.Fatal("locked publish card needs a concrete reason")
+	}
+}
+
 func TestActionGatesUseAttributesRelationsAndAPReasons(t *testing.T) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "gates-thresholds.db"))
 	if _, err := svc.CreateGame(threeSiloRequest(102)); err != nil {

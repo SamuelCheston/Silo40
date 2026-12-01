@@ -154,6 +154,9 @@ type ContentPlayerActionSpec struct {
 	APCost              int    `json:"ap_cost,omitempty"`
 	DurationMonths      int    `json:"duration_months,omitempty"`
 	UnavailableBehavior string `json:"unavailable_behavior,omitempty"`
+	// UnavailableReason 动作卡以 disable 态显示时的具体原因。内容自己的
+	// canTrigger 不成立时，界面要能说出缺什么，而不是一句空泛的"条件未满足"。
+	UnavailableReason string `json:"unavailable_reason,omitempty"`
 }
 
 // ContentEventRuntime 单局游戏内的运行时触发状态。
@@ -360,6 +363,7 @@ func normalizePlayerActionSpec(def *ContentEventDefinition) {
 	if def.PlayerAction.UnavailableBehavior == "" {
 		def.PlayerAction.UnavailableBehavior = "hide"
 	}
+	def.PlayerAction.UnavailableReason = strings.TrimSpace(def.PlayerAction.UnavailableReason)
 	if def.PlayerAction.APCost < 0 {
 		def.PlayerAction.APCost = 0
 	}

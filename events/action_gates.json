@@ -139,7 +139,7 @@
       "available": {
         "all": [
           { "relation": "Judicial", "min": 0.1 },
-          { "not": { "event_completed": "special:receiver_window_closes" } }
+          { "not": { "event_completed": "special:receiver_window_closes", "reason": "回查窗口已关闭" } }
         ]
       },
       "reason": "需要先完成一次分享，并与司法侧建立最低信任（Judicial 关系 ≥ 0.10）；回查窗口已关闭"

@@ -436,8 +436,12 @@ func TestT31bSilentProbeLocationLock(t *testing.T) {
 		t.Fatalf("location lock = %d months, want 1", got)
 	}
 	meta, visible := svc.applyActionGate(model.PlayerActionMeta{ID: "action_silent_probe", ActionType: model.ActionSilentProbe, Enabled: true})
-	if !visible || meta.Enabled || meta.DisabledReason != "需要特质：隐秘行事；例行核查期间不便前往" {
+	if !visible || meta.Enabled || meta.DisabledReason != "例行核查期间不便前往" {
 		t.Fatalf("silent probe gate = visible:%v enabled:%v reason:%q", visible, meta.Enabled, meta.DisabledReason)
+	}
+	// 特质已在 unlock 时满足：锁定原因不能再声称"需要特质"。
+	if strings.Contains(meta.DisabledReason, "需要特质") {
+		t.Errorf("lock reason claims the satisfied trait is missing: %q", meta.DisabledReason)
 	}
 	if err := svc.validateActionGate(model.AgentAction{Type: model.ActionSilentProbe, TargetDept: "IT", Cost: 2}); err == nil {
 		t.Fatal("silent probe executed during identity review lock")
