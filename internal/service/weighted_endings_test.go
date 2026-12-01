@@ -608,6 +608,143 @@ func TestWeightedEndingPersonalRuleArbitratesWithoutJudicialAttachment(t *testin
 	}
 }
 
+// TestCharterWindowDoesNotCedeToExclusionist 回归：宪章已进入锁定窗口
+// (W≤18、Q≥0.85、2 条独立公共事实、起草已召集) 时，《人治》被冻结；此时
+// 《深闭》不能因此成为唯一候选并在契约锁定前一月抢先结算。冻结期应返回
+// 空池继续模拟；窗口失效（W 回升）后《深闭》恢复原资格。
+//
+// 实测断点：磐石/荒年土著的公议线在 W 已压到 0、Q=1、2 条事实时，因
+// PERSONAL_RULE 请求触发仲裁，而冻结只剩 EXCLUSIONIST 入池，于锁定前一月
+// 被《深闭》结算，公议线永远锁不上。
+// charterWindowStation 构造"玩家推动的宪章进入锁定窗口"的站点：W/Q/事实
+// 达标、起草已召集、契约尚未锁定；具名 Mayor 使《人治》本可入池，封闭队列
+// 主导使《深闭》本可入池——两者都必须被公议优先挡住。
+func charterWindowStation() *model.Silo {
+	station := personalRuleStation()
+	station.Authority.W = 15
+	station.Authority.Judicial.PublicEvidenceQ = 0.95
+	station.Authority.Judicial.IndependentPublicFacts = 2
+	station.Authority.Judicial.PactQualified = true
+	station.Authority.Judicial.Pact = 0.9
+	station.Cohorts = []model.PopulationCohort{{
+		ID: 1, Count: 100,
+		Ideologies: map[string]float64{
+			model.IdeologyLoyalty:    0.7,
+			model.IdeologyProForeign: 0.2,
+		},
+	}}
+	// 引擎每月会刷新 Mayor 持有者；补上具名居民，避免 fixture 里被清空。
+	station.Residents = []model.Resident{{ID: 7, Name: "Named Mayor", Profession: "Mayor", Alive: true}}
+	return station
+}
+
+func markCharterDraftConvened(svc *GameService, station *model.Silo) {
+	svc.contentStates = map[uint]map[string]model.ContentEventState{
+		station.ID: {
+			"special:charter_draft_convened": {
+				SiloID: station.ID, EventKey: "special:charter_draft_convened", Triggered: true,
+			},
+		},
+	}
+}
+
+func charterWindowFixture() (*GameService, *model.Silo, *model.Agent) {
+	svc, station, agent := weightedEndingFixture(endingPersonalRule)
+	*station = *charterWindowStation()
+	station.VictoryStatus = &model.VictoryStatus{IsWon: true, Type: endingPersonalRule}
+	markCharterDraftConvened(svc, station)
+	agent.Ambition = 1
+	agent.Influence = 1
+	return svc, station, agent
+}
+
+func TestCharterWindowDoesNotCedeToExclusionist(t *testing.T) {
+	svc, station, agent := charterWindowFixture()
+	if !exclusionistEligible(station) {
+		t.Fatal("fixture must keep closed-order dominance so EXCLUSIONIST would qualify")
+	}
+
+	decision := svc.resolveWeightedEnding(station, agent)
+	if decision == nil {
+		t.Fatal("expected an audit decision")
+	}
+	if decision.Selected != "" {
+		t.Fatalf("active charter window must defer settlement instead of ceding to EXCLUSIONIST: %+v", decision)
+	}
+	if len(decision.Pool) != 0 {
+		t.Fatalf("active charter window must leave no qualified pool: %v", decision.Pool)
+	}
+	if decision.Excluded[endingExclusionist] == "" || decision.Excluded[endingPersonalRule] == "" {
+		t.Fatalf("frozen candidates must carry exclusion reasons: %v", decision.Excluded)
+	}
+}
+
+// TestCharterWindowLocksPactInsteadOfLooping 锁住"空池继续模拟"的出口：
+// 窗口持续成立时，契约动力学必须在 PactEntryMonths 内自然锁定，随后的
+// RULE_OF_LAW 请求直接结算——不能变成无限空池。
+func TestCharterWindowLocksPactInsteadOfLooping(t *testing.T) {
+	svc, station, agent := charterWindowFixture()
+	cfg := engine.DefaultAuthorityConfig()
+	lockedAt := 0
+	for month := 1; month <= cfg.PactEntryMonths+1 && lockedAt == 0; month++ {
+		decision := svc.resolveWeightedEnding(station, agent)
+		if decision == nil || decision.Selected != "" {
+			t.Fatalf("窗口第 %d 月必须继续模拟，实际 %+v", month, decision)
+		}
+		// 真实月度权威推进：高曝光把 W 平衡点压到 10，窗口保持成立。
+		engine.AdvanceAuthority(station, engine.AuthorityInputs{Exposure: 1})
+		if station.Authority.W > cfg.PactOpenW {
+			t.Fatalf("窗口应在第 %d 月保持成立，但 W=%.2f", month, station.Authority.W)
+		}
+		if station.Authority.Judicial.PactLocked {
+			lockedAt = month
+		}
+	}
+	if lockedAt == 0 || lockedAt > cfg.PactEntryMonths {
+		t.Fatalf("宪章窗口持续成立时必须在 %d 月内锁约章，实际 lockedAt=%d (locked=%v)",
+			cfg.PactEntryMonths, lockedAt, station.Authority.Judicial.PactLocked)
+	}
+
+	station.VictoryStatus = &model.VictoryStatus{IsWon: true, Type: endingRuleOfLaw}
+	decision := svc.resolveWeightedEnding(station, agent)
+	if decision == nil || decision.Selected != endingRuleOfLaw {
+		t.Fatalf("锁定后应结算 RULE_OF_LAW，实际 %+v", decision)
+	}
+}
+
+// TestCharterWindowGuardReleasesWhenWindowCloses 锁住窗口合法性的三个出口：
+// W 回升、事实不足、起草未召集时，公议优先不再冻结《深闭》，其资格恢复。
+func TestCharterWindowGuardReleasesWhenWindowCloses(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*GameService, *model.Silo)
+	}{
+		{"W 回升", func(_ *GameService, s *model.Silo) { s.Authority.W = 40 }},
+		{"事实不足", func(_ *GameService, s *model.Silo) { s.Authority.Judicial.IndependentPublicFacts = 1 }},
+		{"起草未召集", func(svc *GameService, s *model.Silo) { svc.contentStates = nil }},
+	}
+	for _, tc := range cases {
+		svc, station, agent := charterWindowFixture()
+		tc.mutate(svc, station)
+		decision := svc.resolveWeightedEnding(station, agent)
+		if decision == nil {
+			t.Fatalf("%s: expected an audit decision", tc.name)
+		}
+		if decision.Excluded[endingExclusionist] != "" {
+			t.Fatalf("%s: 窗口合法性失效后《深闭》必须恢复资格: %v", tc.name, decision.Excluded)
+		}
+		qualified := false
+		for _, ending := range decision.Pool {
+			if ending == endingExclusionist {
+				qualified = true
+			}
+		}
+		if !qualified {
+			t.Fatalf("%s: 窗口失效后《深闭》应在池中，实际 %v", tc.name, decision.Pool)
+		}
+	}
+}
+
 // TestRuleOfLawExplanationCoversFourDimensions locks 子项 7: the RULE_OF_LAW
 // arbitration carries the four-dimension audit explanation (motive /
 // intervention / evidence / adhesion, 10 §9), whether or not it qualifies.

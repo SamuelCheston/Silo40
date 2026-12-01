@@ -724,7 +724,7 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	// 28-player-as-shadow / 公议优先：玩家推动的公开约章一旦进入可锁定窗口
 	// (2 条独立公共事实、Q≥0.85、W≤18，且宪章起草已召集)，就先完成玩家
 	// 自己推动的这条线，不让同一波决定性冲击顺带触发的即时人治抢在下一个月
-	// 结算。只冻结《人治》入池，不改它的资格口径；没有进行中宪章时行为不变。
+	// 结算。冻结《人治》入池，不改它的资格口径；没有进行中宪章时行为不变。
 	charterInProgress := !station.Authority.Judicial.PactLocked &&
 		station.Authority.W <= 18 &&
 		station.Authority.Judicial.PublicEvidenceQ >= 0.85 &&
@@ -743,8 +743,19 @@ func (s *GameService) resolveWeightedEnding(station *model.Silo, agent *model.Ag
 	// dominates, or Silo 1 is destroyed without another qualified new order
 	// (it then doubles as the non-victory historical convergence, tie-break
 	// last). Closed dominance reads the population-weighted cohort ideologies.
+	//
+	// 公议优先的对称面：宪章进入锁定窗口后，《人治》被冻结；若此时封闭惯性
+	// 仍可入池，它就会在约章动力学锁定的前一个月成为唯一候选，把局面判成
+	// 《深闭》——恰好截断玩家自己推动的那条线（实测：磐石/荒年土著的公议线
+	// 在 W 已压到 0、Q=1、2 条事实时仍于锁定前一月被《深闭》抢先）。因此锁定
+	// 窗口内同样不让《深闭》抢先；窗口失效（W 回升/事实不足/起草未召集）后
+	// 恢复原资格口径。
 	if exclusionistEligible(station) {
-		pool[endingExclusionist] = true
+		if charterInProgress {
+			decision.Excluded[endingExclusionist] = "公开约章进入锁定窗口，封闭惯性不抢先结算"
+		} else {
+			pool[endingExclusionist] = true
+		}
 	} else {
 		decision.Excluded[endingExclusionist] = "封闭秩序未主导，且一号地堡尚未覆灭"
 	}

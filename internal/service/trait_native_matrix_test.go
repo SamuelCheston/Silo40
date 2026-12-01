@@ -515,7 +515,10 @@ func driveNativeRuleOfLawRoute(t *testing.T, archetype, profession string, seed 
 			archetype, svc.silo.Authority.W, svc.silo.Authority.Judicial.PublicEvidenceQ,
 			svc.silo.Authority.Judicial.IndependentPublicFacts, marginNote)
 	}
-	if !contentTriggered(svc, "player_action:reset_countermeasure_done") {
+	// 反制只在重置链真正开门时才是路线义务：公议线锁定得早时，局可能在
+	// reset_omen_requisition 之前就已结算，不能反过来要求它完成一个未开启的链。
+	if contentTriggered(svc, "crisis:reset_omen_requisition") &&
+		!contentTriggered(svc, "player_action:reset_countermeasure_done") {
 		t.Fatalf("%s: the route did not complete the RESET countermeasure through real actions", archetype)
 	}
 	if contentTriggered(svc, resetFactKey) {
