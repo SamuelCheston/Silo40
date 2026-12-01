@@ -88,6 +88,14 @@ type ExecutionObserver interface {
 // Decide 决策入口：返回待提交动作；无可行动作或概率未命中时返回 nil
 func (b NpcBrain) Decide(view *ActorView, silo *model.Silo, deltaYears float64) *NpcDecision {
 	attemptChance := math.Min(1.0, FREQUENCY_PER_YEAR*deltaYears)
+	// 被玩家持续经营的部门更"主动"：越过激活线后，月度尝试率随印记爬升。
+	// 权重只改变"行动时选哪一个"，尝试率才改变"这个部门一个月动不动作"，
+	// 二者共同构成玩家能感知的"部门开始跟着你走"。
+	if view.prof != nil && view.prof.ChannelImprint > playerImprintActivationThreshold {
+		ramp := (view.prof.ChannelImprint - playerImprintActivationThreshold) /
+			(1.0 - playerImprintActivationThreshold)
+		attemptChance = math.Min(1.0, attemptChance*(1.0+playerImprintAttemptGain*PlayerImprintGainScale*ramp))
+	}
 	if rng.Float64() > attemptChance {
 		return nil
 	}
@@ -243,10 +251,15 @@ func (NpcBrain) scoreCandidates(view *ActorView, silo *model.Silo, pick func(n i
 	ownID := view.Ref.ProfessionID
 	depts := silo.Professions
 	// 28 篇 P1：部门被玩家塑造越深，越倾向沿玩家打开的方向继续行动。
-	// 只对部门 actor 生效（居民印记留 P2）；印记为 0 时乘子为 1，行为不变。
+	// 权重沿用旧口径（PlayerImprint 平滑斜率），脚本验收线正是在这个斜率上调好的；
+	// "建联渠道"印记 ChannelImprint 只改变尝试率（见 Decide），不改权重倍率——
+	// 放大权重会把确定性契约里的 rift 法治线推成《断层》。
 	imprintMult := 1.0
 	if view.prof != nil {
 		imprintMult += playerImprintDecisionGain * view.prof.PlayerImprint
+		if imprintMult > playerImprintDecisionCap {
+			imprintMult = playerImprintDecisionCap
+		}
 	}
 
 	// add builds a candidate whose action carries targetDept: the execution

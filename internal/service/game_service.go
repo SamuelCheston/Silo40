@@ -2464,6 +2464,7 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 	if err := s.validateActionGate(action); err != nil {
 		return nil, err
 	}
+	imprintBefore := s.snapshotPlayerImprints()
 
 	var allLogs []string
 	var allStories []model.StoryEvent
@@ -2531,6 +2532,16 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 		if err := s.persist(); err != nil {
 			return nil, err
 		}
+	}
+	// 印记跨阈值的故事线：动作自身与它触发的内容链都可能抬升印记，所以在
+	// 全部结算完成后统一比较前后值，并入本次动作回执并记入事件历史。
+	if imprintStories := s.playerImprintStories(imprintBefore); len(imprintStories) > 0 {
+		allStories = append(allStories, imprintStories...)
+		pointers := make([]*model.StoryEvent, 0, len(imprintStories))
+		for i := range imprintStories {
+			pointers = append(pointers, &imprintStories[i])
+		}
+		s.recordStories(pointers, "SHADOW:IMPRINT")
 	}
 	s.cacheSnapshot()
 
