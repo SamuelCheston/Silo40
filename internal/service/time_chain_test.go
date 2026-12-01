@@ -230,6 +230,7 @@ func TestTimeEndingNarrativeAndOverlap(t *testing.T) {
 		station2.Professions = append(station2.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station2)
+	qualifyInformationResidents(station2)
 	decision2 := svc2.resolveWeightedEnding(station2, svc2.agent)
 	if decision2 == nil {
 		t.Fatal("no decision")

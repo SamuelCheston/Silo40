@@ -26,6 +26,7 @@ func TestInformationEndingNarrativeReplacesFormula(t *testing.T) {
 		station.Professions = append(station.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	qualifyInformationResidents(station)
 	// Two outbound signals reaching one other silo.
 	svc.world.OutboundSignals = []model.OutboundSignal{
 		{Seq: 1, SourceSilo: 1, TargetSilo: 2, EventID: "x", Year: 128, Month: 1},
@@ -61,6 +62,7 @@ func TestInformationEndingNarrativeZeroSpillover(t *testing.T) {
 		station.Professions = append(station.Professions, prof)
 	}
 	matureStationBeliefsThroughRealMonths(station)
+	qualifyInformationResidents(station)
 
 	decision := svc.resolveWeightedEnding(station, svc.agent)
 	if decision == nil || decision.Selected != endingInformation {
