@@ -631,6 +631,47 @@ SILO40_ESCAPE_NO_INCITE=1 SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/esc-noincite.json g
 
 **自然收束**：没有新窗口/新锚点；无操作局由既有维生与叛乱压力自然走向《断层》。这既是「锚点移除后怎么结束」的答案，也是本节的验收口径：**不结束就照实报不结束，不得补写收束条件**。
 
+### 10.2.4 L1 常驻读数：锚点移除后的结局分布与结算月（2026-12-02，基线 `877db83`）
+
+> 口径：真实新局，不白盒注入状态；开发期 `AP=10000`（ADR-0023 脚手架，不是平衡值）。本节只登记分布，不改任何数值或门槛；`censored` 如实计数。读数绑定 `877db83`（Y130 锚点移除已合入），与 §10.2.3 的结论同源，本节补 P10/P50/P90。
+
+**58 条 escape 记录**（`TestEscapeAcceptanceDump` 默认臂＝压力 + 通用基础维护；29 个种子 × 2 策略）：
+
+| 结局 | 计数 | 结算月 P10 | P50 | P90 |
+| --- | ---: | ---: | ---: | ---: |
+| `FRACTURE`《断层》 | 37 | 22 | 112 | 134 |
+| `REBELLION`《越岭》 | 21 | 24 | 27 | 69 |
+| 合计 | 58 | 22 | 69 | 116 |
+
+- 分臂：full 臂 `FRACTURE` 17 / `REBELLION` 12；sparse 臂 `FRACTURE` 20 / `REBELLION` 9。
+- 最小值 18 月、最大值 157 月；58/58 结算，无 censored。`TIME` 0/58（锚点移除后的预期结果，见 §10.2.3）。
+
+**70 局审计矩阵**（5 个种子 2300–2304 × 7 条路线 × 2 口径；单局护栏 1200 月，仅防死循环）：
+
+| 口径 | 结局 | 计数 | 结算月 P10 | P50 | P90 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| zero-input（35 局） | `FRACTURE`《断层》 | 29 | 95 | 208 | 459 |
+| | 未结算（撞 1200 月护栏） | 6 | — | — | — |
+| active/click-all（35 局） | `EXCLUSIONIST`《深闭》 | 24 | 3 | 3 | 4 |
+| | `PERSONAL_RULE`《人治》 | 11 | 3 | 4 | 4 |
+
+- zero-input：29 局结算，全部 `FRACTURE`（最短 75、最长 547 月）；6 局到 1200 月护栏仍未结算，按路线为 compliant 2 / status-quo 2 / bedrock 2。**这是"不结束就照实报不结束"的直接读数，不是新窗口或新锚点。**
+- active：35/35 结算于第 3–5 月（EXCLUSIONIST 24 / PERSONAL_RULE 11），无 censored；与锚点移除前分布一致。机械点卡口径不代表玩家真实节奏，不是平衡结论。
+- 复现：`SILO40_ENDING_PLAY=zero` 与默认（click-all）各跑 35 局；种子、路线、命令见下。实跑耗时：58 局 1240.9s；zero 1463.6s；active 390.7s（`GOGC=50 GOMEMLIMIT=4GiB -p 1`）。
+
+```bash
+SILO40_ESCAPE_ACCEPTANCE_DUMP=/tmp/l1-esc-post.json GOGC=50 GOMEMLIMIT=4GiB \
+  go test ./internal/service -run '^TestEscapeAcceptanceDump$' -count=1 -p 1 -timeout 90m
+
+SILO40_LONG_HORIZON=1 SILO40_ENDING_SEEDS=5 SILO40_ENDING_CAP_MONTHS=1200 \
+SILO40_ENDING_PLAY=zero GOGC=50 GOMEMLIMIT=4GiB \
+  go test ./internal/service -run '^TestLongHorizonEndingCensus$' -count=1 -p 1 -timeout 120m -v
+
+SILO40_LONG_HORIZON=1 SILO40_ENDING_SEEDS=5 SILO40_ENDING_CAP_MONTHS=1200 \
+GOGC=50 GOMEMLIMIT=4GiB \
+  go test ./internal/service -run '^TestLongHorizonEndingCensusClickAll$' -count=1 -p 1 -timeout 120m -v
+```
+
 ## 11. 明确不做
 
 1. 不增加第四条玩家胜利路线；《公议》《人治》只是中性收束。
