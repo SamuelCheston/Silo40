@@ -88,8 +88,13 @@ func TestPendingConsequencesProjection(t *testing.T) {
 		contentStates:      map[uint]map[string]model.ContentEventState{},
 		contentDefinitions: []engine.ContentEventDefinition{{EventID: "aftermath", Key: "special:aftermath", Title: "余波", Description: "一次真实的余波", Effects: []engine.ContentEffect{{Type: "silo_metric_delta", Metric: "rebellion", Value: 0.05}}}},
 		world: &model.World{
-			Silo1:      model.Silo1State{Operations: []model.Silo1Operation{{ID: 7, ActionID: "SILO1_OP", Label: "投送", Status: "PENDING", DueYear: 122, DueMonth: 4}}},
-			StationOps: model.OperationTrack{Operations: []model.Silo1Operation{{ID: 3, ActionID: "STATION_INTEL", Label: "驻地情报", Status: "SUPERSEDED", DueYear: 122, DueMonth: 2}}},
+			Silo1: model.Silo1State{Operations: []model.Silo1Operation{{
+				ID: 7, ActionID: "SILO1_OP", Label: "投送", Status: "PENDING", DueYear: 122, DueMonth: 4,
+			}}},
+			StationOps: model.OperationTrack{Operations: []model.Silo1Operation{{
+				ID: 3, ActionID: "STATION_INTEL", Label: "驻地情报", Status: "SUPERSEDED",
+				DueYear: 122, DueMonth: 2, AppliedYear: 122, AppliedMonth: 2,
+			}}},
 		},
 	}
 	svc.delayTasks["delay#2"] = &delayTask{
@@ -102,8 +107,22 @@ func TestPendingConsequencesProjection(t *testing.T) {
 		Event: engine.CreateEvent("scheduled#unknown", "CONTENT", nil), SourceAction: "ACTION_Y",
 	}
 
-	first := svc.buildPendingConsequences()
-	second := svc.buildPendingConsequences()
+	// 默认只返回未结算项：一次 8 年局不应再甩回上百条已结算历史。
+	active := svc.buildPendingConsequences(model.PendingConsequenceFilter{})
+	if active.ActiveCount != 2 || active.ResolvedCount != 2 {
+		t.Fatalf("unexpected pre-filter counts: %+v", active)
+	}
+	if len(active.Items) != 2 {
+		t.Fatalf("default view must hide resolved consequences, got %+v", active.Items)
+	}
+	for _, item := range active.Items {
+		if !isActiveConsequence(item.Status) {
+			t.Fatalf("default view leaked resolved item: %+v", item)
+		}
+	}
+
+	first := svc.buildPendingConsequences(model.PendingConsequenceFilter{IncludeResolved: true})
+	second := svc.buildPendingConsequences(model.PendingConsequenceFilter{IncludeResolved: true})
 	if !reflect.DeepEqual(first, second) {
 		t.Fatalf("pending consequences projection must be deterministic")
 	}
@@ -141,6 +160,19 @@ func TestPendingConsequencesProjection(t *testing.T) {
 	if !station.Rewritten || station.RewrittenBy != "target_ended" || station.Status != "superseded" {
 		t.Fatalf("expected superseded operation to be marked rewritten, got %+v", station)
 	}
+	if station.AppliedYear != 122 || station.AppliedMonth != 2 {
+		t.Fatalf("expected operation applied month, got %+v", station)
+	}
+
+	// since 只裁剪已结算项，未结算项仍然返回。
+	since := svc.buildPendingConsequences(model.PendingConsequenceFilter{
+		IncludeResolved: true, SinceYear: 122, SinceMonth: 3,
+	})
+	for _, item := range since.Items {
+		if item.ID == "delay#1" || item.ID == "station_operation#3" {
+			t.Fatalf("since filter should drop old resolved item: %+v", item)
+		}
+	}
 
 	// 未结算项排在已结算项之前。
 	if pendingStatusRank(first.Items[0].Status) > pendingStatusRank(first.Items[len(first.Items)-1].Status) {
@@ -177,6 +209,21 @@ func TestAgendaViewCuratedAndExplicitlyNoSuccessRate(t *testing.T) {
 	if view.DirectiveBudget.Limit != monthlyDirectiveLimit {
 		t.Fatalf("unexpected directive budget: %+v", view.DirectiveBudget)
 	}
+	if view.Revision == "" {
+		t.Fatalf("expected deterministic agenda revision")
+	}
+	if view.ChangedSinceLastView || view.ChangedThisMonth {
+		t.Fatalf("first agenda read is the baseline and must not claim changes")
+	}
+	if view.MonthKey == "" {
+		t.Fatalf("expected month_key on agenda")
+	}
+	if view.EndingHorizon == nil {
+		t.Fatalf("expected an ending horizon projection")
+	}
+	if view.EndingHorizon.Source == "none" && view.EndingHorizon.MonthsToHorizon != -1 {
+		t.Fatalf("no-horizon state must use months=-1, got %+v", view.EndingHorizon)
+	}
 	for _, card := range view.Cards {
 		if strings.TrimSpace(card.Title) == "" || strings.TrimSpace(card.Kicker) == "" {
 			t.Fatalf("agenda card must carry engine-curated title/kicker: %+v", card)
@@ -194,6 +241,25 @@ func TestAgendaViewCuratedAndExplicitlyNoSuccessRate(t *testing.T) {
 	}
 	if !reflect.DeepEqual(view, again) {
 		t.Fatalf("agenda projection must be deterministic across reads")
+	}
+
+	// 改一个真实输入后，服务端必须权威地报"变了"，前端不需要比标题。
+	svc.silo.Rebellion = 0.60
+	changedView, err := svc.GetAgendaView()
+	if err != nil {
+		t.Fatalf("get changed agenda: %v", err)
+	}
+	if !changedView.ChangedSinceLastView || !changedView.ChangedThisMonth {
+		t.Fatalf("expected changed_since_last_view/changed_this_month after real state change")
+	}
+	foundChanged := false
+	for _, id := range changedView.ChangedCardIDs {
+		if id == "ground" {
+			foundChanged = true
+		}
+	}
+	if !foundChanged {
+		t.Fatalf("expected ground card to be reported changed, got %+v", changedView.ChangedCardIDs)
 	}
 }
 
@@ -218,6 +284,11 @@ func TestDepartmentFactDetailsInPublicSnapshot(t *testing.T) {
 	svc.silo.Professions[0].Beliefs = []model.FactBelief{
 		{FactID: "Judicial_1", B: 0.62},
 		{FactID: "Judicial_2", B: 0.80, Matured: true, PermeationCounter: 18},
+		{FactID: "leak:Judicial_1", B: 0.50},
+	}
+	svc.agent.Beliefs = []model.FactBelief{
+		{FactID: "Judicial_1", B: 0.62},
+		{FactID: "Judicial_2", B: 0.20},
 	}
 
 	state, err := svc.GetState()
@@ -228,7 +299,7 @@ func TestDepartmentFactDetailsInPublicSnapshot(t *testing.T) {
 		t.Fatalf("expected information progress")
 	}
 	// 原始公开快照也必须保留信念明细，不能只有计数。
-	if len(state.Silo.Professions[0].Beliefs) != 2 {
+	if len(state.Silo.Professions[0].Beliefs) != 3 {
 		t.Fatalf("public silo snapshot dropped belief details: %+v", state.Silo.Professions[0].Beliefs)
 	}
 	var coverage *model.DepartmentFactCoverage
@@ -241,16 +312,170 @@ func TestDepartmentFactDetailsInPublicSnapshot(t *testing.T) {
 	if coverage == nil {
 		t.Fatalf("missing department coverage for %s", target)
 	}
-	if len(coverage.Facts) != 2 {
-		t.Fatalf("expected two belief details, got %+v", coverage.Facts)
+	if len(coverage.Facts) != 3 {
+		t.Fatalf("expected three belief details, got %+v", coverage.Facts)
 	}
 	if coverage.Facts[0].FactID != "Judicial_2" || !coverage.Facts[0].Matured || coverage.Facts[0].MonthsLeft != 0 {
 		t.Fatalf("expected matured fact sorted first, got %+v", coverage.Facts)
 	}
-	if coverage.Facts[0].Title == "" {
-		t.Fatalf("expected fragment title from library")
+	if coverage.Facts[0].Title == "" || coverage.Facts[0].Kind != "normal" || coverage.Facts[0].DisplayTitle == "" {
+		t.Fatalf("expected normal fact with title/kind, got %+v", coverage.Facts[0])
+	}
+	var leak *model.DepartmentFactDetail
+	for i := range coverage.Facts {
+		if coverage.Facts[i].FactID == "leak:Judicial_1" {
+			leak = &coverage.Facts[i]
+			break
+		}
+	}
+	if leak == nil || leak.Kind != "leak" || leak.Permeating || leak.MonthsLeft != 0 || strings.Contains(leak.DisplayTitle, "leak:") {
+		t.Fatalf("expected labeled leak fact without internal sentinel, got %+v", leak)
+	}
+	if state.InformationProgress.ShareableFactCount != 1 || len(state.InformationProgress.PlayerFacts) != 2 {
+		t.Fatalf("unexpected player fact ledger: %+v", state.InformationProgress)
+	}
+	agenda, err := svc.GetAgendaView()
+	if err != nil {
+		t.Fatalf("get agenda view: %v", err)
+	}
+	if agenda.ShareableFactCount != state.InformationProgress.ShareableFactCount {
+		t.Fatalf("agenda and information progress must share the same shareable count: %d vs %d",
+			agenda.ShareableFactCount, state.InformationProgress.ShareableFactCount)
 	}
 	if coverage.Facts[1].FactID != "Judicial_1" || coverage.Facts[1].MonthsLeft < 1 || !coverage.Facts[1].Shareable {
 		t.Fatalf("expected permeating fact detail, got %+v", coverage.Facts[1])
+	}
+}
+
+func TestEventHistoryCursor(t *testing.T) {
+	svc := &GameService{
+		silo: &model.Silo{ID: 1, CurrentYear: 122, CurrentMonth: 1},
+		eventLogs: []model.StoryEventLog{
+			{ID: 1, Year: 122, Month: 1, EventID: "e1", Title: "一"},
+			{ID: 2, Year: 122, Month: 2, EventID: "e2", Title: "二"},
+			{ID: 3, Year: 122, Month: 3, EventID: "e3", Title: "三"},
+			{ID: 4, Year: 122, Month: 4, EventID: "e4", Title: "四"},
+			{ID: 5, Year: 122, Month: 5, EventID: "e5", Title: "五"},
+		},
+	}
+	page := svc.eventHistoryPage(2, 0)
+	if len(page.Events) != 2 || page.Events[0].ID != 5 || page.Events[1].ID != 4 {
+		t.Fatalf("unexpected first page: %+v", page.Events)
+	}
+	if !page.HasMore || page.NextBeforeEventID != 4 {
+		t.Fatalf("expected cursor at 4 with more pages, got %+v", page)
+	}
+	next := svc.eventHistoryPage(2, page.NextBeforeEventID)
+	if len(next.Events) != 2 || next.Events[0].ID != 3 || next.Events[1].ID != 2 {
+		t.Fatalf("unexpected second page: %+v", next.Events)
+	}
+	last := svc.eventHistoryPage(2, next.NextBeforeEventID)
+	if len(last.Events) != 1 || last.Events[0].ID != 1 || last.HasMore {
+		t.Fatalf("unexpected last page: %+v", last)
+	}
+	all := svc.eventHistoryPage(10, 0)
+	if len(all.Events) != 5 || all.HasMore || all.NextBeforeEventID != 0 {
+		t.Fatalf("unexpected full page: %+v", all)
+	}
+}
+
+func TestExcludedDetailsAreLocalizedAndStructured(t *testing.T) {
+	decision := &model.EndingDecision{}
+	reason := localizeEndingReason("无现任具名 Mayor，秩序无人承载")
+	excludeEnding(decision, endingPersonalRule, "personal_rule_not_eligible", reason,
+		map[string]interface{}{"authority": "mayor_holder"})
+
+	detail, ok := decision.ExcludedDetails[endingPersonalRule]
+	if !ok {
+		t.Fatalf("expected structured exclusion detail")
+	}
+	if detail.Code != "personal_rule_not_eligible" {
+		t.Fatalf("unexpected reason code: %+v", detail)
+	}
+	if strings.Contains(detail.Text, "Mayor") || !strings.Contains(detail.Text, "市长") {
+		t.Fatalf("expected localized reason text, got %q", detail.Text)
+	}
+	if detail.Params["authority"] != "mayor_holder" {
+		t.Fatalf("expected params preserved, got %+v", detail.Params)
+	}
+	if decision.Excluded[endingPersonalRule] != detail.Text {
+		t.Fatalf("legacy excluded string must match structured text")
+	}
+}
+
+func TestSpawnedConsequenceIDsAndSourceActionPropagation(t *testing.T) {
+	svc := &GameService{delayTasks: map[string]*delayTask{}}
+	before := svc.delayTaskIDSet()
+	svc.delayTasks["delay#2"] = &delayTask{ID: "delay#2"}
+	svc.delayTasks["delay#1"] = &delayTask{ID: "delay#1"}
+	ids := svc.newDelayTaskIDs(before)
+	if len(ids) != 2 || ids[0] != "delay#1" || ids[1] != "delay#2" {
+		t.Fatalf("expected stable spawned ids, got %+v", ids)
+	}
+
+	actionEvent := engine.CreateEvent("ACTION:SHARE_INFO:CONTENT", "ACTION", map[string]interface{}{
+		"action": &model.AgentAction{Type: model.ActionShareInfo, ActionID: "action_share_info"},
+	})
+	if got := sourceActionFromEvent(actionEvent); got != "action_share_info" {
+		t.Fatalf("expected action id from pointer, got %q", got)
+	}
+	completionEvent := engine.CreateEvent("completion#player_action:action_share_info#1", "completion:player_action:action_share_info", map[string]interface{}{
+		"source_action": "action_share_info",
+	})
+	if got := sourceActionFromEvent(completionEvent); got != "action_share_info" {
+		t.Fatalf("expected source_action propagated through completion, got %q", got)
+	}
+}
+
+func TestScheduleCarriesSourceActionIntoDelayTask(t *testing.T) {
+	silo := &model.Silo{ID: 1, CurrentYear: 122, CurrentMonth: 1}
+	svc := &GameService{
+		engine:             engine.NewGameEngine(),
+		silo:               silo,
+		silos:              []*model.Silo{silo},
+		agent:              &model.Agent{},
+		delayTasks:         map[string]*delayTask{},
+		contentStates:      map[uint]map[string]model.ContentEventState{},
+		contentDefinitions: []engine.ContentEventDefinition{{EventID: "aftermath", Key: "special:aftermath", Title: "余波"}},
+	}
+	source := engine.CreateEvent("completion#player_action:action_share_info#1",
+		"completion:player_action:action_share_info",
+		map[string]interface{}{"source_action": "action_share_info"})
+	svc.scheduleContentEvents([]engine.ContentScheduledEvent{{EventID: "aftermath", DelayMonths: 2}}, source, engine.NewEventContext())
+
+	task := svc.delayTasks["delay#1"]
+	if task == nil || task.SourceAction != "action_share_info" {
+		t.Fatalf("expected delay task to carry source_action, got %+v", task)
+	}
+	if ids := svc.newDelayTaskIDs(map[string]bool{}); len(ids) != 1 || ids[0] != "delay#1" {
+		t.Fatalf("expected spawned consequence id, got %+v", ids)
+	}
+}
+
+func TestEndingHorizonUsesRealCountdownsNotFixedAnchor(t *testing.T) {
+	svc := &GameService{
+		engine: engine.NewGameEngine(),
+		silo: &model.Silo{
+			ID: 1, CurrentYear: 122, CurrentMonth: 1,
+			Resources: []model.Resource{
+				{Type: "Supplies", Amount: 10, NetBalance: -2},
+				{Type: "Energy", Amount: 100, NetBalance: 0},
+			},
+		},
+		agent:         &model.Agent{},
+		contentStates: map[uint]map[string]model.ContentEventState{},
+	}
+	horizon := svc.endingHorizon()
+	if horizon == nil || horizon.Source != "resource_depletion" || horizon.MonthsToHorizon != 5 {
+		t.Fatalf("expected real depletion projection, got %+v", horizon)
+	}
+	if horizon.Year != 122 || horizon.Month != 6 || !horizon.Estimated {
+		t.Fatalf("expected 122/6 estimated horizon, got %+v", horizon)
+	}
+
+	svc.silo.Resources[0].NetBalance = 0
+	none := svc.endingHorizon()
+	if none == nil || none.Source != "none" || none.MonthsToHorizon != -1 {
+		t.Fatalf("expected explicit no-known-horizon state, got %+v", none)
 	}
 }
