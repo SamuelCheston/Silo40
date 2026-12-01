@@ -259,7 +259,11 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .delta b { color: var(--ink); }
 .delta.ok b { color: var(--teal); }
 .delta.bad b { color: var(--red); }
-.receipt-stories { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 6px; font-size: 10.5px; color: var(--amber); }
+.receipt-stories { margin-top: 7px; display: flex; flex-direction: column; gap: 5px; }
+.receipt-stories-head { font-size: 9.5px; letter-spacing: 1.5px; color: var(--amber); }
+.receipt-story { display: flex; flex-direction: column; gap: 1px; font-size: 10.5px; }
+.receipt-story b { color: var(--amber); font-weight: 600; }
+.receipt-story span { color: var(--ink-dim); line-height: 1.5; }
 
 /* ---------- 右栏 ---------- */
 .future { display: flex; flex-direction: column; gap: 12px; }
@@ -295,6 +299,35 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .tl-item.rumor::before { background: var(--blue); }
 .tl-item .t { font-size: 11.5px; font-weight: 600; }
 .tl-item .d { font-size: 10.5px; color: var(--ink-faint); }
+.tl-item .tl-desc { line-height: 1.5; margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tl-item .tl-origin { color: var(--amber); }
+.tl-item.feed { background: transparent; border-color: transparent; border-bottom: 1px dashed #242a31; border-radius: 0; padding-bottom: 5px; margin-bottom: 2px; }
+.tl-item.feed .d { line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tl-item.feed::before { top: 8px; background: #3a4049; }
+.tl-item.feed.warn::before { background: var(--amber); }
+.tl-item.feed.bad::before { background: var(--red); }
+.tl-item.feed.ok::before { background: var(--teal); }
+.tl-item .tl-when { color: var(--ink-faint); font-weight: 400; margin-right: 6px; font-size: 10px; }
+.tl-count { color: var(--ink-faint); font-weight: 400; }
+.tl-resolved { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.tl-resolved-toggle {
+  width: 100%; display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  background: transparent; border: 0; padding: 2px 0; color: var(--ink-dim);
+  font-size: 10.5px; cursor: pointer; text-align: left;
+}
+.tl-resolved-toggle:hover { color: var(--ink); }
+.tl-resolved-toggle b { color: var(--amber); font-weight: 600; white-space: nowrap; }
+.tl-resolved-peek { margin: 2px 0 4px; line-height: 1.5; }
+
+.calm-banner {
+  margin: 0 0 9px; padding: 7px 10px; border-radius: 4px;
+  background: rgba(120, 130, 145, 0.08); border: 1px dashed #333a44;
+  font-size: 10.5px; color: var(--ink-faint); line-height: 1.55;
+}
+.calm-tag {
+  margin-left: 6px; font-size: 9.5px; letter-spacing: 0.5px;
+  color: var(--ink-faint); border: 1px solid #333a44; border-radius: 2px; padding: 1px 4px;
+}
 .endbox { background: var(--panel-2); }.endbtn {
   width: 100%; padding: 10px 12px;
   background: var(--amber); color: #16130d; border: 0; border-radius: 4px;
@@ -373,6 +406,25 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .ending-block h3 { margin: 0 0 7px; font-size: 11px; letter-spacing: 2px; color: var(--ink-dim); }
 .weights { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 11.5px; color: var(--ink-dim); }
 .weights b { color: var(--ink); }
+.weights .picked { color: var(--amber); }
+.weights .picked b { color: var(--amber); }
+.ending-sub { margin: 9px 0 4px; font-size: 10px; letter-spacing: 1.5px; color: var(--ink-faint); }
+.ending-excluded { margin-top: 3px; }
+.excluded-row {
+  display: grid; grid-template-columns: 110px 1fr; gap: 8px;
+  padding: 4px 0; border-bottom: 1px dashed #242a31; font-size: 11px;
+}
+.excluded-row b { color: var(--ink-dim); font-weight: 600; }
+.excluded-row span { color: var(--ink-faint); line-height: 1.55; }
+.contrib-list { margin-top: 5px; }
+.contrib-row {
+  display: flex; justify-content: space-between; gap: 10px; align-items: baseline;
+  padding: 3px 0; border-bottom: 1px dashed #242a31; font-size: 11px;
+}
+.contrib-name em { font-style: normal; color: var(--ink-faint); font-size: 10px; margin-left: 6px; }
+.contrib-row b { color: var(--amber); font-weight: 600; }
+.action-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px; color: var(--ink-dim); }
+.action-chips b { color: var(--ink); }
 
 /* ---------- 抽屉 ---------- */
 .drawer-section { margin-bottom: 16px; }

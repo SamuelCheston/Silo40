@@ -15,6 +15,34 @@ const ENDING_TITLES: Record<string, string> = {
 
 const WEIGHTED = ['INFORMATION', 'REBELLION', 'RULE_OF_LAW', 'TIME', 'PERSONAL_RULE', 'EXCLUSIONIST'];
 
+const KIND_LABELS: Record<string, string> = {
+  resident: '居民代表',
+  department: '部门',
+  silo1: '结构主体',
+};
+
+const ACTION_LABELS: Record<string, string> = {
+  SHARE_INFO: '分享材料',
+  GATHER_INFO: '探查',
+  BUILD_CONNECTION: '建立人脉',
+  PLAYER_EVENT: '个人事件',
+  PROFESSION_ACTION: '职务行动',
+  STATION_OPERATION: '驻地行动',
+  SILO1_OPERATION: '1 号行动',
+  RESOURCE: '资源调拨',
+};
+
+function endingTitle(id: unknown): string {
+  const key = String(id || '');
+  return ENDING_TITLES[key] || key;
+}
+
+function pct(value: unknown): string {
+  const n = Number(value || 0);
+  if (!Number.isFinite(n)) return '—';
+  return `${Math.round(n * 100)}%`;
+}
+
 interface Props {
   state: Raw;
   onRestart: () => void;
@@ -23,13 +51,30 @@ interface Props {
 export function VictoryScreen({ state, onRestart }: Props) {
   const victory = state?.silo?.victory_status || state?.victory_status;
   const type = String(victory?.type || '');
-  const title = ENDING_TITLES[type] || (type ? type : '结局');
+  const title = endingTitle(type || '结局');
   const won = Boolean(victory?.is_won);
   const score = victory?.score;
   const decision = victory?.decision;
   const recap: Raw[] = decision?.recap || [];
   const hasWeights =
     decision?.scores && WEIGHTED.some((id) => Number(decision.scores[id] || 0) > 0);
+  const selected = String(decision?.selected || type);
+  const candidates = Object.entries(decision?.scores || {})
+    .map(([id, value]) => ({ id, value: Number(value || 0) }))
+    .filter((c) => c.value > 0)
+    .sort((a, b) => b.value - a.value);
+  const selectedScore = candidates.find((c) => c.id === selected)?.value;
+  const runnerUp = candidates.find((c) => c.id !== selected);
+  const excluded = Object.entries(decision?.excluded || {}) as [string, string][];
+  const share = decision?.score_share?.[selected];
+  const contributors: Raw[] = (decision?.contributions || [])
+    .filter((c: Raw) => Number(c?.scores?.[selected] || 0) > 0.05)
+    .sort((a: Raw, b: Raw) => Number(b?.scores?.[selected] || 0) - Number(a?.scores?.[selected] || 0))
+    .slice(0, 6);
+  const actionTypes = Object.entries(decision?.action_types || {})
+    .map(([id, count]) => ({ id, count: Number(count || 0) }))
+    .sort((a, b) => b.count - a.count);
+  const narrative = state?.ending_narrative ? String(state.ending_narrative) : '';
 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="结局">
@@ -55,21 +100,88 @@ export function VictoryScreen({ state, onRestart }: Props) {
             </div>
           )}
 
-          {hasWeights && (
-            <div className="ending-block">
-              <h3>多主体权重分流</h3>
-              <div className="weights">
-                {WEIGHTED.map((id) => (
-                  <span key={id}>
-                    {ENDING_TITLES[id] || id} <b>{Number(decision.scores[id] || 0).toFixed(2)}</b>
+          {decision && candidates.length > 0 && (
+            <div className="ending-block" data-testid="ending-why">
+              <h3>为什么是这个结局</h3>
+              <p className="body">
+                引擎在 {candidates.length} 个候选结局里选中了{endingTitle(selected)}
+                {selectedScore !== undefined ? `（${selectedScore.toFixed(2)} 分）` : ''}
+                {runnerUp
+                  ? `，第二名是${endingTitle(runnerUp.id)}（${runnerUp.value.toFixed(2)} 分）。`
+                  : '。'}
+              </p>
+              {excluded.length > 0 && (
+                <div className="ending-excluded">
+                  <div className="ending-sub">没有成立的结局</div>
+                  {excluded.map(([id, reason]) => (
+                    <div className="excluded-row" key={id}>
+                      <b>{endingTitle(id)}</b>
+                      <span>{reason}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {decision && share && (
+            <div className="ending-block" data-testid="ending-share">
+              <h3>推力构成</h3>
+              <p className="body">
+                结构推力 {pct(share.structural_share)} · 你的行动 {pct(share.player_share)}。
+                结构票不替你署名；下面只列真正把分数推给这个结局的主体。
+              </p>
+              {contributors.length > 0 && (
+                <div className="contrib-list">
+                  {contributors.map((c: Raw) => (
+                    <div className="contrib-row" key={String(c.entity_id)}>
+                      <span className="contrib-name">
+                        {String(c.name || c.entity_id)}
+                        <em>{KIND_LABELS[String(c.kind || '')] || String(c.kind || '')}</em>
+                      </span>
+                      <b>{Number(c?.scores?.[selected] || 0).toFixed(2)}</b>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {decision && actionTypes.length > 0 && (
+            <div className="ending-block" data-testid="ending-actions">
+              <h3>这一局的行动构成</h3>
+              <div className="action-chips">
+                {actionTypes.map((a) => (
+                  <span key={a.id}>
+                    {ACTION_LABELS[a.id] || a.id} <b>{a.count}</b>
                   </span>
                 ))}
               </div>
             </div>
           )}
 
-          {recap.length > 0 && (
+          {hasWeights && (
             <div className="ending-block">
+              <h3>结局候选得分（多主体加权）</h3>
+              <div className="weights">
+                {WEIGHTED.map((id) => (
+                  <span key={id} className={id === selected ? 'picked' : ''}>
+                    {endingTitle(id)} <b>{Number(decision.scores[id] || 0).toFixed(2)}</b>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {narrative && (
+            <div className="ending-block">
+              <h3>引擎旁白</h3>
+              <p className="body">{narrative}</p>
+            </div>
+          )}
+
+          {recap.length > 0 && (
+            <div className="ending-block" data-testid="ending-recap">
               <h3>本局关键抉择回读</h3>
               {recap.map((entry: Raw, i: number) => (
                 <div className="beat ok" key={`${entry.key || i}-${i}`}>

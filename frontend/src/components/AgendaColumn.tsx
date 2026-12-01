@@ -11,6 +11,8 @@ interface Props {
   busy: boolean;
   receipts: Record<string, Receipt>;
   executedKeys: Set<string>;
+  unchanged?: Set<string>;
+  calmMonth?: boolean;
   onExecute: (
     option: OptionView,
     target: string | undefined,
@@ -28,6 +30,8 @@ export function AgendaColumn({
   busy,
   receipts,
   executedKeys,
+  unchanged,
+  calmMonth,
   onExecute,
 }: Props) {
   const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
@@ -132,6 +136,12 @@ export function AgendaColumn({
         </span>
       </div>
 
+      {calmMonth && (
+        <div className="calm-banner" data-testid="calm-month">
+          本月没有新的局势卡。世界仍在推进：看右栏「最近发生」与「待结算后果」。
+        </div>
+      )}
+
       {cards.filter((c) => !c.catalog).length > 1 && (
         <div className="agenda-nav" aria-label="本月局势">
           {cards
@@ -198,6 +208,7 @@ export function AgendaColumn({
           >
             <div className="card-headline">
               <div className="card-kicker">{card.kicker}</div>
+              {unchanged?.has(card.id) && <span className="calm-tag">与上月相同</span>}
               {isDeferred && <span className="pressed">已按住</span>}
               {card.catalog && (
                 <button className="catalog-toggle inline" onClick={() => setCatalogOpen(false)}>
@@ -473,11 +484,15 @@ function ReceiptBlock({ receipt }: { receipt: Receipt }) {
       )}
       {receipt.stories.length > 0 && (
         <div className="receipt-stories">
-          {receipt.stories.slice(0, 3).map((s, i) => (
-            <span key={`${s.title}-${i}`}>
-              {s.silo ? `[${s.silo}] ` : ''}
-              {s.title}
-            </span>
+          <div className="receipt-stories-head">连锁反应</div>
+          {receipt.stories.slice(0, 2).map((s, i) => (
+            <div className="receipt-story" key={`${s.title}-${i}`}>
+              <b>
+                {s.silo ? `[${s.silo}] ` : ''}
+                {s.title}
+              </b>
+              {s.description && <span>{s.description}</span>}
+            </div>
           ))}
         </div>
       )}

@@ -32,6 +32,13 @@ interface VictoryView {
   is_won?: boolean;
 }
 
+const EMPTY_IDS = new Set<string>();
+
+function monthIndex(key: string): number {
+  const [year, month] = key.split('-').map((v) => Number(v));
+  return (year || 0) * 12 + (month || 0);
+}
+
 function victoryOf(state: Raw | null): VictoryView | null {
   return state?.silo?.victory_status || state?.victory_status || null;
 }
@@ -54,6 +61,7 @@ function App() {
   const [pending, setPending] = useState<Raw | null>(null);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<number | null>(null);
+  const prevCards = useRef<{ month: string; sig: Map<string, string> } | null>(null);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -150,9 +158,63 @@ function App() {
     }
     return buildAgenda(state, effectiveOccupancy, library, allFragments);
   }, [state, agenda, effectiveOccupancy, library, allFragments]);
+  // 换月后引擎议程会晚一拍到达；在它到达前不做「与上月相同」比较，
+  // 避免拿本地推导的卡组去和引擎卡组对比，误报变化。
+  const cardsReady = Boolean(
+    state &&
+      (!agenda ||
+        (Number(agenda.year) === Number(state?.silo?.current_year) &&
+          Number(agenda.month) === Number(state?.silo?.current_month))),
+  );
   const meters = useMemo(() => (state ? headMeters(state) : []), [state]);
   const info = useMemo(() => (state ? infoSummary(state) : null), [state]);
   const rumors = useMemo(() => (state ? neighborItems(state) : []), [state]);
+
+  // 连续几个月没有新局势时，议事桌看起来像在空转。这里只做「与上月相同」的
+  // 提示，并把世界侧的变化交给右栏事件流；不生成任何新局势。
+  const mk = state ? monthKey(state) : '';
+  const cardSignatures = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of cards) {
+      map.set(c.id, c.title);
+    }
+    return map;
+  }, [cards]);
+  const [calmState, setCalmState] = useState<{ month: string; unchanged: Set<string> }>({
+    month: '',
+    unchanged: new Set(),
+  });
+  useEffect(() => {
+    if (!state) {
+      prevCards.current = null;
+      setCalmState({ month: '', unchanged: new Set() });
+    }
+  }, [state]);
+  useEffect(() => {
+    if (!mk || cardSignatures.size === 0 || !cardsReady) return;
+    const prev = prevCards.current;
+    if (prev && prev.month !== mk) {
+      // 只有相邻月份才比较；重开一局或跨多月动作不冒充“与上月相同”。
+      if (monthIndex(mk) - monthIndex(prev.month) === 1) {
+        const out = new Set<string>();
+        for (const [id, sig] of cardSignatures) {
+          if (prev.sig.get(id) === sig) out.add(id);
+        }
+        setCalmState({ month: mk, unchanged: out });
+      } else {
+        setCalmState({ month: mk, unchanged: new Set() });
+      }
+    } else if (!prev || prev.month !== mk) {
+      setCalmState({ month: mk, unchanged: new Set() });
+    }
+    prevCards.current = { month: mk, sig: cardSignatures };
+  }, [mk, cardSignatures, cardsReady]);
+  const unchangedCards = calmState.month === mk ? calmState.unchanged : EMPTY_IDS;
+  const calmMonth =
+    cardsReady &&
+    cards.filter((c) => !c.catalog).length > 0 &&
+    cards.filter((c) => !c.catalog).every((c) => unchangedCards.has(c.id));
+
   const queued = useMemo(
     () =>
       issued
@@ -178,12 +240,17 @@ function App() {
   const refreshHistory = useCallback(async () => {
     if (!client) return;
     try {
-      const h = await client.getEventHistory(30);
+      const h = await client.getEventHistory(60);
       setHistory(h?.events || []);
     } catch {
       // 记录是审计增强，读取失败不打断对局。
     }
   }, [client]);
+
+  useEffect(() => {
+    if (!client || !state) return;
+    void refreshHistory();
+  }, [client, state, refreshHistory]);
 
   const onStarted = useCallback(
     (next: Raw) => {
@@ -385,6 +452,8 @@ function App() {
           busy={busy}
           receipts={receipts}
           executedKeys={executed}
+          unchanged={unchangedCards}
+          calmMonth={calmMonth}
           onExecute={onExecute}
         />
         <TimelineColumn
@@ -392,6 +461,8 @@ function App() {
           queued={queued}
           pending={pending}
           rumors={rumors}
+          history={history}
+          monthKey={monthKey(state)}
           suspicion={Number(state?.agent?.suspicion_level || 0)}
           busy={busy}
           clientKind={client?.kind || 'debug'}
