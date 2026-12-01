@@ -507,3 +507,72 @@ func TestT32ContactWatchCostsAndExpires(t *testing.T) {
 		t.Errorf("connection changed on repeated watch: %.4f -> %.4f", before, got)
 	}
 }
+
+// T1-3 的直接故事 (G4)：本月新开关系冷却窗口时必须有玩家可读的一条叙事，
+// 冷却期内不重复；与 T3-2 同月同部门时让位给联系人调离那条更强的可见事实。
+func TestT13RelationCoolingHasDirectStory(t *testing.T) {
+	svc := counterTestService(t)
+	it := counterProfession(t, svc, "IT")
+	setBelief(svc, it, "leak:Mayor_archive", 0.50)
+
+	logs, stories := svc.runCountermeasureMonth(svc.silo)
+	if len(logs) != 1 || len(stories) != 1 {
+		t.Fatalf("T1-3 signals = %d logs / %d stories, want 1/1", len(logs), len(stories))
+	}
+	if stories[0].Title != "往来变慢" {
+		t.Errorf("T1-3 story title = %q", stories[0].Title)
+	}
+	if stories[0].SiloID != svc.silo.ID || stories[0].SiloName != svc.silo.Name {
+		t.Errorf("story attribution = (%d,%q), want (%d,%q)",
+			stories[0].SiloID, stories[0].SiloName, svc.silo.ID, svc.silo.Name)
+	}
+	if got := svc.silo.Countermeasure.RelationCooldown["IT"]; got != 12 {
+		t.Fatalf("relation cooldown = %d, want 12", got)
+	}
+	if logs, stories := svc.runCountermeasureMonth(svc.silo); len(logs) != 0 || len(stories) != 0 {
+		t.Fatalf("T1-3 re-narrated inside the cooldown window: %v %v", logs, stories)
+	}
+
+	// 与 T3-2 同月同部门：只保留联系人调离的故事，避免同一事实讲两遍。
+	svc = counterTestService(t)
+	it = counterProfession(t, svc, "IT")
+	setBelief(svc, it, "leak:Mayor_archive", 0.60)
+	logs, stories = svc.runCountermeasureMonth(svc.silo)
+	if len(logs) != 1 || len(stories) != 1 || stories[0].Title != "夜班调动" {
+		t.Fatalf("T1-3 must yield to T3-2 when both fire: %v %v", logs, stories)
+	}
+}
+
+// T3-1b 的直接故事 (G4)：地点/档案复核节点首次绑定动作时各有一条叙事；
+// 同源不重复。
+func TestT31bIdentityBindingHasDirectStories(t *testing.T) {
+	svc := counterTestService(t)
+	states := svc.contentStates[svc.silo.ID]
+	if states == nil {
+		states = map[string]model.ContentEventState{}
+		svc.contentStates[svc.silo.ID] = states
+	}
+	states["special:identity_query_local"] = model.ContentEventState{Triggered: true, TriggerCount: 1}
+	states["special:archive_review_opened"] = model.ContentEventState{Triggered: true, TriggerCount: 1}
+
+	logs, stories := svc.runCountermeasureMonth(svc.silo)
+	if len(stories) != 2 {
+		t.Fatalf("T3-1b stories = %d, want 2 (location + profession)", len(stories))
+	}
+	titles := map[string]bool{}
+	for _, story := range stories {
+		titles[story.Title] = true
+	}
+	if !titles["旧门禁"] || !titles["职务复核"] {
+		t.Fatalf("T3-1b story titles = %v, want 旧门禁 + 职务复核", titles)
+	}
+	if len(logs) != 2 {
+		t.Fatalf("T3-1b logs = %d, want 2", len(logs))
+	}
+	if !svc.silo.Countermeasure.IdentityQueryBound || !svc.silo.Countermeasure.ArchiveReviewBound {
+		t.Fatal("T3-1b binding flags must be set")
+	}
+	if logs, stories := svc.runCountermeasureMonth(svc.silo); len(logs) != 0 || len(stories) != 0 {
+		t.Fatalf("T3-1b re-narrated the same bindings: %v %v", logs, stories)
+	}
+}
