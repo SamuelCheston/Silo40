@@ -57,6 +57,7 @@ type GameService struct {
 	silos               []*model.Silo
 	agents              map[uint]*model.Agent // siloID -> 该堡的操作者特工 (玩家堡 + AI 代理堡)
 	eventLogs           []model.StoryEventLog
+	eventLogCounter     uint           // append 时分配稳定递增 ID；新局从 0，读档取已有最大 ID
 	actionTypeCounts    map[string]int // 已执行动作类型计数 (只读观测，不进仲裁、不落档)
 	contentDefinitions  []engine.ContentEventDefinition
 	contentStates       map[uint]map[string]model.ContentEventState // siloID -> 事件触发状态
@@ -67,6 +68,14 @@ type GameService struct {
 	delayCounter        int
 	delayTasks          map[string]*delayTask
 	pendingOperation    *pendingOperation
+	// 本月议事指令账本 (L3 产品壳 P1)。默认关闭；只影响发放校验，不改结算。
+	directiveBudgetEnabled bool
+	directive              directiveLedger
+	// 议程只读基线：服务端权威判断"这次议程相对上次/本月首次是否变化"。
+	agendaRevision      string
+	agendaCardRevisions map[string]string
+	agendaMonthKey      string
+	agendaMonthBaseline string
 	// lastActionResult 缓存最近一次完成操作的结果。完成键会发布总线事件唤醒
 	// 后续链，排空可能延续到 pendingOperation 清空之后；最终步仍要带上结果。
 	lastActionResult *model.ActionResult
@@ -130,6 +139,13 @@ type delayTask struct {
 	// 开始前集中发布到期任务；单堡恒为玩家堡，行为不变。
 	TargetSiloID uint
 	Event        *engine.GameEvent
+	// 以下字段只服务只读后果投影 (L3 3b)，不参与排期/结算，不落档。
+	SourceType   string
+	SourceAction string
+	// AppliedYear/AppliedMonth 记录实际触发月份 (player-visible 月，
+	// 即触发结算完成后的日历月)，供时间轴显示"已结算"。
+	AppliedYear  int
+	AppliedMonth int
 }
 
 func NewGameService(db *gorm.DB) *GameService {
@@ -147,6 +163,8 @@ func NewGameService(db *gorm.DB) *GameService {
 			log.Printf("ignoring invalid SILO40_SEED %q: %v", seedStr, err)
 		}
 	}
+	// 进程级指令预算开关（产品壳可用开局请求字段逐局覆盖）。
+	svc.initDirectiveBudget(false)
 	svc.setupLlmAdvisor()
 	svc.bindEngineRuntime()
 	return svc
@@ -689,6 +707,21 @@ func (s *GameService) siloByID(id uint) *model.Silo {
 	return nil
 }
 
+// siloClock 返回指定堡当前的日历 (年/月)。用于只读投影记录"到期/结算"
+// 的日历位置；找不到目标堡时回退玩家堡/世界钟。纯读取。
+func (s *GameService) siloClock(siloID uint) (int, int) {
+	if silo := s.siloByID(siloID); silo != nil {
+		return silo.CurrentYear, silo.CurrentMonth
+	}
+	if s.silo != nil {
+		return s.silo.CurrentYear, s.silo.CurrentMonth
+	}
+	if s.world != nil {
+		return s.world.CurrentYear, s.world.CurrentMonth
+	}
+	return 0, 0
+}
+
 // statesMapFor 返回指定堡的内容状态子表 (惰性创建)。
 func (s *GameService) statesMapFor(siloID uint) map[string]model.ContentEventState {
 	states := s.contentStates[siloID]
@@ -1139,6 +1172,7 @@ func (s *GameService) Resume() error {
 				s.silo = &snap.Silo
 				s.agent = &snap.Agent
 				s.eventLogs = snap.EventLogs
+				s.eventLogCounter = maxStoryEventLogID(snap.EventLogs)
 				s.contentStates = map[uint]map[string]model.ContentEventState{}
 				for _, state := range snap.ContentStates {
 					s.statesMapFor(state.SiloID)[state.EventKey] = state
@@ -1271,7 +1305,10 @@ func (s *GameService) Resume() error {
 	} else if len(agents) > 0 {
 		s.agent = &agents[0]
 	}
+	s.initDirectiveBudget(world.DirectiveBudgetEnforced)
+	s.resetAgendaBaseline()
 	s.eventLogs = eventLogs
+	s.eventLogCounter = maxStoryEventLogID(eventLogs)
 	s.contentStates = map[uint]map[string]model.ContentEventState{}
 	for _, state := range contentStates {
 		s.statesMapFor(state.SiloID)[state.EventKey] = state
@@ -1529,6 +1566,9 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 		}
 	}
 
+	// 指令预算门槛随局持久化，读档/重启不静默降级。
+	world.DirectiveBudgetEnforced = req.EnforceDirectiveBudget || directiveBudgetEnvEnabled()
+
 	// 初始化引擎 (清空旧调度器状态)
 	s.engine = engine.NewGameEngine()
 	s.bindEngineRuntime()
@@ -1537,10 +1577,13 @@ func (s *GameService) CreateGame(req model.CreateGameRequest) (*model.GameState,
 	s.agents = agents
 	s.silo = silo
 	s.agent = agent
+	s.initDirectiveBudget(req.EnforceDirectiveBudget)
+	s.resetAgendaBaseline()
 	s.currentSilo = nil
 	s.currentAgent = nil
 	s.receivedSignals = map[uint][]string{}
 	s.eventLogs = nil
+	s.eventLogCounter = 0
 	s.contentStates = map[uint]map[string]model.ContentEventState{}
 	s.delayTasks = map[string]*delayTask{}
 	s.pendingOperation = nil
@@ -1789,6 +1832,11 @@ func (s *GameService) writeCompletionKey(siloID uint, key string) {
 		"silo":           silo,
 		"agent":          agent,
 		"content_source": "COMPLETION:" + key,
+	}
+	// 完成键是"动作 → 后续内容事件"的因果断点：把动作 ID 带下去，
+	// 排期后果才能回答"这是哪次分享/探查的余波"。
+	if strings.HasPrefix(key, "player_action:") {
+		data["source_action"] = strings.TrimPrefix(key, "player_action:")
 	}
 	s.engine.Bus.Publish(engine.CreateEvent("completion#"+key+"#"+strconv.Itoa(len(s.eventLogs)+1), "completion:"+key, data))
 }
@@ -2058,8 +2106,22 @@ func (s *GameService) scheduleDelayedEvent(event *engine.GameEvent, delayMonths 
 	cloned.Data["delay_task_id"] = taskID
 
 	startEventID := ""
+	sourceType := ""
+	sourceAction := ""
 	if source != nil {
 		startEventID = source.ID
+		sourceType = source.Type
+		if action, ok := source.Data["action"].(*model.AgentAction); ok && action != nil {
+			sourceAction = actionSourceID(action)
+		}
+		if sourceAction == "" {
+			if origin, ok := source.Data["source_action"].(string); ok {
+				sourceAction = origin
+			}
+		}
+		if sourceAction == "" && strings.HasPrefix(source.Type, "ACTION:") {
+			sourceAction = strings.TrimPrefix(source.Type, "ACTION:")
+		}
 	}
 	s.delayTasks[taskID] = &delayTask{
 		ID:           taskID,
@@ -2069,6 +2131,8 @@ func (s *GameService) scheduleDelayedEvent(event *engine.GameEvent, delayMonths 
 		Status:       "scheduled",
 		TargetSiloID: s.simSiloID(),
 		Event:        cloned,
+		SourceType:   sourceType,
+		SourceAction: sourceAction,
 	}
 
 	// 如果延迟为 0，立即触发
@@ -2113,6 +2177,12 @@ func (s *GameService) checkDelayedEventsStaged() map[uint][]*engine.GameEvent {
 			if target == 0 {
 				target = ActiveSiloID
 			}
+			// 实际触发发生在本次月度结算中，结算完成后日历前进一月；
+			// 记录玩家可见的结算月份，供时间轴显示"已结算"。
+			if year, month := s.siloClock(target); year > 0 {
+				applied := engine.AdvanceTime(engine.GameTime{Year: year, Month: month}, 1)
+				task.AppliedYear, task.AppliedMonth = applied.Year, applied.Month
+			}
 			staged[target] = append(staged[target], task.Event)
 		}
 	}
@@ -2124,6 +2194,33 @@ func (s *GameService) publishStagedDelayedEvents(staged map[uint][]*engine.GameE
 	for _, event := range staged[siloID] {
 		s.engine.Bus.Publish(event)
 	}
+}
+
+// delayTaskIDSet 是排期后果 ID 的只读快照，用于动作前后差出新排期。
+func (s *GameService) delayTaskIDSet() map[string]bool {
+	set := make(map[string]bool, len(s.delayTasks))
+	for id := range s.delayTasks {
+		set[id] = true
+	}
+	return set
+}
+
+// newDelayTaskIDs 返回动作期间新增的排期 ID，按引擎序号稳定排序。
+func (s *GameService) newDelayTaskIDs(before map[string]bool) []string {
+	ids := make([]string, 0)
+	for id := range s.delayTasks {
+		if !before[id] {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		si, sj := delayTaskSeq(ids[i]), delayTaskSeq(ids[j])
+		if si != sj {
+			return si < sj
+		}
+		return ids[i] < ids[j]
+	})
+	return ids
 }
 
 // delayTaskSeq extracts the creation sequence from a delay task ID
@@ -2180,6 +2277,10 @@ func (s *GameService) BeginAction(action model.AgentAction) (*model.EventQueueSt
 	if s.gameOver() {
 		return nil, fmt.Errorf("the game has ended; no further actions can be taken")
 	}
+	// 服务端指令预算：队列路径同样在扣 AP / 校验门控之前拒绝。
+	if err := s.checkDirectiveBudget(action); err != nil {
+		return nil, err
+	}
 	if err := s.resolveActionCost(&action); err != nil {
 		return nil, err
 	}
@@ -2215,6 +2316,8 @@ func (s *GameService) BeginAction(action model.AgentAction) (*model.EventQueueSt
 	} else {
 		op.Phase = phaseActionRoot
 	}
+	// 队列路径在动作被接受时记一条指令；预算校验已在扣费前完成。
+	s.recordDirectiveUse(action)
 	s.pendingOperation = op
 	s.lastActionResult = nil
 	s.seedPendingOperation()
@@ -2509,6 +2612,10 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 	if s.gameOver() {
 		return nil, fmt.Errorf("the game has ended; no further actions can be taken")
 	}
+	// 服务端指令预算：在扣 AP / 校验门控之前拒绝，避免为被拒绝的指令付费。
+	if err := s.checkDirectiveBudget(action); err != nil {
+		return nil, err
+	}
 	if err := s.resolveActionCost(&action); err != nil {
 		return nil, err
 	}
@@ -2516,6 +2623,8 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 		return nil, err
 	}
 	imprintBefore := s.snapshotPlayerImprints()
+	// 因果链观测：记录动作前已存在的排期后果，动作结束后差出新排期 ID。
+	delayBefore := s.delayTaskIDSet()
 
 	var allLogs []string
 	var allStories []model.StoryEvent
@@ -2538,6 +2647,7 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 
 	if result.Executed {
 		s.recordActionType(action.Type)
+		s.recordDirectiveUse(action)
 		// 筹备动作刚改了账本：立即刷新容量，供发射前检查与审计读取。
 		s.refreshEscapeCapacity()
 		duration := s.actionDurationMonths(action)
@@ -2599,6 +2709,8 @@ func (s *GameService) ExecuteAction(action model.AgentAction) (*model.ActionOutc
 		allLogs = append(allLogs, "[特工] "+warn.Title)
 		allStories = append(allStories, *warn)
 	}
+	// 分享/探查等动作排出的后续后果，直接挂回本次回执，因果链不断。
+	result.SpawnedConsequenceIDs = s.newDelayTaskIDs(delayBefore)
 	s.cacheSnapshot()
 
 	return &model.ActionOutcome{
@@ -2642,12 +2754,18 @@ func (s *GameService) HasActiveGame() bool {
 
 // GetEventHistory 获取事件历史，limit<=0 表示返回全部
 func (s *GameService) GetEventHistory(limit int) (*model.EventHistoryResult, error) {
+	return s.GetEventHistoryBefore(limit, 0)
+}
+
+// GetEventHistoryBefore 用 before_event_id 向前翻页：返回 ID 小于游标的
+// 最近 limit 条。响应里的 next_before_event_id 可直接作为下一次游标。
+func (s *GameService) GetEventHistoryBefore(limit int, beforeEventID uint) (*model.EventHistoryResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.hasSession() {
 		return nil, fmt.Errorf("no active game session")
 	}
-	return &model.EventHistoryResult{Events: s.eventHistory(limit)}, nil
+	return s.eventHistoryPage(limit, beforeEventID), nil
 }
 
 // ---------- 私有 ----------
@@ -3222,7 +3340,7 @@ func (s *GameService) queueContentEvents(source string, action *model.AgentActio
 		if !forced && !engine.CanTriggerContentEvent(def, ctx) {
 			continue
 		}
-		if s.emitContentEvent(def, source, engine.NewEventContext(), action, &stories, &logs) {
+		if s.emitContentEvent(def, source, engine.NewEventContext(), action, actionSourceID(action), &stories, &logs) {
 			count++
 			text := def.Title
 			if def.Description != "" && def.Description != def.Title {
@@ -3351,7 +3469,7 @@ func (s *GameService) clearContentEventHandlers() {
 	s.contentUnsubscribes = nil
 }
 
-func (s *GameService) emitContentEvent(def engine.ContentEventDefinition, source string, ctx *engine.EventContext, action *model.AgentAction, stories *[]model.StoryEvent, logs *[]string) bool {
+func (s *GameService) emitContentEvent(def engine.ContentEventDefinition, source string, ctx *engine.EventContext, action *model.AgentAction, sourceAction string, stories *[]model.StoryEvent, logs *[]string) bool {
 	if s.engine == nil || s.engine.Bus == nil {
 		return false
 	}
@@ -3368,6 +3486,14 @@ func (s *GameService) emitContentEvent(def engine.ContentEventDefinition, source
 	}
 	if action != nil {
 		data["action"] = action
+		if sourceAction == "" {
+			sourceAction = actionSourceID(action)
+		}
+	}
+	// source_action 是因果链的只读标记：动作 → 内容事件 → 延迟事件。
+	// 它不参与任何判定，只让后果时间轴能回答"这是哪次动作排出来的"。
+	if sourceAction != "" {
+		data["source_action"] = sourceAction
 	}
 	// story_sink / log_sink may be nil when the emitter is a delay-queue
 	// dispatch (scheduled events carry only step sinks). Guard the counter
@@ -3635,6 +3761,11 @@ func (s *GameService) scheduleContentEvents(scheduled []engine.ContentScheduledE
 			"step_story_sink": &stepStories,
 			"step_log_sink":   &stepLogs,
 		}
+		// 只带只读的 source_action 字符串，不把 action 指针塞进排期事件：
+		// 否则会改变内容事件的触发条件求值，违背"只读投影"约束。
+		if origin := sourceActionFromEvent(sourceEvent); origin != "" {
+			data["source_action"] = origin
+		}
 		event := engine.CreateEvent("scheduled#"+sch.EventID, engine.ContentEventBusName(targetDef), data)
 		event.Data["step_stories"] = &stepStories
 		event.Data["step_logs"] = &stepLogs
@@ -3661,7 +3792,7 @@ func (s *GameService) emitContentEventByName(name string, sourceEvent *engine.Ga
 		logs, _ := sourceEvent.Data["log_sink"].(*[]string)
 		contentSource, _ := sourceEvent.Data["content_source"].(string)
 		action := contentActionFromEvent(sourceEvent)
-		return s.emitContentEvent(def, contentSource, ctx, action, stories, logs)
+		return s.emitContentEvent(def, contentSource, ctx, action, sourceActionFromEvent(sourceEvent), stories, logs)
 	}
 	return false
 }
@@ -3701,7 +3832,7 @@ func (s *GameService) tryEmitFollowupContentEvent(def engine.ContentEventDefinit
 	logs, _ := sourceEvent.Data["log_sink"].(*[]string)
 	contentSource, _ := sourceEvent.Data["content_source"].(string)
 	action := contentActionFromEvent(sourceEvent)
-	s.emitContentEvent(def, contentSource, ctx, action, stories, logs)
+	s.emitContentEvent(def, contentSource, ctx, action, sourceActionFromEvent(sourceEvent), stories, logs)
 }
 
 func contentActionFromEvent(event *engine.GameEvent) *model.AgentAction {
@@ -3710,6 +3841,35 @@ func contentActionFromEvent(event *engine.GameEvent) *model.AgentAction {
 	}
 	action, _ := event.Data["action"].(*model.AgentAction)
 	return action
+}
+
+// actionSourceID 是动作在因果链里的稳定标识：优先内容动作 ID，否则动作类型。
+func actionSourceID(action *model.AgentAction) string {
+	if action == nil {
+		return ""
+	}
+	if action.ActionID != "" {
+		return action.ActionID
+	}
+	return string(action.Type)
+}
+
+// sourceActionFromEvent 沿事件链取发起动作 ID：先看 action 指针，再看显式
+// source_action，最后从 ACTION: 事件类型兜底。纯读取，不改变事件。
+func sourceActionFromEvent(event *engine.GameEvent) string {
+	if event == nil {
+		return ""
+	}
+	if action := contentActionFromEvent(event); action != nil {
+		return actionSourceID(action)
+	}
+	if source, ok := event.Data["source_action"].(string); ok && source != "" {
+		return source
+	}
+	if strings.HasPrefix(event.Type, "ACTION:") {
+		return strings.TrimPrefix(event.Type, "ACTION:")
+	}
+	return ""
 }
 
 func (s *GameService) endingNarrative() string {
@@ -3734,6 +3894,8 @@ func (s *GameService) buildState() *model.GameState {
 		InformationProgress: s.informationProgress(),
 		LinesProgress:       s.linesProgress(),
 		WitnessTree:         s.witnessTree(),
+		DirectiveBudget:     s.directiveBudgetView(),
+		EndingHorizon:       s.endingHorizon(),
 	}
 }
 
@@ -3845,7 +4007,10 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 	for _, profession := range s.silo.Professions {
 		above := 0
 		permeating := []model.PermeationProgress{}
+		facts := make([]model.DepartmentFactDetail, 0, len(profession.Beliefs))
 		for _, belief := range profession.Beliefs {
+			leak := engine.IsLeakFact(belief.FactID)
+			faction := engine.IsFactionFact(belief.FactID)
 			if belief.B >= progress.BeliefFloor {
 				above++
 			}
@@ -3853,14 +4018,38 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			// 只报 Matured/计数>0 会让玩家看不到"哪条正在维持、哪条即将掉出"，
 			// 也就无从知道同一条事实需要反复讲。泄漏/派系事实不进证据门，同上
 			// MaturedFactCount 口径一并排除。
-			if !belief.Matured && belief.B >= progress.BeliefFloor &&
-				!engine.IsLeakFact(belief.FactID) && !engine.IsFactionFact(belief.FactID) {
+			if !belief.Matured && belief.B >= progress.BeliefFloor && !leak && !faction {
 				permeating = append(permeating, model.PermeationProgress{
 					FactID:     belief.FactID,
 					MonthsLeft: engine.PermeationMonthsLeft(belief, infoCfg),
 					Belief:     belief.B,
 				})
 			}
+			// 逐条明细：标题来自碎片内容库；未加载时回退可读 ID，不臆造。
+			permeatingNow := !belief.Matured && belief.B >= progress.BeliefFloor && !leak && !faction
+			monthsLeft := 0
+			if permeatingNow {
+				monthsLeft = engine.PermeationMonthsLeft(belief, infoCfg)
+			}
+			kind := "normal"
+			if leak {
+				kind = "leak"
+			} else if faction {
+				kind = "faction"
+			}
+			facts = append(facts, model.DepartmentFactDetail{
+				FactID:       belief.FactID,
+				Kind:         kind,
+				DisplayTitle: factDisplayTitle(belief.FactID),
+				Title:        engine.FragmentTitle(belief.FactID),
+				Belief:       belief.B,
+				Matured:      belief.Matured,
+				Shareable:    belief.B >= progress.BeliefFloor,
+				Permeating:   permeatingNow,
+				MonthsLeft:   monthsLeft,
+				Leak:         leak,
+				Faction:      faction,
+			})
 		}
 		sort.SliceStable(permeating, func(i, j int) bool {
 			if permeating[i].MonthsLeft != permeating[j].MonthsLeft {
@@ -3868,12 +4057,27 @@ func (s *GameService) informationProgress() *model.InformationProgress {
 			}
 			return permeating[i].FactID < permeating[j].FactID
 		})
+		sort.SliceStable(facts, func(i, j int) bool {
+			if facts[i].Belief != facts[j].Belief {
+				return facts[i].Belief > facts[j].Belief
+			}
+			return facts[i].FactID < facts[j].FactID
+		})
 		progress.Departments = append(progress.Departments, model.DepartmentFactCoverage{
 			Name:       profession.Name,
 			AboveFloor: above,
 			Matured:    engine.MaturedFactCount(&profession),
 			Permeating: permeating,
+			Facts:      facts,
 		})
+	}
+	// 玩家材料账本：与 Share Info 的 B≥QualRumor 资格同源。座位区展示
+	// 部门信念层，"够格材料"计数读这里，避免两处各算一套。
+	progress.PlayerFacts = s.playerFactDetails()
+	for _, fact := range progress.PlayerFacts {
+		if fact.Shareable {
+			progress.ShareableFactCount++
+		}
 	}
 	// 终止链读数：先兆 (crisis:reset_omen_requisition) 与反制成立
 	// (player_action:reset_countermeasure_done，由 copies_distributed 写入)。
@@ -4172,6 +4376,18 @@ func (s *GameService) agentProfessionGroup() string {
 	return ""
 }
 
+// maxStoryEventLogID 读档/快照恢复时把 append 计数器推到已有最大 ID，
+// 保证后续日志 ID 严格递增、分页游标不倒退。
+func maxStoryEventLogID(logs []model.StoryEventLog) uint {
+	var max uint
+	for _, entry := range logs {
+		if entry.ID > max {
+			max = entry.ID
+		}
+	}
+	return max
+}
+
 func (s *GameService) recordStories(stories []*model.StoryEvent, source string) {
 	simSilo := s.simSilo()
 	if len(stories) == 0 || simSilo == nil {
@@ -4196,7 +4412,9 @@ func (s *GameService) recordStories(stories []*model.StoryEvent, source string) 
 			}
 			recorded = &perceived
 		}
+		s.eventLogCounter++
 		entry := model.StoryEventLog{
+			ID:          s.eventLogCounter,
 			SiloID:      siloID,
 			Timestamp:   gameTimestamp(simSilo.CurrentYear, simSilo.CurrentMonth),
 			Year:        simSilo.CurrentYear,
@@ -4286,19 +4504,44 @@ func advancePastAnchoredDelayEvents(events []*engine.GameEvent, index int, ancho
 }
 
 func (s *GameService) eventHistory(limit int) []model.StoryEventLog {
+	return s.eventHistoryPage(limit, 0).Events
+}
+
+// eventHistoryPage 按 beforeEventID (不含) 向前取一页，并给出下一游标。
+// 游标基于原始日志 ID；先取原始页再合并邻堡副本，避免合并后跳条。
+func (s *GameService) eventHistoryPage(limit int, beforeEventID uint) *model.EventHistoryResult {
+	result := &model.EventHistoryResult{BeforeEventID: beforeEventID}
 	if len(s.eventLogs) == 0 {
-		return nil
+		return result
 	}
 	max := len(s.eventLogs)
 	if limit > 0 && limit < max {
 		max = limit
 	}
-	events := make([]model.StoryEventLog, 0, max)
-	for i := len(s.eventLogs) - 1; i >= 0 && len(events) < max; i-- {
-		events = append(events, s.eventLogs[i])
+	page := make([]model.StoryEventLog, 0, max)
+	minID := uint(0)
+	for i := len(s.eventLogs) - 1; i >= 0 && len(page) < max; i-- {
+		entry := s.eventLogs[i]
+		if beforeEventID > 0 && entry.ID >= beforeEventID {
+			continue
+		}
+		page = append(page, entry)
+		if minID == 0 || entry.ID < minID {
+			minID = entry.ID
+		}
+	}
+	if minID > 0 {
+		for i := 0; i < len(s.eventLogs); i++ {
+			if s.eventLogs[i].ID < minID {
+				result.HasMore = true
+				result.NextBeforeEventID = minID
+				break
+			}
+		}
 	}
 	// 读取侧合并：同年同月同一事件的邻堡条目并入首条，玩家堡条目原样保留。
-	return s.mergeNeighborHistoryCopies(events)
+	result.Events = s.mergeNeighborHistoryCopies(page)
+	return result
 }
 
 func (s *GameService) publicSiloSnapshot() model.Silo {

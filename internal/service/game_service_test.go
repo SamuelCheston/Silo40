@@ -150,7 +150,7 @@ func TestContentEventsDispatchThroughEventBusByName(t *testing.T) {
 
 	var stories []model.StoryEvent
 	var logs []string
-	fired := svc.emitContentEvent(svc.contentDefinitions[0], "TEST", engine.NewEventContext(), nil, &stories, &logs)
+	fired := svc.emitContentEvent(svc.contentDefinitions[0], "TEST", engine.NewEventContext(), nil, "", &stories, &logs)
 	if !fired {
 		t.Fatalf("expected special event to be emitted through event bus")
 	}
@@ -225,7 +225,7 @@ func TestContentScriptApplyCanEmitFollowupEvent(t *testing.T) {
 
 	var stories []model.StoryEvent
 	var logs []string
-	fired := svc.emitContentEvent(svc.contentDefinitions[0], "TEST", engine.NewEventContext(), nil, &stories, &logs)
+	fired := svc.emitContentEvent(svc.contentDefinitions[0], "TEST", engine.NewEventContext(), nil, "", &stories, &logs)
 	if !fired {
 		t.Fatalf("expected scripted special event to emit")
 	}

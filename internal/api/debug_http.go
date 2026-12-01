@@ -22,7 +22,11 @@ const defaultDebugHTTPAddr = "127.0.0.1:18080"
 type GameAPI interface {
 	CreateGame(req model.CreateGameRequest) (*model.GameState, error)
 	GetGameState() (*model.GameState, error)
+	GetPendingConsequences() (*model.PendingConsequences, error)
+	GetPendingConsequencesFiltered(filter model.PendingConsequenceFilter) (*model.PendingConsequences, error)
+	GetAgendaView() (*model.AgendaView, error)
 	GetEventHistory(limit int) (*model.EventHistoryResult, error)
+	GetEventHistoryBefore(limit int, beforeEventID uint) (*model.EventHistoryResult, error)
 	PassTime(months int) (*model.TickResult, error)
 	ExecuteAction(action model.AgentAction) (*model.ActionOutcome, error)
 	GetEndingNarrative() (string, error)
@@ -100,6 +104,8 @@ func NewDebugHTTPServer(addr string, api GameAPI) *DebugHTTPServer {
 	mux.HandleFunc("/debug/health", s.handleHealth)
 	mux.HandleFunc("/debug/game/active", s.handleHasActiveGame)
 	mux.HandleFunc("/debug/game/state", s.handleGetGameState)
+	mux.HandleFunc("/debug/game/pending-consequences", s.handleGetPendingConsequences)
+	mux.HandleFunc("/debug/game/agenda", s.handleGetAgendaView)
 	mux.HandleFunc("/debug/game/create", s.handleCreateGame)
 	mux.HandleFunc("/debug/game/pass-time", s.handlePassTime)
 	mux.HandleFunc("/debug/game/action", s.handleExecuteAction)
@@ -189,6 +195,49 @@ func (s *DebugHTTPServer) handleGetGameState(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, state)
 }
 
+func (s *DebugHTTPServer) handleGetPendingConsequences(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	includeResolved, err := boolQuery(r, "include_resolved")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	sinceYear, err := intQuery(r, "since_year")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	sinceMonth, err := intQuery(r, "since_month")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	result, err := s.api.GetPendingConsequencesFiltered(model.PendingConsequenceFilter{
+		IncludeResolved: includeResolved,
+		SinceYear:       sinceYear,
+		SinceMonth:      sinceMonth,
+	})
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *DebugHTTPServer) handleGetAgendaView(w http.ResponseWriter, r *http.Request) {
+	if !allowMethod(w, r, http.MethodGet) {
+		return
+	}
+	result, err := s.api.GetAgendaView()
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (s *DebugHTTPServer) handleCreateGame(w http.ResponseWriter, r *http.Request) {
 	if !allowMethod(w, r, http.MethodPost) {
 		return
@@ -266,7 +315,17 @@ func (s *DebugHTTPServer) handleGetEventHistory(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	result, err := s.api.GetEventHistory(limit)
+	beforeEventID, err := uintQuery(r, "before_event_id")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	var result *model.EventHistoryResult
+	if beforeEventID > 0 {
+		result, err = s.api.GetEventHistoryBefore(limit, beforeEventID)
+	} else {
+		result, err = s.api.GetEventHistory(limit)
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -588,6 +647,30 @@ func intQuery(r *http.Request, key string) (int, error) {
 	value, err := strconv.Atoi(raw)
 	if err != nil {
 		return 0, errors.New("invalid integer query parameter: " + key)
+	}
+	return value, nil
+}
+
+func uintQuery(r *http.Request, key string) (uint, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get(key))
+	if raw == "" {
+		return 0, nil
+	}
+	value, err := strconv.ParseUint(raw, 10, 64)
+	if err != nil {
+		return 0, errors.New("invalid unsigned integer query parameter: " + key)
+	}
+	return uint(value), nil
+}
+
+func boolQuery(r *http.Request, key string) (bool, error) {
+	raw := strings.TrimSpace(r.URL.Query().Get(key))
+	if raw == "" {
+		return false, nil
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		return false, errors.New("invalid boolean query parameter: " + key)
 	}
 	return value, nil
 }

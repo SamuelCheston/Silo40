@@ -1,0 +1,70 @@
+{
+  "seed": 2401,
+  "profession": "IT",
+  "final": "123-1",
+  "ending": null,
+  "slotsUsed": "本月指令\n0/3",
+  "consoleErrors": [],
+  "rounds": [
+    {
+      "round": 1,
+      "clicked": "option-opening-action_gather_info",
+      "ok": true
+    },
+    {
+      "round": 2,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 3,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 4,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 5,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 6,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 7,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 8,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 9,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 10,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 11,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    },
+    {
+      "round": 12,
+      "clicked": "option-ground-BASIC_ENERGY_MAINTENANCE",
+      "ok": true
+    }
+  ]
+}

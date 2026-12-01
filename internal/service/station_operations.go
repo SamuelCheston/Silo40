@@ -114,6 +114,7 @@ func (s *GameService) resolveStationOperations(logs *[]string, stories *[]model.
 		def, ok := stationOperationDefinition(op.ActionID)
 		if !ok {
 			op.Status = "FAILED"
+			op.AppliedYear, op.AppliedMonth = now.Year, now.Month
 			op.Resolution = "Unknown operation definition; no target effect applied."
 			*logs = append(*logs, fmt.Sprintf("[StationOperation] #%d failed: unknown definition", op.ID))
 			continue
@@ -125,6 +126,7 @@ func (s *GameService) resolveStationOperations(logs *[]string, stories *[]model.
 			op.Resolution = s.applyStationOperation(def, op.ID)
 			op.Status = "RESOLVED"
 		}
+		op.AppliedYear, op.AppliedMonth = now.Year, now.Month
 		s.agent.SuspicionLevel += def.TraceSuspicion
 		counterReport := s.applyStationCounterintelligence()
 		report := fmt.Sprintf("行动 #%d 的驻地实测：%s 反向追查留下 %.2f 怀疑度。%s",

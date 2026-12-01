@@ -175,6 +175,21 @@ func (a *App) GetGameState() (*model.GameState, error) {
 	return a.gameService.GetState()
 }
 
+// GetPendingConsequences 只读下发后果时间轴（默认只含未结算项）。
+func (a *App) GetPendingConsequences() (*model.PendingConsequences, error) {
+	return a.gameService.GetPendingConsequences()
+}
+
+// GetPendingConsequencesFiltered 支持 include_resolved / since_year / since_month。
+func (a *App) GetPendingConsequencesFiltered(filter model.PendingConsequenceFilter) (*model.PendingConsequences, error) {
+	return a.gameService.GetPendingConsequencesFiltered(filter)
+}
+
+// GetAgendaView 只读下发由引擎策展的本月局势议程。
+func (a *App) GetAgendaView() (*model.AgendaView, error) {
+	return a.gameService.GetAgendaView()
+}
+
 // SaveGame persists the current settled turn so it can be resumed after restart.
 func (a *App) SaveGame() error {
 	return a.gameService.SaveGame()
@@ -183,6 +198,11 @@ func (a *App) SaveGame() error {
 // GetEventHistory 获取事件历史，供 debug 前端或工具查询
 func (a *App) GetEventHistory(limit int) (*model.EventHistoryResult, error) {
 	return a.gameService.GetEventHistory(limit)
+}
+
+// GetEventHistoryBefore 用 before_event_id 游标向前翻页。
+func (a *App) GetEventHistoryBefore(limit int, beforeEventID uint) (*model.EventHistoryResult, error) {
+	return a.gameService.GetEventHistoryBefore(limit, beforeEventID)
 }
 
 // PassTime 推进时间 months 个月 (tick 结算全部在 Go 完成)
