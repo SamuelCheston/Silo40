@@ -31,10 +31,9 @@ var silo18ExpectedFires = []silo18ExpectedFire{
 	{"N6", 126, 1},
 	{"N7", 127, 3},
 	{"N8", 128, 6},
-	{"N9", 130, 1},
 }
 
-// runSilo18FullGame 跑一局双堡到 Y130M1 之后 (96 月窗口 + 余量)。
+// runSilo18FullGame 跑一局双堡到 N8 (Y128M6) 之后，覆盖全部剩余节点。
 // 玩家堡中途出结局也不停：世界时钟与链条继续推进 (链条不依赖玩家堡存活)。
 func runSilo18FullGame(t *testing.T, seed int64, months int) *GameService {
 	t.Helper()
@@ -81,9 +80,9 @@ func TestSilo18ChainTriggerTable(t *testing.T) {
 				expected.NodeID, state.LastTriggeredTimestamp, wantTS, expected.Year, expected.Month)
 		}
 	}
-	// N9 世界事实：一号地堡覆灭。
-	if svc.world.Silo1.Alive {
-		t.Fatalf("expected Silo 1 destroyed after N9 (Y130M1)")
+	// Y130 锚点移除后，18 号链不再有 N9，也不存在按日历强制令 1 号覆灭的节点。
+	if !svc.world.Silo1.Alive {
+		t.Fatalf("Silo 1 must stay alive without the removed Y130 anchor")
 	}
 }
 
@@ -161,9 +160,9 @@ func TestSilo18CouplingSignalsObserved(t *testing.T) {
 	if silo18View == nil || silo18View.Status != "destroyed" {
 		t.Fatalf("expected silo 18 rumor status destroyed after N8, got %+v", silo18View)
 	}
-	// 终局信号复用既有 silo1_destroyed_signal (Y130M1)，不另开新信号。
-	if state, ok := svc.contentStates[player.ID]["histories:silo1_destroyed_signal"]; !ok || !state.Triggered {
-		t.Fatalf("expected existing silo1_destroyed_signal to fire on player silo at Y130M1")
+	// Y130 终局信号已移除：40 号不应再收到任何日历强制的 1 号覆灭信号。
+	if state, ok := svc.contentStates[player.ID]["histories:silo1_destroyed_signal"]; ok && state.Triggered {
+		t.Fatalf("removed silo1_destroyed_signal must not fire")
 	}
 }
 
@@ -334,7 +333,7 @@ func TestSilo18ChainSurvivesResume(t *testing.T) {
 	if silo18Fresh == nil {
 		t.Fatalf("silo 18 missing after resume")
 	}
-	// 已生效节点不重复：再跑 90 月 (越过 N9)，TriggerCount 保持 1。
+	// 已生效节点不重复：再跑 90 月 (越过全部剩余节点)，TriggerCount 保持 1。
 	for m := 1; m <= 90; m++ {
 		if _, err := fresh.PassTime(1); err != nil {
 			t.Fatalf("post-resume pass time month %d: %v", m, err)

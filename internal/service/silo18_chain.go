@@ -1,6 +1,6 @@
 package service
 
-// Silo 18 原著事件链：链条节点 N1–N9 (silo18-event-chain-design §2.2/§4)。
+// Silo 18 原著事件链：链条节点 N1–N8 (silo18-event-chain-design §2.2/§4)。
 //
 // 机制 (作者裁决)：
 //   - 链条按时间戳强制触发：世界 tick 阶段 0c (AI 群演之后、各堡本地结算前)，
@@ -14,8 +14,10 @@ package service
 //
 // 跨堡耦合遵循"少数关键、多数独立"：只有世界级动作 (拒洁者翻山、绿地广播外泄、
 // 18 号终止断联) 才跨界；每条都有明确因果来源。
-// N8 难民按原著流向 17 号，40 号只感知过程信号；N9 复用既有
-// silo1_destroyed_signal (Y130) 作为终局信号，不另开新信号。
+// N8 难民按原著流向 17 号，40 号只感知过程信号。
+//
+// 原 N9 (Y130M1 "Donald 引爆：一号地堡覆灭") 已随 Y130 终局锚点一并移除：
+// 不再存在任何按日历强制令 1 号覆灭、进而托底结算的节点。
 
 import (
 	"fmt"
@@ -158,16 +160,6 @@ var silo18ChainNodes = []silo18ChainNode{
 			}
 			// 耦合 (当月即达)：邻堡静默 / 断联。难民按原著流向 17 号，不入 40 号。
 			s.enqueueSilo18Signal(silo18.ID, "silo18_silence", 0)
-		},
-	},
-	{
-		ID: "N9", DueYear: 130, DueMonth: 1,
-		Title:       "Donald 引爆：一号地堡覆灭",
-		Description: "Donald 引爆，与 Silo 1、Thurman 同归于尽。离开 18 号的人们正走在 17 号的地表出口——蓝天白云。",
-		Apply: func(s *GameService, silo18 *model.Silo, logs *[]string) {
-			// 世界事实：一号地堡覆灭 (与既有 silo1_destroyed_signal 同月合流)。
-			// 终局信号复用 silo1_destroyed_signal，不另开新信号 (作者裁决)。
-			s.world.Silo1.Alive = false
 		},
 	},
 }
