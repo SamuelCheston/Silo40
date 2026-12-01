@@ -1,0 +1,137 @@
+# 30 · 产品化重做：议事桌前端（L3）落地记录
+
+日期：2026-12-02
+基线：`origin/main` 2e25119（泳道分支 `lane/L3-table-shell`）
+边界：只改 `frontend/`；未改任何 Go 文件、事件内容、门槛或随机源。
+
+## 1. 做了什么
+
+把原来的「信息面板拼盘」重做成一个可上桌的议事桌界面：
+
+- **三栏结构**：左边是九个部门座位（谁在场、它现在多紧张、你留下了多少印记），中间是本月议程（四类议题卡，每个议题下是具体指令与目标），右边是后果时间轴（本月指令、跨月排期、外部风声）。
+- **每月三枚指令**：界面层预算。指令写下去就结算、不能撤回；同一部门本月只能接一件事。第四条会被真实原因锁住，不是装饰性禁用。
+- **就地回执**：动作结果不再出现在页面顶部，而是落在被点击的卡片里，直接给「执行前 → 执行后」的数值差（合法性、叛乱、补给、怀疑、部门戒备/恐慌等），并列出本次触发的事件。
+- **散会页**：结束本月后按「资源 / 部门 / 危机与故事 / 外部风声 / 风险预警 / 议事桌」分组，不再是当月故事的一整段长句。重复故事按来源合并计数。
+- **定性标签**：顶栏只保留 4 个核心读数（合法性、叛乱、补给、怀疑）+ 本月指令 + 年月/驻地/种子；能源、材料、人口、威望、宣传、1 号、主线、信息链、见证者树、事件记录全部收进「态势」抽屉。
+- **不用教程弹窗**：空状态、禁用原因、动作意义都由界面本身说明；第一次分享前会直接显示「还没有可离手的材料，先用探查把同一份传闻问到确信 ≥ 0.30」。
+- **全中文**：引擎里两条英文说明（`IT_SURVEILLANCE`、`IT_COVER_UP`）在展示层转写为中文；说明里的 `B ≥`、`（B）`、`AP` 统一改写为「确信 ≥」「（确信）」「行动点」。没有改引擎文本。
+- **怀疑度预警**：怀疑 ≥ 0.60 时右栏常驻提示「IT 在重点观察你」，≥ 0.70 升级为「IT 已经盯上你」；月结的「风险预警」分组同时给出当前值。没有添加任何降低怀疑的玩家动作。
+
+## 2. 六块旧界面的去留
+
+| 旧块 | 决定 | 原因 | 现在在哪 |
+|---|---|---|---|
+| 顶栏 | 替换 | 指标太多，英文与缩写混排，玩家不知道先看什么 | 4 个核心读数 + 指令预算 + 年月/驻地/种子；其余进「态势」 |
+| 结论式反馈（页面顶部一段结果） | 删除 | 与点击位置脱节，玩家不知道是哪条指令造成的 | 动作卡内就地回执 + 散会分组 |
+| 左栏主线 / 见证者树 | 替换 | 静态下拉与长列表占据首屏，和「谁在场」无关 | 主线、见证者树收进「态势」抽屉；左栏改为部门座位 |
+| 地堡剖面 | 替换 | 静态剖面只是装饰，不能点、不能解释 | 九个可点的部门座位，显示状态、人口、戒备、恐慌、你的印记 |
+| 右侧行动台 | 替换 | 只是动作清单，没有「本月只能做三件事」的取舍 | 四张议程卡 + 三枚指令预算 + 后果时间轴 |
+| 情报与故事记录 | 保留信息、替换呈现 | 信息本身有用，但一坨长句不可读 | 散会页按来源分组；外部风声进时间轴；完整记录进「态势」 |
+
+## 3. 引擎接入（3b）
+
+用的是既有接口，没有新增 Go 方法、DTO 或门槛：
+
+- 生产：Wails 绑定 `HasActiveGame / GetGameState / CreateGame / ExecuteAction / PassTime / GetEventHistory / GetAllFragments / GetFragmentLibrary / SaveGame`。
+- 浏览器验收：同一进程的调试 HTTP `/debug/game/{active,state,create,action,pass-time,events}`，CORS 已由既有 `withCORS` 支持。
+- 没有使用 `BeginAction/ProcessNextEvent` 队列：同步 `ExecuteAction/PassTime` 是同一服务方法的阻塞形式，最终状态一致；界面不需要逐步播放中间队列，因此没有改变动作语义或结算顺序。
+- **UI 层预算**：每月 3 条、同一部门不重复，是前端规则，用于防误操作与表达取舍；服务端目前没有对应限制。这一点在文档里写明，界面不声称它是引擎门槛。P1 若要落到服务端，需要 L1/L2 排期。
+
+### 只读 DTO 清单
+
+只读取以下字段，不写回、不推导隐藏值：
+
+- `silo`：`name / archetype / current_year / current_month / legitimacy / rebellion / total_population / cohesion / dept_tension / history_burden / resources[] / professions[] / victory_status`
+- `professions[]`：`name / class_type / population / alertness / panic_value / productivity / suspicion_level / player_imprint / channel_imprint`
+- `agent`：`known_fragments / beliefs[].{fact_id,b} / suspicion_level`
+- `agent_stats`：`political_prestige / propaganda_level`
+- `available_actions[]`：`id / action_type / target_type / label / description / ap_cost / duration_months / enabled / disabled_reason`
+- `information_progress`：`departments[].{name,above_floor,matured} / resident / nodes / gate_fact_count / permeation_months`
+- `lines_progress`：`main_line / lines[].{line,title,depth,qualified,regressed,qual_note} / omens`
+- `witness_tree`：`branches[].{branch,title,nodes[].{id,title,lit,count}}`
+- `world`：`seed / neighbors[] / silo1_alive / silo1_exposure / silo1_counterintel_stage / station_exposure / station_counterintel_stage`
+- `ActionOutcome`：`result.{executed,failed,message} / stories[]`
+- `TickResult`：`stories[]`
+- `EventHistory`：`events[].{year,month,title,description,category}`
+
+## 4. 验证（3a）
+
+构建：
+
+```bash
+npm --prefix frontend install
+npm --prefix frontend run build
+```
+
+无头引擎（同进程、真实数据，不是假数据）：
+
+```bash
+go build -o /tmp/silo40-agenthost ./cmd/agenthost
+SILO40_LLM_MODE=off /tmp/silo40-agenthost -addr 127.0.0.1:18091 -db /tmp/silo40-l3-agenthost.db
+python3 -m http.server 8091 --bind 127.0.0.1 -d frontend/dist
+```
+
+浏览器（Playwright + 本机 Chromium，1280×720）打开
+`http://127.0.0.1:8091/?api=127.0.0.1:18091`，从种子 2401 的新局开始，
+按时序点击「探查 / 建立人脉 / 结束本月 / 继续议事」共 12 轮：
+
+- 覆盖 122 年 1 月 → 124 年 1 月（含耗时 1 月的动作自动推进时间）。
+- 浏览器控制台错误：0；页面未捕获异常：0。
+- 每轮都能真实写入指令、得到回执、进入散会页并继续。
+- 分享链路单独验证：先探查解锁分享卡，选择「解码参考书的批注 · 确信 0.65」，
+  交给警察局，得到「已向警察局转交 1 份材料」回执；未核实传闻需要展开后才会出现，
+  且以红色「（未核实）」标识。
+- 截图（`screenshots/`）：
+  - `1280x720-table.png`：三栏与指令预算
+  - `1280x720-action-receipt.png`：就地回执与执行前后差值
+  - `1280x720-settlement.png`：散会分组
+  - `1280x720-seat.png`：部门座位详情
+  - `1280x720-situation.png`：态势/主线/信息链
+  - `1280x720-share.png`、`1280x720-share-fake.png`、`1280x720-share-receipt.png`：材料三态、未核实传闻、分享回执
+  - `1920x1080-table.png`、`1920x1080-situation.png`、`1920x1080-settlement.png`
+  - `smoke-report.json`：每轮起止月份、槽位读数、最终时间、控制台错误
+
+说明：`smoke-report.json` 里的 `slots` 多数是 `0/3`，因为「建立人脉」耗时 1 月，
+动作会在引擎里自动推进月份并把本月账本清零；这不是没有执行指令。分享探测的回执
+和最终局面里的部门印记（如市长办公室 15%、补给部 15%）可以反证动作真实落地。
+
+## 5. G5 裁决
+
+**不进正式发布；标为实验轨、默认关闭。**
+
+理由：
+
+- 当前 G5 三线（黑箱 / 守夜 / 盲区）没有玩家可感知的体验设计，HANDOVER 的口径是
+  「只有日志与 debug 端点可证」。把没有体验的东西做进产品壳，等于让玩家以为自己
+  在玩一个还没做出来的系统。
+- 三线会改变世界语义与 AI 行为，不属于「换界面」；在交互范式与播放/重放入口稳定前
+  打开，会把未完成的状态混进正常对局。
+- 决定可逆：配置开关保留，等三线有内容、有界面、有验收剧本后再单独排期打开。
+
+给协调会话的回报块（`docs/roadmap.md` / `docs/HANDOVER.md` 由协调方维护，本泳道未改）：
+
+> L3：G5 三线不进正式发布，标为实验轨、默认关闭；等有可感知内容与验收剧本后再单独排期。
+
+## 6. 已知缺口与接口请求（交 L1/L2 排期，本泳道未改 Go）
+
+1. **议程内容**：当前议程卡是按动作类型/用途分组（取材料、分享、关系通道、职务驻地），
+   不是策展过的「局势 + 四个选项」。这是离「真正像游戏」最大的一步。建议新增只读
+   `GetAgendaView`（局势标题、牵涉部门、4 个选项、各自代价与已知风险）或把月度事件
+   投影成议程卡；没有这个之前，界面是「很好读的行动清单」，不是完整议事体验。
+2. **跨月回执**：时间轴里的「排期回执」目前由 `duration_months` 推算，不是引擎下发的
+   待结算后果。建议新增只读 `PendingConsequences`（到期月、来源、预期效果、状态）。
+3. **部门信念明细**：公开快照里 `professions[].beliefs` 为空/未下发，座位详情只能报
+   `above_floor/matured` 计数。若产品需要逐条展示，需要只读下发材料标题或事实摘要。
+4. **服务端指令预算**：`每月 3 条 / 同部门不重复` 目前只在界面生效。若要做成真门槛，
+   需要 L1 在服务端加同语义限制；否则应在设计上明确「这是玩家自律的议事规矩」。
+5. **动作预览**：引擎不暴露成功率，界面只显示目标戒备与定性风险，不编造百分比。
+   若后续要「把握」预览，需要引擎下发成功率档位；不接受前端自算。
+
+## 7. 未验证项
+
+- 12 轮内没有触发任何结局，胜利/失败画面未在真实对局中跑到；组件按真实
+  `victory_status`/`decision`/`recap` 字段渲染，但尚未有截图证据。后续应在长局或
+  专门验收剧本中补。
+- 桌面 Wails 壳未在本机重打包验证；只验证了 `npm run build` 与浏览器同引擎联调。
+  生产绑定代码路径已接好，打包验证属于 L6。
+- 移动端不是产品目标，只做了 1020px 以下的可用性降级，未做手机截图。
