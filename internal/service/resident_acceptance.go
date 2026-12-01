@@ -14,13 +14,16 @@ import (
 // 玩家看不到自己离 60% 还有多远，于是「分享给所有部门」这条最自然的玩法
 // 会在居民层恒为 0 的情况下被其它结局收走。
 //
+// 事实进入居民层有两条路径（engine.ApplyPermeation）：部门成熟后向本部门
+// 居民下沉（目标约为部门 B 的 0.9），以及公开发布后向全体居民扩散。
 // 本文件只做只读派生：与 residentsAcceptFacts 用同一组常量、同一批事实
 // （非泄漏/非派系），不写入任何状态、不消耗 RNG。month-left 投影直接把
-// engine.ApplyPermeation 跑在居民副本上，保证展示口径与真实月度结算一致，
-// 不在这里复算一份 rate/cap。
+// engine.ApplyPermeation 跑在居民与部门副本上，保证展示口径与真实月度结算
+// 一致，不在这里复算一份 rate/cap。
 
-// residentAcceptanceProjectionMonths 投影上限。11 个月可越过 0.75，这里
-// 留出较大余量只用于判断「按当前人口是否永远达不到」；不改变任何结算。
+// residentAcceptanceProjectionMonths 投影上限。部门→居民与发布→居民两条
+// 边都在此窗口内收敛；留出较大余量只用于判断「按当前事实浓度是否永远
+// 达不到」；不改变任何结算。
 const residentAcceptanceProjectionMonths = 60
 
 // buildResidentAcceptance 生成居民接受层快照。
@@ -42,7 +45,8 @@ func buildResidentAcceptance(station *model.Silo, cfg engine.InformationConfig) 
 	}
 	out.TotalResidents = total
 
-	// 候选事实 = 已发布登记 ∪ 居民已持有。泄漏/派系事实与结算口径同样排除。
+	// 候选事实 = 已发布登记 ∪ 居民已持有 ∪ 部门已成熟（部门→居民边的入口）。
+	// 泄漏/派系事实与结算口径同样排除。
 	seen := map[string]bool{}
 	facts := make([]string, 0, len(station.PublicEvidence))
 	addFact := func(id string) {
@@ -60,6 +64,13 @@ func buildResidentAcceptance(station *model.Silo, cfg engine.InformationConfig) 
 	for i := range station.Residents {
 		for _, belief := range station.Residents[i].Beliefs {
 			addFact(belief.FactID)
+		}
+	}
+	for i := range station.Professions {
+		for _, belief := range station.Professions[i].Beliefs {
+			if belief.Matured {
+				addFact(belief.FactID)
+			}
 		}
 	}
 	sort.Strings(facts)
@@ -155,10 +166,17 @@ func projectResidentAcceptance(station *model.Silo, cfg engine.InformationConfig
 	probe := &model.Silo{
 		PublicEvidence: append([]model.PublicEvidenceRecord(nil), station.PublicEvidence...),
 		Residents:      make([]model.Resident, len(station.Residents)),
+		Professions:    make([]model.Profession, len(station.Professions)),
 	}
 	for i := range station.Residents {
 		probe.Residents[i] = station.Residents[i]
 		probe.Residents[i].Beliefs = append([]model.FactBelief(nil), station.Residents[i].Beliefs...)
+	}
+	// 部门→居民边读取 Matured 与部门 B，必须一并复制，否则投影会漏掉
+	// 「部门成熟后本部门居民才开始接受」这条最常用的路径。
+	for i := range station.Professions {
+		probe.Professions[i] = station.Professions[i]
+		probe.Professions[i].Beliefs = append([]model.FactBelief(nil), station.Professions[i].Beliefs...)
 	}
 	pending := len(facts)
 	for month := 1; month <= maxMonths && pending > 0; month++ {

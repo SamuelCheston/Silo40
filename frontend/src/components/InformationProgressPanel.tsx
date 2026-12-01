@@ -84,6 +84,9 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
     const need = progress.gate_fact_count;
     const nothingLit = progress.nodes.every(node => !node.lit);
     const absorbedTotal = progress.departments.reduce((sum, dept) => sum + (dept.above_floor || 0), 0);
+    const residentFacts = progress.resident?.facts ?? [];
+    // 已计入的排在最前；成熟局可能有 20+ 条部门事实，只展开最有用的几条。
+    const shownResidentFacts = residentFacts.slice(0, 6);
     const freshStart = nothingLit && absorbedTotal === 0;
     const nextNode = progress.nodes.find(node => !node.lit);
 
@@ -130,9 +133,10 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
 
             <Text fontSize="xs" fontWeight="bold" color="blue.700" mb={1}>居民接受（结局的另一半门槛）</Text>
             <Text fontSize="xs" color="gray.600" mb={2}>
-                「分享事实」只喂部门，居民听不到。要让居民接受：核验 → 公开发布。发布让当时在场的居民先听到（约 0.5–0.6），
-                之后在居民中继续扩散到 0.75（约一年）。需要 {progress.resident?.required_facts ?? need} 条事实，
-                每条都有 ≥ {Math.round((progress.resident?.required_share ?? 0.6) * 100)}% 的居民达到 0.75。
+                事实进入居民层有两条路：分享先喂部门，部门把同一事实「渗透成熟」后，本部门居民才会开始接受
+                （目标约为部门信念的 9 折）；核验 → 公开发布则让全体居民一次听到（约 0.5–0.6，再继续扩散）。
+                需要 {progress.resident?.required_facts ?? need} 条事实，每条都有
+                ≥ {Math.round((progress.resident?.required_share ?? 0.6) * 100)}% 的居民达到 0.75。
             </Text>
             {progress.resident && progress.resident.total_residents > 0 ? (
                 <>
@@ -146,13 +150,14 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
                             {progress.resident.missing_facts > 0 ? `，还缺 ${progress.resident.missing_facts} 条` : "，已达门槛"}
                         </Text>
                     </HStack>
-                    {(progress.resident.facts || []).length === 0 && (
+                    {residentFacts.length === 0 && (
                         <Text fontSize="xs" color="gray.600" mb={3}>
-                            还没有居民听到任何事实——这一层不会因「分享」而启动。请对核验过的核心事实执行「公开发布证据」。
+                            还没有居民听到任何事实。继续把事实分享给部门并维持到渗透成熟（本部门居民会随后接受），
+                            或核验后「公开发布证据」让全体居民一次听到。
                         </Text>
                     )}
                     <SimpleGrid columns={2} gap={2} mb={3}>
-                        {(progress.resident.facts || []).map(fact => (
+                        {shownResidentFacts.map(fact => (
                             <Box key={fact.fact_id} p={1.5} bg="white" borderRadius="sm" border="1px solid"
                                 borderColor={fact.at_risk ? "orange.300" : fact.qualifies ? "green.300" : "gray.200"}>
                                 <Text fontSize="xs" fontWeight="bold"
@@ -170,12 +175,17 @@ export const InformationProgressPanel = memo(function InformationProgressPanel({
                                             ? "未发布——居民不会继续扩散"
                                             : fact.months_left > 0
                                                 ? `按当前人口约 ${fact.months_left} 个月后达门槛，还差 ${Math.max(0, fact.required_count - fact.accepted)} 人`
-                                                : "按当前人口结构达不到 60%"}
+                                                : "按当前事实浓度达不到 60%（提高部门信念或公开发布）"}
                                     {fact.unheard > 0 ? `；${fact.unheard} 人从未听到` : ""}
                                 </Text>
                             </Box>
                         ))}
                     </SimpleGrid>
+                    {residentFacts.length > shownResidentFacts.length && (
+                        <Text fontSize="2xs" color="gray.500" mb={2}>
+                            另有 {residentFacts.length - shownResidentFacts.length} 条部门事实在向居民扩散，未展开。
+                        </Text>
+                    )}
                     {progress.resident.warning && (
                         <Text fontSize="xs" color="orange.700" mb={3}>{progress.resident.warning}</Text>
                     )}

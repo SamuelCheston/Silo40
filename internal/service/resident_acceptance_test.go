@@ -76,6 +76,40 @@ func TestResidentAcceptanceProgressVisible(t *testing.T) {
 	}
 }
 
+// TestResidentAcceptanceShowsDepartmentToResidentPath 锁定部门→居民边在
+// 可见层是可预期的：部门事实成熟后，本部门居民从 0 开始接受，面板必须
+// 给出「还需几个月」而不是一直显示 0。
+func TestResidentAcceptanceShowsDepartmentToResidentPath(t *testing.T) {
+	cfg := engine.DefaultInformationConfig()
+	station := &model.Silo{
+		Professions: []model.Profession{{
+			ID: 1, Name: "IT",
+			Beliefs: []model.FactBelief{{FactID: "Judicial_1", B: 0.90, Matured: true}},
+		}},
+	}
+	for i := 0; i < 5; i++ {
+		station.Residents = append(station.Residents, model.Resident{
+			ID: uint(i + 1), ProfessionID: 1, Profession: "IT", Alive: true, Influence: 0.5,
+		})
+	}
+
+	progress := buildResidentAcceptance(station, cfg)
+	if len(progress.Facts) != 1 {
+		t.Fatalf("matured department fact not surfaced to the resident layer: %+v", progress.Facts)
+	}
+	fact := progress.Facts[0]
+	if fact.Published {
+		t.Fatalf("fixture fact should not be published: %+v", fact)
+	}
+	if fact.Holders != 0 || fact.Accepted != 0 {
+		t.Fatalf("residents should start unheard before the edge runs: %+v", fact)
+	}
+	// 部门 B=0.90 → 目标 0.81 截到 0.80；从 0 收敛到 0.75 约需 22 个月。
+	if fact.MonthsLeft <= 0 {
+		t.Fatalf("department→resident path should project a countdown, got %+v", fact)
+	}
+}
+
 // TestResidentAcceptanceWarnsBeforeDrop 锁定「跌破阈值要提前可见」：
 // 刚好压线的事实必须标记 AtRisk 并给出后果说明，而不是静默归零。
 func TestResidentAcceptanceWarnsBeforeDrop(t *testing.T) {
