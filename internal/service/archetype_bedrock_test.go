@@ -1026,6 +1026,14 @@ func TestBedrockInformationLinePlayable(t *testing.T) {
 	if silentUses < 3 {
 		t.Fatalf("route must actually use the silent probe on bedrock, used %d times", silentUses)
 	}
+	// §7.3 观测项必须真实发生：-1 表示全程未触发，属阈值脱离真实玩法。
+	// 与 rift 档同级处理——不再把「没观测到」静默当成通过。
+	if firstCooldownMonth < 0 {
+		t.Fatal("T1-3 relation cooldown never triggered on the bedrock information line (-1 = never)")
+	}
+	if firstContactMonth < 0 {
+		t.Fatal("T3-2 contact watch never triggered on the bedrock information line (-1 = never)")
+	}
 	for _, key := range []string{
 		"player_actions:receiver_verify_accompany",
 		"special:replication_progress",
