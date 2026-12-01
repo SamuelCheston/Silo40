@@ -18,15 +18,10 @@ defineEvent({
       if (!(sh && sh.trigger_count >= 40)) { // initial calibration, TODO(balance)
         return false;
       }
-      // 20 分册 §4.5：只要有部门处在 T1-3 关系冷却，抄本就传不动，
-      // 由 copies_stall_at_one_floor 变体接管（两节点互斥）。
-      var cm = ctx.countermeasure || {};
-      var rel = cm.relation_cooldown || {};
-      for (var dept in rel) {
-        if (rel[dept] > 0) {
-          return false;
-        }
-      }
+      // 20 分册 §4.5 修订 (2026-12-02)：抄本先进入公共生活。T1-3 关系冷却
+      // 常驻后，"任何部门冷却即不点火"会让正常版永远不出现；改为正常版只看
+      // 起草/分享门槛与叛乱上限，冷却造成的停层由 copies_stall_at_one_floor
+      // 在正常版之后续写（先后关系，不再互斥）。
       return (ctx.silo_metrics.rebellion || 0) <= 0.5; // initial calibration, TODO(balance)
     },
     apply: function(ctx) {

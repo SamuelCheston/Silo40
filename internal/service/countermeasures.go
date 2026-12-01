@@ -21,19 +21,27 @@ func (s *GameService) runCountermeasureMonth(silo *model.Silo) ([]string, []mode
 	if agent == nil {
 		agent = s.agent
 	}
+	// 引擎只对 T3-2/T2-4 产出信号；T1-3 与 T3-1b 是纯状态变化，服务层
+	// 用前后快照识别"本月新开的窗口/新绑定的节点"，只补叙事，不重算状态。
+	beforeRelation := make(map[string]int, len(silo.Countermeasure.RelationCooldown))
+	for dept, months := range silo.Countermeasure.RelationCooldown {
+		beforeRelation[dept] = months
+	}
+	beforeQueryBound := silo.Countermeasure.IdentityQueryBound
+	beforeArchiveBound := silo.Countermeasure.ArchiveReviewBound
+
 	signals := engine.AdvanceCountermeasures(silo, agent, engine.CountermeasureTriggers{
 		IdentityQuery: s.countermeasureEventFired(silo.ID, "special:identity_query_local"),
 		ArchiveReview: s.countermeasureEventFired(silo.ID, "special:archive_review_opened"),
 	})
-	if len(signals) == 0 {
-		return nil, nil
-	}
 
 	logs := make([]string, 0, len(signals))
 	stories := make([]model.StoryEvent, 0, len(signals))
+	contactDepts := map[string]bool{}
 	for _, signal := range signals {
 		switch signal.Kind {
 		case engine.CounterSignalContact:
+			contactDepts[signal.Dept] = true
 			logs = append(logs, fmt.Sprintf("[Countermeasure] %d-%02d T3-2 部门=%s 联系人调离/问话，关系下降且接触收紧",
 				silo.CurrentYear, silo.CurrentMonth, signal.Dept))
 			stories = append(stories, s.countermeasureStory(silo, "contact:"+signal.Dept, "夜班调动",
@@ -44,6 +52,38 @@ func (s *GameService) runCountermeasureMonth(silo *model.Silo) ([]string, []mode
 			stories = append(stories, s.countermeasureStory(silo, "guarantee", "中间人的措辞",
 				"中间人回来时话少了很多。他转述的条款听上去比你们递过去的更含糊。"))
 		}
+	}
+
+	// T1-3 直接故事：本月新授予的关系冷却窗口。与 T3-2 同月同部门时，
+	// 联系人调离是更强、更具体的可见事实，只保留后者，避免重复叙事。
+	for _, profession := range silo.Professions {
+		after := silo.Countermeasure.RelationCooldown[profession.Name]
+		before := beforeRelation[profession.Name]
+		if after <= 0 || after <= before || contactDepts[profession.Name] {
+			continue
+		}
+		logs = append(logs, fmt.Sprintf("[Countermeasure] %d-%02d T1-3 部门=%s 泄漏说法已站住，关系推进进入 %d 月冷却",
+			silo.CurrentYear, silo.CurrentMonth, profession.Name, after))
+		stories = append(stories, s.countermeasureStory(silo, "relation:"+profession.Name, "往来变慢",
+			profession.Name+" 的门照常开，但经办的人每次回话都比上次晚一点。同一条说法在这里已经能自己站住，不需要再从外面补一遍。"))
+	}
+
+	// T3-1b 直接故事：身份线节点首次把地点/职务动作绑住的那个月。
+	if silo.Countermeasure.IdentityQueryBound && !beforeQueryBound {
+		logs = append(logs, fmt.Sprintf("[Countermeasure] %d-%02d T3-1b 身份复核：地点类动作灰置 %d 月",
+			silo.CurrentYear, silo.CurrentMonth, silo.Countermeasure.LocationLockMonths))
+		stories = append(stories, s.countermeasureStory(silo, "identity:location", "旧门禁",
+			"地点用途复核的通知贴出来了：这一批门禁要按新口径重登记，旧卡刷不开，办完之前只能走侧门。"))
+	}
+	if silo.Countermeasure.ArchiveReviewBound && !beforeArchiveBound {
+		logs = append(logs, fmt.Sprintf("[Countermeasure] %d-%02d T3-1b 档案复查：职务类动作灰置 %d 月",
+			silo.CurrentYear, silo.CurrentMonth, silo.Countermeasure.ProfessionLockMonths))
+		stories = append(stories, s.countermeasureStory(silo, "identity:profession", "职务复核",
+			"职务口径的复查排上了名单：这阵子经办人只按名单办事，名单外的预约一律往后排。"))
+	}
+
+	if len(logs) == 0 {
+		return nil, nil
 	}
 	return logs, stories
 }

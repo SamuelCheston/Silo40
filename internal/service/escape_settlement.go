@@ -307,6 +307,9 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 			group.DepartedMonth = silo.CurrentMonth
 		}
 	}
+	if note := s.carrySpilloverWithEscapeGroup(silo, departed); note != "" {
+		settle.Notes = append(settle.Notes, note)
+	}
 	settle.Survivors = survivors
 	settle.Surviving = group.Surviving
 	settle.Fragile = fragile
@@ -315,6 +318,56 @@ func (s *GameService) settleEscapeDeparture(silo *model.Silo, event *engine.Game
 		"[EscapeSettlement] 容量=%d 出发=%d 幸存=%d 存续=%v 脆弱=%v 立场(市长/IT)=%s/%s 备注=%v",
 		settle.Capacity, departed, survivors, settle.Surviving, fragile, mayorStance, itStance, settle.Notes))
 	return settle
+}
+
+// carrySpilloverWithEscapeGroup 实体交接与出发结算的顺带携带 (16 §2.3，G7)。
+//
+// 已经建立的实体交接信道意味着包裹可以由人物理带走：群体出发时不再把包裹
+// 留在空堡里，而是随群体离开。这里只记录：包裹质量、携带事实、一次信道使用
+// 与组织侧暴露；不追加 World.OutboundSignals，也不消耗可靠度抽样——逃出者
+// 带走的材料首先归《越岭》幸存事实，要计入外溢触达必须有显式再传递动作，
+// 不能自动双算。零值 (无包裹/无实体信道/无人出发) 逐位不变。
+func (s *GameService) carrySpilloverWithEscapeGroup(silo *model.Silo, departed int) string {
+	if silo == nil || departed <= 0 {
+		return ""
+	}
+	prep := &silo.SpilloverPrep
+	if prep.PackageQuality <= 0 {
+		return ""
+	}
+	idx := -1
+	for i := range prep.Channels {
+		channel := &prep.Channels[i]
+		if channel.Kind == model.SpilloverChannelPhysicalHandoff && !channel.Broken {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return ""
+	}
+	channel := &prep.Channels[idx]
+	carried := clampUnit(prep.PackageQuality * spilloverCapacityPhysical)
+	arriving := clampUnit(carried * spilloverTransitSurvivalPhysical)
+
+	// 一次实体交接使用：包裹随人离开，留下组织侧痕迹；实体携带不产生网络
+	// 流量 (1 号反谍轨道增量恒为 0，与投递侧同一口径)。
+	channel.Uses++
+	engine.AddEscapeOrgSuspicion(silo, spilloverUseSuspicionPhysical)
+	if s.world != nil && s.world.Silo1.Alive {
+		s.world.Silo1.Exposure = clampSilo1Unit(s.world.Silo1.Exposure + spilloverUseSilo1ExposurePhysical)
+	}
+	due := engine.AdvanceTime(engine.GameTime{Year: silo.CurrentYear, Month: silo.CurrentMonth}, spilloverTransitPhysical)
+	prep.Deliveries = append(prep.Deliveries, model.SpilloverDelivery{
+		Kind: model.SpilloverChannelPhysicalHandoff, TargetSilo: channel.TargetSilo,
+		Year: silo.CurrentYear, Month: silo.CurrentMonth,
+		ArriveYear: due.Year, ArriveMonth: due.Month,
+		Quality: arriving, Delivered: true, // 群体亲手带走，不抽可靠度
+	})
+
+	silo.EscapedGroup.CarriedPackage = arriving
+	prep.PackageQuality = 0 // 包裹已随群体离开，堡内不再持有
+	return fmt.Sprintf("实体交接：包裹随逃出群体带走 (质量 %.2f，不留堡内，不计外溢触达)", arriving)
 }
 
 func clampUnit(v float64) float64 {

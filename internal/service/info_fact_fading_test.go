@@ -91,7 +91,7 @@ func TestInfoFactFadingRequiresMaturedBelowFloor(t *testing.T) {
 // TestInfoFactFadingFiresInRealPlay 用固定种子跑真实一局：开局一次探查打开分享
 // 阶段，随后把同一条事实连续喂给 Mayor 十二次（同源转述边际递减，约十次才把
 // B 推过「覆盖地板 + 30 月淡忘」的成熟线），之后完全停手。事实先成熟、再以
-// 0.005/月 自行淡忘跌破 0.30，淡忘预警必须在 125-01 时间门后点亮。全程只做
+// 0.005/月 自行淡忘跌破 0.35 预警线，淡忘预警必须在 125-01 时间门后点亮。全程只做
 // 真实动作与月度推进，不白盒写状态。
 func TestInfoFactFadingFiresInRealPlay(t *testing.T) {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "info-fact-fading.db"))
@@ -186,7 +186,9 @@ func TestInfoFactFadingFiresInRealPlay(t *testing.T) {
 	for i := range svc.silo.Professions {
 		prof := &svc.silo.Professions[i]
 		for _, belief := range prof.Beliefs {
-			if belief.Matured && belief.B > 0 && belief.B < engine.DefaultInformationConfig().QualRumor {
+			// 预警线取 0.35（事件内容阈值，TODO(balance)）：成熟事实跌破预警线
+			// 即点亮，绝对分享地板 0.30 是同一条事实更深一档，由冷却再次预警。
+			if belief.Matured && belief.B > 0 && belief.B < 0.35 {
 				fading = prof.Name + ":" + belief.FactID
 				break
 			}

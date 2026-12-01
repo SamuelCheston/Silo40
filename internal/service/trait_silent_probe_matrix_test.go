@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -165,18 +166,18 @@ func departmentAlertness(t *testing.T, svc *GameService, name string) float64 {
 }
 
 // TestSilentProbeInformationEndingMatrix locks §6.4 附加项：隐秘行事 × 每原型
-// ≥1 个《共证》通过组合。原型覆写钉档，从建档真实打到 INFORMATION 结局；策略
+// ≥2 个《共证》通过组合 (G3 余量)。原型覆写钉档，从建档真实打到 INFORMATION 结局；策略
 // 是参考路线（TestInformationEndingPlayableFromNewGame）的原型适配版：
 //   - 开局与加深确信用无声探查（免怀疑的跨域取材），流通/核验/发布照旧；
 //   - 发布尊重 2 个月冷却（内容事件 canTrigger 的真实守卫）；
 //   - 全部门各 3 个健康槽位落齐后停手等待渗透成熟（淡忘未启用，渗透是纯
 //     时间门），把动作痕迹压到最低。
 //
-// 组合实测（种子/职业/原型/结算月，第 5 批反制落地重调后）：
-//   - 2401 / Judicial / bedrock（磐石）→ 129-05（IT 反击怀疑压力最大，靠提速跑赢）
-//   - 2404 / Judicial / famine（荒年）→ 129-09
-//   - 2424 / Judicial / rift（裂隙）→ 129-09（裂隙叛乱放大轴下只有部分种子可赢，
-//     见报告：秩序波动轴是裂隙档的卡点）
+// 组合实测（种子/职业/原型，第 5 批反制落地重调后；每原型固定两枚种子）：
+//   - bedrock（磐石）：2401、2402
+//   - famine（荒年）：2404、2405
+//   - rift（裂隙）：2424、2425（裂隙叛乱放大轴下只有部分种子可赢，
+//     见报告：秩序波动轴是裂隙档的卡点；两枚种子都必须在 130-01 前结算）
 //
 // 流通循环已移植参考路线同套门（成本门/维护优先/半成品续播/日历播种截止），
 // 结算月较反制前基线整体后移 ≈1-2 年，全部仍在 130-01 地平线内。
@@ -186,17 +187,55 @@ func TestSilentProbeInformationEndingMatrix(t *testing.T) {
 		seed      int64
 	}{
 		{engine.ArchetypeBedrock, 2401},
+		{engine.ArchetypeBedrock, 2402},
 		{engine.ArchetypeFamine, 2404},
+		{engine.ArchetypeFamine, 2405},
 		{engine.ArchetypeRift, 2424},
+		{engine.ArchetypeRift, 2425},
 	}
 	for _, tc := range cases {
-		t.Run(tc.archetype, func(t *testing.T) {
-			runSilentProbeInformationRoute(t, tc.archetype, tc.seed)
+		t.Run(fmt.Sprintf("%s/%d", tc.archetype, tc.seed), func(t *testing.T) {
+			_ = runSilentProbeInformationRoute(t, tc.archetype, tc.seed)
 		})
 	}
 }
 
-func runSilentProbeInformationRoute(t *testing.T, archetype string, seed int64) {
+// informationRouteSnapshot 是《共证》路线同种子双跑对照用的确定性快照。
+// 只收仿真状态，不含持久层墙钟字段 (created_at/updated_at)；同种子双跑必须
+// reflect.DeepEqual 逐字段一致。
+type informationRouteSnapshot struct {
+	Year, Month  int
+	Selected     string
+	Excluded     map[string]string
+	Suspicion    float64
+	SilentUses   int
+	Rebellion    float64
+	AgentBeliefs map[string]float64
+	DeptBeliefs  map[string]informationBeliefSnapshot
+	Known        []string
+	Verified     []string
+	Public       []string
+	Resources    map[string]float64
+	Counterm     model.CountermeasureState
+}
+
+type informationBeliefSnapshot struct {
+	B         float64
+	Matured   bool
+	PermCount int
+}
+
+// TestSilentProbeInformationRouteDeterministic G3 收尾：固定种子同路线双跑，
+// 比对结局、部门/玩家信念、公开与核验证据、资源、反制账本与结算月完全一致。
+func TestSilentProbeInformationRouteDeterministic(t *testing.T) {
+	a := runSilentProbeInformationRoute(t, engine.ArchetypeRift, 2424)
+	b := runSilentProbeInformationRoute(t, engine.ArchetypeRift, 2424)
+	if !reflect.DeepEqual(a, b) {
+		t.Fatalf("same-seed double run diverged:\nA=%+v\nB=%+v", a, b)
+	}
+}
+
+func runSilentProbeInformationRoute(t *testing.T, archetype string, seed int64) informationRouteSnapshot {
 	svc := newGatedService(t, filepath.Join(t.TempDir(), "silent-information.db"))
 	req := threeSiloRequest(seed)
 	req.Profession = "Judicial"
@@ -622,4 +661,46 @@ func runSilentProbeInformationRoute(t *testing.T, archetype string, seed int64) 
 	if outcome, err := svc.ExecuteAction(model.AgentAction{Type: model.ActionGatherInfo, TargetDept: "Mayor"}); err == nil {
 		t.Fatalf("terminal INFORMATION state accepted another action: %+v", outcome.Result)
 	}
+
+	snap := informationRouteSnapshot{
+		Year:         svc.silo.CurrentYear,
+		Month:        svc.silo.CurrentMonth,
+		Selected:     svc.silo.VictoryStatus.Decision.Selected,
+		Excluded:     map[string]string{},
+		Suspicion:    svc.agent.SuspicionLevel,
+		SilentUses:   silentUses,
+		Rebellion:    svc.silo.Rebellion,
+		AgentBeliefs: map[string]float64{},
+		DeptBeliefs:  map[string]informationBeliefSnapshot{},
+		Known:        append([]string(nil), svc.agent.KnownFragments...),
+		Verified:     append([]string(nil), svc.silo.VerifiedEvidence...),
+		Public:       []string{},
+		Resources:    map[string]float64{},
+		Counterm:     svc.silo.Countermeasure,
+	}
+	sort.Strings(snap.Known)
+	sort.Strings(snap.Verified)
+	for key, reason := range svc.silo.VictoryStatus.Decision.Excluded {
+		snap.Excluded[key] = reason
+	}
+	for i := range svc.agent.Beliefs {
+		snap.AgentBeliefs[svc.agent.Beliefs[i].FactID] = svc.agent.Beliefs[i].B
+	}
+	for i := range svc.silo.Professions {
+		dept := &svc.silo.Professions[i]
+		for _, belief := range dept.Beliefs {
+			snap.DeptBeliefs[dept.Name+"/"+belief.FactID] = informationBeliefSnapshot{
+				B: belief.B, Matured: belief.Matured, PermCount: belief.PermeationCounter,
+			}
+		}
+	}
+	for _, record := range svc.silo.PublicEvidence {
+		snap.Public = append(snap.Public, fmt.Sprintf("%s:%.4f:%.4f:%d-%02d",
+			record.FactID, record.Provenance, record.Coverage, record.Year, record.Month))
+	}
+	sort.Strings(snap.Public)
+	for _, resource := range svc.silo.Resources {
+		snap.Resources[resource.Type] = resource.Amount
+	}
+	return snap
 }
