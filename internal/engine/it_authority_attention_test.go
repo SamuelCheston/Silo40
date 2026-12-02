@@ -84,3 +84,32 @@ func TestCounterInvestigateGainDecaysWithStaleAttention(t *testing.T) {
 		t.Fatalf("stale gain = %.4f, want %.4f", staleAgent.SuspicionLevel, want)
 	}
 }
+
+func TestCounterInvestigateGainDecaysWithRepeat(t *testing.T) {
+	e := &GameEngine{}
+	silo := &model.Silo{
+		CurrentYear: 122, CurrentMonth: 1,
+		ItAuthority: model.ItAuthorityState{LastThreatActivityMonth: 122*12 + 1},
+	}
+	agent := &model.Agent{}
+	var gains []float64
+	prev := agent.SuspicionLevel
+	for i := 0; i < 3; i++ {
+		e.executeItAction(silo, agent, ItAction{ID: "counter_investigate_player"})
+		gains = append(gains, agent.SuspicionLevel-prev)
+		prev = agent.SuspicionLevel
+	}
+	if math.Abs(gains[0]-0.08) > 1e-9 {
+		t.Fatalf("first gain = %.4f, want full 0.08", gains[0])
+	}
+	if !(gains[1] < gains[0] && gains[2] < gains[1]) {
+		t.Fatalf("gains must strictly decay: %v", gains)
+	}
+	if agent.PlayerInvestigationCount != 3 {
+		t.Fatalf("investigation count = %d, want 3", agent.PlayerInvestigationCount)
+	}
+	// 三次合计必须明显低于固定 +0.08 的线性累积。
+	if agent.SuspicionLevel >= 0.24-1e-9 {
+		t.Fatalf("repeated total = %.4f, want below 3*0.08", agent.SuspicionLevel)
+	}
+}

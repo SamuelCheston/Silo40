@@ -158,6 +158,23 @@ const (
 	threatAttentionStaleFactor = 0.45
 )
 
+// 同一目标被反复反调查的边际递减 (TODO(balance))：第 n 次的怀疑增量乘
+// repeatK/(repeatK+n-1)。n=1 仍是全额 0.08（早期静默照常有风险），之后
+// 按调和衰减，累积 ≈ repeatK·ln(n) —— 长局次线性，不会像固定 +0.08 那样
+// 线性爬升。与注意力系数相乘：越陈旧、被调查得越多，边际收益越低。
+const (
+	counterInvestigateBaseGain = 0.08
+	counterInvestigateRepeatK  = 50.0
+)
+
+// counterInvestigateRepeatFactor 返回第 n 次反调查的边际系数 (0,1]。
+func counterInvestigateRepeatFactor(n int) float64 {
+	if n < 1 {
+		n = 1
+	}
+	return counterInvestigateRepeatK / (counterInvestigateRepeatK + float64(n-1))
+}
+
 func absoluteMonth(silo *model.Silo) int {
 	if silo == nil {
 		return 0
@@ -345,8 +362,13 @@ func (e *GameEngine) executeItAction(silo *model.Silo, agent *model.Agent, actio
 	switch action.ID {
 	case "counter_investigate_player":
 		if agent != nil {
-			// 同一份旧证据反复调查的边际收益随注意力衰减，而不是每轮固定 +0.08。
-			agent.SuspicionLevel = math.Max(0, agent.SuspicionLevel+0.08*threatAttentionFactor(silo))
+			// 同一份旧证据反复调查的边际收益递减：第 n 次乘 repeatFactor，
+			// 再乘注意力陈旧系数；n=1 仍为全额 0.08。
+			agent.PlayerInvestigationCount++
+			gain := counterInvestigateBaseGain *
+				threatAttentionFactor(silo) *
+				counterInvestigateRepeatFactor(agent.PlayerInvestigationCount)
+			agent.SuspicionLevel = math.Max(0, agent.SuspicionLevel+gain)
 		}
 	case "counter_seize_materials":
 		for i := range silo.Professions {

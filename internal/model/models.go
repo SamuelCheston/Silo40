@@ -119,6 +119,9 @@ type Agent struct {
 	ActionPoints    float64  `gorm:"default:0.0" json:"action_points"`        // 行动点数 (AP)
 	PropagandaLevel float64  `gorm:"default:0.0" json:"propaganda_level"`     // 宣传力度
 	SuspicionLevel  float64  `gorm:"default:0.0" json:"suspicion_level"`      // 怀疑度指数
+	// PlayerInvestigationCount 同一目标 (玩家) 被 IT 反调查的累计次数。
+	// 用于让反复调查同一份旧证据的边际怀疑收益递减；旧档零值 = 首次调查。
+	PlayerInvestigationCount int `gorm:"default:0" json:"player_investigation_count,omitempty"`
 	// SuspicionWarningBand 已发出的怀疑度预警档位 (70/85/95，零值=未预警)。
 	// 只用于月度预警去重，不参与任何判定；旧档零值语义不变。
 	SuspicionWarningBand int `gorm:"default:0" json:"suspicion_warning_band,omitempty"`
