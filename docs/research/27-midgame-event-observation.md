@@ -366,9 +366,11 @@ B 持续下滑，账本按局去重计“一局几个事件”。一局平均中
 
 ### 12.7 分享的延迟排期样本
 
+**裁决：应该有延迟反应。** 分享是把事实交到别人手里，世界至少要给出一次可感知的延迟回声；否则玩家只看到“即时数值变化 + 沉默”，无法判断这条信息被谁接住、又变成了什么。即时反馈仍由现有 `actor_metric_delta` / `profession_belief_absorb` / `cohort_ideology_delta_all` / `faction_rumor_piggyback` 负责，延迟反馈由下面的回声链负责。**最小补丁已随 L2 实现（2026-12-02），不是待实现项**；若后续需要更强反馈，应加叙事节点，不要把回声写成全局 panic（原因见下）。
+
 内容侧确认：`action_share_info` 原先只产出即时效果（`actor_metric_delta` / `profession_belief_absorb` / `cohort_ideology_delta_all` / `faction_rumor_piggyback`），所有挂在 `eventTriggered("player_action","action_share_info")` 的事件都没有 `schedule_event`，所以“分享之后世界怎么反应”没有延迟链。已补一个真实样本，不是测试夹具：
 
-- `share_echo_rule`：监听分享完成键，只在最近一次分享后的 2 个月窗口内排期（`scheduleEvent("share_echo_settles", 2)`），`REPEATABLE`、6 个月冷却。
-- `share_echo_settles`：scheduled-only 结算节点，`canTrigger` 恒 false，延迟到期后只应用 `dept_tension +0.005`（`TODO(balance)`）；走廊里的说法被换了个人讲，世界留下轻微但真实的回声。
+- `share_echo_rule`：监听分享完成键 `player_action:action_share_info`，只在最近一次分享后的 2 个月窗口内排期（`scheduleEvent("share_echo_settles", 2)`），`REPEATABLE`、6 个月冷却。
+- `share_echo_settles`：scheduled-only 结算节点，`canTrigger` 恒 false，延迟到期后只应用 `dept_tension +0.005`（`TODO(balance)`）；走廊里的说法被换了个人讲，世界留下轻微但真实的回声。**预期回响窗口：分享后 2 个月。**
 - 校准（2026-12-02 全量门槛）：初版另加全员 `panic_value +0.002`，但 `OrderPressure = 0.6*rebellion + 0.4*panicMean`，一次开场分享的回声就能把 DEATH 物理线的一号通牒提前，REBELLION 2402 的窗口门也随之漂移。回声是感知/社交事件，只结算部门层观感；`dept_tension` 每月由关系重算、不累积，不写全局恐慌/叛乱。验收路线的断言未改。
 - 回归：`TestShareSchedulesDelayedEcho` 用真实 `Gather → Share → PassTime(4)` 驱动，断言规则节点与 scheduled-only 节点都点火；`TestRebellionLinePlayableFromNewGame`、`TestDeathPhysicalStrikePlayableFromNewGame` 在移除 `panic` 后恢复通过（2402 与 2103 均按原断言结算）。
