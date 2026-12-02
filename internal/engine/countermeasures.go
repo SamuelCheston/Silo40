@@ -175,11 +175,3 @@ func ContactUnderWatch(silo *model.Silo, dept string) bool {
 	}
 	return silo.Countermeasure.ContactWatch[dept] > 0
 }
-
-// RelationCooling 报告该部门的关系增长是否仍在 T1-3 冷却期。
-func RelationCooling(silo *model.Silo, dept string) bool {
-	if silo == nil || dept == "" {
-		return false
-	}
-	return silo.Countermeasure.RelationCooldown[dept] > 0
-}

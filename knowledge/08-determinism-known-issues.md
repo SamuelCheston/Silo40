@@ -59,16 +59,30 @@ Silo 18 正典节点、action gate 求值和情报观察不消耗 RNG。Agent �
 
 - 种子 7–12，随机驻地（2–17）+ Silo 1 + Silo 18，全 service 路径；按旧机制
   fixture 不加载生产 action gate。
-- 构建版本 `c87a34e`（其后仅引用面文档提交，行为中性）；harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
-  第 100 月存读档分支保留，但当前 6 种子均于 37–38 月以 RESET 失败结局终结，
-  该分支未被到达。
+- 构建版本 `877db83`（2026-12-02 重建；该合并已移除 Y130 终局锚点，见
+  [ADR-0022](adr/0022-no-duration-window-settle-on-terminal-event.md)；
+  `c3b9225`（L3 产品壳）与 `dd2adb0`（L2 内容）上复跑同 harness 均逐字节一致，
+  SHA 未变——这两个合并都不改变 parity 轨迹）；
+  harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
+  第 100 月存读档分支保留，当前 6 种子全部跑到 harness 的 200 月上限，
+  记为 `NO_ENDING(max_months)`（这是 harness 防死循环护栏，不是游戏时长）。
 - 双跑逐字节一致。
-- SHA-256：`c63e0a57b9e374611f5b74ae267a8e3b24f18bfd5c6dd0c8b096d3df5de09cfe`。
+- SHA-256：`1aac499c1bd85da3adc6edb0dcbfe9ead784cd3dd7eb39c1a789525a950f6f48`。
 
 注意：parity 按旧机制 fixture 不加载生产 action gate。它证明当前服务路径的
-确定性，不证明生产行动树或结局分布已平衡。harness 固定策略不做 reset 反制，
-新基线 6 种子全部 RESET 失败是当前行为的确定性事实，不是分布验收；分布问题
-由结局平衡工作另行处理。
+确定性，不证明生产行动树或结局分布已平衡。锚点移除后固定策略不再自行收束，
+「撞 200 月护栏」是当前行为的确定性事实，不是分布验收；分布问题由结局平衡
+工作另行处理。
+
+比对模式（CI `acceptance` job 默认跑）：
+
+```bash
+SILO40_PARITY_COMPARE=1 go test ./internal/service \
+  -run '^TestParityHarnessCompare$' -count=1
+```
+
+与基线不一致时会打印 seed / 字段 / 期望 / 实际并失败；只有 `SILO40_PARITY_DUMP`
+的环境变量不再让基线"只导出不校验"。
 
 重建命令使用绝对输出路径：
 
