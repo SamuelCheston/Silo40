@@ -522,7 +522,55 @@ GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
 
 1. 移除锚点后**没有出现永不结束的沙盒**：无操作与零输入原型都在实测月数内自然收束。
 2. 自然收束是《断层》：没有外力时钟时，维生与叛乱的既有压力成为事实上的收束机制；它不是新写的窗口，也没有新增任何锚点。
-3. 代价是《无人裁决》失去新局来路、18 号链失去 N9 终章叙事、`EXCLUSIONIST` 失去默认来源；这三项已在 §11.4 与 ADR-0022 中如实登记，不通过补写新锚点掩盖。
+3. 代价是《无人裁决》失去新局来路、18 号链失去 N9 终章叙事、`EXCLUSIONIST` 失去旧的「1 号覆灭恒真」默认来源；前两项保持，第三项已用玩家主动的 `MAYOR_ALLY_BYPASS` 惯性路径补上（§11.5），不通过补写新锚点掩盖。
+
+## 12. L4 交接状态（2026-12-02）
+
+> 给后续会话的续接状态。代码已 rebase 到 `242c352`（L1+L2 合入后），整仓 `verify-all` 已通过。
+
+### 12.1 分支与提交
+
+- 分支：`feat/y130-legal-paths`（worktree `/tmp/silo40-y130b`）
+- 基点：`242c352`
+- 代码 tip：`c2d1142`；其下依次为 `dc74e07`（L4 历法口径）、`6929e34`（文档同步）、`2b29b47`（孤儿处置）、`85f6b16`（《深闭》来路）
+
+### 12.2 已验证什么
+
+- 整仓 `./scripts/verify-all.sh`（`GOFLAGS=-buildvcs=false`）：build 3s / vet 1s / service 1321.586s / **ACCEPTANCE PASSED**。
+- `internal/engine`、`internal/api` 全包通过。
+- 定向 service：`TestExclusionistReachableViaMayorBypass`、`TestPreFallEchoIsDeadContent`、`TestTimeLineUnreachableAfterAnchorRemoval`、`TestTimeLineContentLoads`、`TestTimeChainFires`、`TestPreFallChoicesEffects`。
+- `SILO40_DETERMINISM=1 go test ./internal/service -run '^TestDeterminismNewMonthlyBranches$' -count=1` 通过。
+- 存档升级/往返测试通过。
+
+### 12.3 TIME 为何仍不可达
+
+- 唯一还能置 `Silo1Destroyed` 的是 1 号全模拟本地 DEATH；其 `SafeguardRisk` 被黑箱封顶 0.95，玩家没有任何能损伤 1 号的通道，实测 1200 月内不发生。
+- `Silo1Destroyed` + `PreFallSnapshot` 的资格与仲裁语义保留，但可玩新局没有稳定来路；`TestTimeLineUnreachableAfterAnchorRemoval` 钉住这一点，不用 fixture 冒充可达。
+- 恢复条件见 §11.5：必须新增非日历的 1 号覆灭/失能事实来源，并走同一思潮闸、JS/Go 同口径、真实新局验收。
+
+### 12.4 EXCLUSIONIST 新来路复跑
+
+```bash
+GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
+  -run '^TestExclusionistReachableViaMayorBypass$' -count=1 -p 1 -v
+```
+
+动作链：`Gather(Mayor) → 3×BuildConnection(Mayor) → LEGITIMACY_SURVEY → MAYOR_ALLY_BYPASS`；6 月后 `mayor_bypass_drift` 点火，服务端写入 `Silo.PublicOrderVacuum`；封闭秩序仍主导时 JS/Go `victory_check` 请求一次统一加权仲裁。seed 4611 实测 122-12 结算，pool=`[EXCLUSIONIST]`。判据统一为 `public_order_vacuum + 人口加权 loyalty > pro_foreign`，不读日历。
+
+### 12.5 dead content 清单
+
+| 内容 | 状态 |
+| --- | --- |
+| `special:pre_fall_choice` | dead：trigger 只保留 `open_discourse_milestone`，无截止月/年份，`canTrigger` 恒 false |
+| `special:pre_fall_echo` | dead：`canTrigger` 恒 false，分支结算代码留档 |
+| `player_actions:pre_fall_loyalty_mobilization` / `pre_fall_open_inquiry` / `pre_fall_total_riot` | 定义保留但永不解锁（上游已 dead） |
+| `special:silo1_fallout` | **不是 dead**：仍随 1 号本地 DEATH 的 `silo1_destroyed` 偶发触发 |
+
+### 12.6 18 号链收在 N8
+
+- 链条为 N1–N8；N8 在 Y128M6 终止 18 号，约 200 人经隧道出逃 17 号，Shirly 封死隧道。
+- N8 文案补了一句「一号地堡的内乱没有等来引爆的终局——它仍在原处，只是不再有声音传下来」，把 N9 删除后的 1 号内乱线显式收为“未解”，不留悬空。
+- N9 / Donald 引爆不再存在；N7 的“绿地”线由 N8 的“离开地表”收束，不依赖 N9。
 
 ## 附录 A · 探针源码（临时，已删除，仅存档方法）
 
