@@ -214,7 +214,12 @@ func TestItCounterattacksOnlyUnderVisibleThreat(t *testing.T) {
 		}
 	}
 
-	silo.PublicEvidence = []model.PublicEvidenceRecord{{FactID: "Judicial_1", Provenance: 1, Coverage: 0.9}}
+	// 夹具登记时间取本堡当前日历 (applyPublicEvidenceWrites 同款)：反查触发
+	// 读"新近登记"路径后，零值时间戳等价于"登记于堡历起点"的旧账，不构成
+	// 可见威胁；本测试锁的语义是"可见威胁触发反击"，断言不变。
+	silo.PublicEvidence = []model.PublicEvidenceRecord{
+		{FactID: "Judicial_1", Provenance: 1, Coverage: 0.9, Year: silo.CurrentYear, Month: silo.CurrentMonth},
+	}
 	silo.ItAuthority.ROp = 80 // enough for two counter actions this month
 	suspicionBefore := agent.SuspicionLevel
 	e.RunITAuthorityMonthly(silo, agent)
