@@ -9,7 +9,8 @@ package service
 //
 // 可选落盘：SILO40_CLOCK_ANATOMY_OUT=<abs.json>。
 //
-// 矩阵固定 15 种子（2401–2415）× 4 策略 = 60 局（≥58）：
+// 矩阵 29 种子 × 4 策略 = 116 局（≥58）。种子集与 TestEscapeAcceptanceDump
+// 一致：2401–2430 除 2410（越岭线验收扫种子，便于跨卷对齐）：
 //   - idle：零输入；
 //   - click-v{0,1,2}：每月按 clickCardPriority 点满可用动作，互斥组按 variant
 //     轮换（复用 anchorSpikeClickMonth 的确定性策略，不引入新随机源）。
@@ -35,11 +36,19 @@ import (
 	"testing"
 )
 
-const (
-	clockAnatomySeedBase = int64(2401)
-	clockAnatomySeedRuns = 15
-	clockAnatomyMinRuns  = 58
+// clockAnatomySeeds 与 TestEscapeAcceptanceDump 的扫种子清单保持一致
+// （2401–2430 除 2410），避免两套矩阵各养一套种子。
+var clockAnatomySeeds = []int64{
+	2401,
+	2402, 2403, 2404, 2405, 2406, 2407, 2408, 2409,
+	2411, 2412, 2413, 2414, 2415, 2416, 2417, 2418,
+	2419, 2420, 2421, 2422, 2423, 2424, 2425, 2426,
+	2427, 2428, 2429, 2430,
+}
 
+const clockAnatomyMinRuns = 58
+
+const (
 	clockCauseQualification = "qualification"
 	clockCauseHardFact      = "hard_fact"
 	clockCauseTime          = "time"
@@ -64,21 +73,21 @@ type clockAnatomyGroupStat struct {
 }
 
 type clockAnatomyRecord struct {
-	Seed             int64                             `json:"seed"`
-	Strategy         string                            `json:"strategy"`
-	Archetype        string                            `json:"archetype"`
-	Censored         bool                              `json:"censored"`
-	SettlementMonth  int                               `json:"settlement_month"`
-	Ending           string                            `json:"ending,omitempty"`
-	Cause            string                            `json:"cause,omitempty"`
-	ContentFired     int                               `json:"content_fired"`
-	ContentTotal     int                               `json:"content_total"`
-	ContentByGroup   map[string]clockAnatomyGroupStat  `json:"content_by_group"`
-	LastContentMonth int                               `json:"last_content_month"`
-	IdleTailMonths   int                               `json:"idle_tail_months"`
-	APBudget         float64                           `json:"ap_budget,omitempty"`
-	APSpent          float64                           `json:"ap_spent,omitempty"`
-	APClosure        float64                           `json:"ap_closure,omitempty"`
+	Seed             int64                            `json:"seed"`
+	Strategy         string                           `json:"strategy"`
+	Archetype        string                           `json:"archetype"`
+	Censored         bool                             `json:"censored"`
+	SettlementMonth  int                              `json:"settlement_month"`
+	Ending           string                           `json:"ending,omitempty"`
+	Cause            string                           `json:"cause,omitempty"`
+	ContentFired     int                              `json:"content_fired"`
+	ContentTotal     int                              `json:"content_total"`
+	ContentByGroup   map[string]clockAnatomyGroupStat `json:"content_by_group"`
+	LastContentMonth int                              `json:"last_content_month"`
+	IdleTailMonths   int                              `json:"idle_tail_months"`
+	APBudget         float64                          `json:"ap_budget,omitempty"`
+	APSpent          float64                          `json:"ap_spent,omitempty"`
+	APClosure        float64                          `json:"ap_closure,omitempty"`
 }
 
 // clockAnatomyCause 把结算线归入三类诱因：资格达成 / 硬事实 / 时限。
@@ -214,8 +223,7 @@ func TestClockAnatomy(t *testing.T) {
 	}
 
 	var records []clockAnatomyRecord
-	for i := 0; i < clockAnatomySeedRuns; i++ {
-		seed := clockAnatomySeedBase + int64(i)
+	for _, seed := range clockAnatomySeeds {
 		for _, policy := range clockAnatomyPolicies {
 			records = append(records, clockAnatomyRunOne(t, seed, policy))
 		}
@@ -225,20 +233,20 @@ func TestClockAnatomy(t *testing.T) {
 	}
 
 	var (
-		settledMonths   []int
-		censoredSeeds   []int64
-		utilizations    []float64
-		idleTails       []int
-		apClosures      []float64
-		endingCounts    = map[string]int{}
-		causeCounts     = map[string]int{}
-		groupFired      = map[string]int{}
-		groupTotal      = map[string]int{}
-		contentFired    int
-		contentTotal    int
-		apBudget        float64
-		apSpent         float64
-		clickRuns       int
+		settledMonths []int
+		censoredSeeds []int64
+		utilizations  []float64
+		idleTails     []int
+		apClosures    []float64
+		endingCounts  = map[string]int{}
+		causeCounts   = map[string]int{}
+		groupFired    = map[string]int{}
+		groupTotal    = map[string]int{}
+		contentFired  int
+		contentTotal  int
+		apBudget      float64
+		apSpent       float64
+		clickRuns     int
 	)
 	for _, rec := range records {
 		if rec.Censored {
@@ -336,11 +344,4 @@ func TestClockAnatomy(t *testing.T) {
 		}
 		t.Logf("CLOCK DUMP %s (%d runs)", out, len(records))
 	}
-}
-
-func maxFloat(a, b float64) float64 {
-	if a > b {
-		return a
-	}
-	return b
 }
