@@ -10,8 +10,11 @@ import (
 	"silo40/internal/model"
 )
 
-// TestTimeLineContentLoads locks that the TIME batch (34-spec §2 "can write
-// today" list) loads from events/ with the deadline fallback field parsed.
+// TestTimeLineContentLoads locks that the TIME batch still loads from events/
+// after the 2026-12-02 Y130 anchor removal. pre_fall_choice is dead content:
+// it must no longer carry a calendar fallback deadline, while its archival
+// definitions (and the three response actions) remain loadable for a future
+// non-calendar TIME restoration.
 func TestTimeLineContentLoads(t *testing.T) {
 	svc := bootstrapRealContent(t)
 
@@ -28,8 +31,8 @@ func TestTimeLineContentLoads(t *testing.T) {
 		}
 	}
 	choice := defs["special:pre_fall_choice"]
-	if choice.DeadlineYear != 129 || choice.DeadlineMonth != 10 {
-		t.Fatalf("pre_fall_choice must carry the Y7M10 fallback deadline: %+v", choice)
+	if choice.DeadlineYear != 0 || choice.DeadlineMonth != 0 {
+		t.Fatalf("dead pre_fall_choice must not carry a calendar fallback deadline: %+v", choice)
 	}
 	for actionID, key := range map[string]string{
 		"PRE_FALL_LOYALTY_MOBILIZATION": "player_actions:pre_fall_loyalty_mobilization",
@@ -46,10 +49,10 @@ func TestTimeLineContentLoads(t *testing.T) {
 	}
 }
 
-// TestTimeChainFires drives the line end to end on the real bus wiring: open
-// discourse lights under pro-foreign departments, the pre-fall moment arrives
-// at the Y7 time point, and the deadline fallback force-raises it even when
-// the milestone never fired.
+// TestTimeChainFires drives the line on the real bus wiring after the anchor
+// removal: open discourse still lights under pro-foreign departments, but the
+// pre-fall moment is dead content and must not fire at Y7 nor be force-raised
+// by a calendar deadline. This locks the "no new written year window" rule.
 func TestTimeChainFires(t *testing.T) {
 	boot := bootstrapRealContent(t)
 	svc := chainTestService(
@@ -70,18 +73,18 @@ func TestTimeChainFires(t *testing.T) {
 	if !contentTriggered(svc, "special:open_discourse_milestone") {
 		t.Fatal("open_discourse_milestone did not fire under pro-foreign departments")
 	}
-	if !contentTriggered(svc, "special:pre_fall_choice") {
-		t.Fatal("pre_fall_choice did not follow at the Y7 time point")
+	if contentTriggered(svc, "special:pre_fall_choice") {
+		t.Fatal("dead pre_fall_choice must not fire at the old Y7 time point")
 	}
 
-	// Deadline fallback: no milestone ever fired, but Y7M10 force-raises the
-	// moment anyway (硬伤 #3).
+	// No calendar fallback: even past the old Y7M10 deadline, dead content
+	// must stay unlit.
 	svc2 := chainTestService(pickContentDef(t, boot, "special:pre_fall_choice"))
 	svc2.silo.CurrentYear, svc2.silo.CurrentMonth = 129, 11
 	svc2.queueSystemContentEvents("TEST")
 	svc2.drainQueuedEvents()
-	if !contentTriggered(svc2, "special:pre_fall_choice") {
-		t.Fatal("deadline fallback did not force-raise pre_fall_choice")
+	if contentTriggered(svc2, "special:pre_fall_choice") {
+		t.Fatal("dead pre_fall_choice must not be force-raised by a calendar deadline")
 	}
 }
 
@@ -456,13 +459,18 @@ func testTimeLineUnreachableAfterAnchorRemoval(t *testing.T, archetype string) {
 		t.Fatalf("route did not exercise its real maintenance levers: shares=%d rations=%d", shares, rations)
 	}
 
-	for _, key := range []string{
-		"special:open_discourse_milestone",
+	if !contentTriggered(svc, "special:open_discourse_milestone") {
+		t.Error("real TIME route did not produce special:open_discourse_milestone")
+	}
+	// 锚点移除后 pre_fall_choice/pre_fall_echo 已标为 dead content，不再有
+	// 任何可衔接的覆灭时刻；真实路线必须证明它们不会自行点火。
+	for _, dead := range []string{
 		"special:pre_fall_choice",
+		"special:pre_fall_echo",
 		"player_actions:pre_fall_open_inquiry",
 	} {
-		if !contentTriggered(svc, key) {
-			t.Errorf("real TIME route did not produce %s", key)
+		if contentTriggered(svc, dead) {
+			t.Errorf("dead pre-fall content must not fire, got %s", dead)
 		}
 	}
 	if svc.silo.Silo1Destroyed {

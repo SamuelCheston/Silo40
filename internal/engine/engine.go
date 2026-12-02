@@ -866,7 +866,39 @@ func (e *GameEngine) checkVictoryConditions(silo *model.Silo, agent *model.Agent
 			Type:        "REBELLION",
 			Description: "终局评估请求：叛乱达到顶点。高叛乱不等于《越岭》，须有实际逃离并存续的群体。",
 		}
+		return
 	}
+
+	// 7. 《深闭》自足入口：与 JS victory_check 同口径。玩家已放弃公开秩序
+	// 承接（public_order_vacuum 来自内容链事实），且人口加权封闭秩序仍主导。
+	if silo.PublicOrderVacuum && closedOrderDominant(silo) {
+		silo.VictoryStatus = &model.VictoryStatus{
+			IsWon:       true,
+			Type:        "EXCLUSIONIST",
+			Description: "终局评估请求：公开秩序无人承接，常态硬化已成事实。是否成立《深闭》须经统一资格与加权仲裁。",
+		}
+	}
+}
+
+// closedOrderDominant 与 service.exclusionistEligible / JS victory_check 的
+// 人口加权口径一致：loyalty/weight > pro_foreign/weight。这里不读
+// Silo1Destroyed（那是另一条资格来源，由仲裁侧统一处理）。
+func closedOrderDominant(silo *model.Silo) bool {
+	if silo == nil {
+		return false
+	}
+	var loyalty, proForeign, weight float64
+	for i := range silo.Cohorts {
+		cohort := &silo.Cohorts[i]
+		if cohort.Count <= 0 {
+			continue
+		}
+		w := float64(cohort.Count)
+		loyalty += clampUnit(cohort.Ideologies[model.IdeologyLoyalty]) * w
+		proForeign += clampUnit(cohort.Ideologies[model.IdeologyProForeign]) * w
+		weight += w
+	}
+	return weight > 0 && loyalty/weight > proForeign/weight
 }
 
 func getProfessionByID(silo *model.Silo, id uint) *model.Profession {

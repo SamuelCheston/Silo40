@@ -1,3 +1,5 @@
+// DEAD CONTENT (2026-12-02)：上游 pre_fall_choice 已 dead，本动作永远不解锁；
+// 保留为档案，等 TIME 恢复合法来路时再接线。
 defineEvent({
   id: "pre_fall_open_inquiry",
   title: "维持最低秩序，公开质询照常",

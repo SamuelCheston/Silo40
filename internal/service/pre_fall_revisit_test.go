@@ -6,9 +6,9 @@ import (
 	"silo40/internal/model"
 )
 
-// 抉择延迟回访验收（覆灭前夜批次）：三选一不是快照投影完就结束，
-// 三个月后按所选分支回来算账。时序硬墙（晚于 Y7M7 的选择追不进
-// Y8M1 结算）见 pre_fall_echo.js 注释，不为此放宽延迟。
+// 覆灭前夜批次现状（2026-12-02）：Y130 终局锚点移除后，pre_fall_choice /
+// pre_fall_echo 已标为 dead content。定义仍加载以便将来 TIME 恢复合法
+// 来路时重新接线，但任何真实/夹具完成键都不应再让它们点火。
 
 func TestPreFallEchoDefinitionLoads(t *testing.T) {
 	svc := bootstrapRealContent(t)
@@ -23,11 +23,15 @@ func TestPreFallEchoDefinitionLoads(t *testing.T) {
 	}
 }
 
-func TestPreFallEchoBranches(t *testing.T) {
+func TestPreFallEchoIsDeadContent(t *testing.T) {
 	boot := bootstrapRealContent(t)
 	defs := pickCharterRevisitDefs(t, boot, "special:pre_fall_echo")
 
-	newRun := func(actionID string) *GameService {
+	for _, actionID := range []string{
+		"PRE_FALL_LOYALTY_MOBILIZATION",
+		"PRE_FALL_OPEN_INQUIRY",
+		"PRE_FALL_TOTAL_RIOT",
+	} {
 		svc := chainTestService(defs...)
 		svc.silo.CurrentYear, svc.silo.CurrentMonth = 122, 2
 		svc.silo.Rebellion = 0.1
@@ -39,46 +43,20 @@ func TestPreFallEchoBranches(t *testing.T) {
 			{ID: 1, SiloID: svc.silo.ID, Level: 70, Zone: "Mid", Stability: 0.9},
 		}
 		seedChoiceCompletion(svc, actionID, 122, 2)
-		return svc
-	}
+		advanceSweepMonths(svc, 6)
 
-	// 忠诚动员：队列惯性继续凝成忠诚，叛乱再压一档。
-	loyal := newRun("PRE_FALL_LOYALTY_MOBILIZATION")
-	advanceSweepMonths(loyal, 3)
-	if !contentTriggered(loyal, "special:pre_fall_echo") {
-		t.Fatal("pre_fall_echo never fired on the loyalty branch")
-	}
-	if got := loyal.silo.Cohorts[0].Ideologies["loyalty"]; !charterRevisitAlmostEqual(got, 0.25) {
-		t.Fatalf("loyalty ideology = %v, want 0.25", got)
-	}
-	if !charterRevisitAlmostEqual(loyal.silo.Rebellion, 0.08) {
-		t.Fatalf("loyalty branch rebellion = %v, want 0.08", loyal.silo.Rebellion)
-	}
-
-	// 公开质询：为公共讨论担的风险继续到期。
-	inquiry := newRun("PRE_FALL_OPEN_INQUIRY")
-	advanceSweepMonths(inquiry, 3)
-	if !contentTriggered(inquiry, "special:pre_fall_echo") {
-		t.Fatal("pre_fall_echo never fired on the inquiry branch")
-	}
-	if !charterRevisitAlmostEqual(inquiry.silo.HistoryBurden, 0.13) {
-		t.Fatalf("inquiry branch history_burden = %v, want 0.13", inquiry.silo.HistoryBurden)
-	}
-
-	// 全面暴乱：维存损耗的第二期。
-	riot := newRun("PRE_FALL_TOTAL_RIOT")
-	advanceSweepMonths(riot, 3)
-	if !contentTriggered(riot, "special:pre_fall_echo") {
-		t.Fatal("pre_fall_echo never fired on the riot branch")
-	}
-	if got := riot.silo.Floors[0].Stability; !charterRevisitAlmostEqual(got, 0.85) {
-		t.Fatalf("riot branch floor stability = %v, want 0.85", got)
-	}
-
-	// 延迟纪律：两个月时不得提前回来。
-	early := newRun("PRE_FALL_OPEN_INQUIRY")
-	advanceSweepMonths(early, 2)
-	if contentTriggered(early, "special:pre_fall_echo") {
-		t.Fatal("pre_fall_echo fired before the 3-month delay")
+		if contentTriggered(svc, "special:pre_fall_echo") {
+			t.Fatalf("dead pre_fall_echo fired for %s", actionID)
+		}
+		// 分支效果也不得落地：dead content 必须完全惰性。
+		if got := svc.silo.Cohorts[0].Ideologies["loyalty"]; !charterRevisitAlmostEqual(got, 0.2) {
+			t.Fatalf("%s mutated loyalty to %v, want 0.2", actionID, got)
+		}
+		if !charterRevisitAlmostEqual(svc.silo.HistoryBurden, 0.1) {
+			t.Fatalf("%s mutated history_burden to %v, want 0.1", actionID, svc.silo.HistoryBurden)
+		}
+		if got := svc.silo.Floors[0].Stability; !charterRevisitAlmostEqual(got, 0.9) {
+			t.Fatalf("%s mutated floor stability to %v, want 0.9", actionID, got)
+		}
 	}
 }

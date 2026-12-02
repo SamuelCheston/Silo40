@@ -63,7 +63,7 @@ FreeCache 是进程内快照，不是跨重启保障。桌面关闭后应从 SQL
 
 professions/cohorts/factions/residents 在内存中使用堡内 ID；落库时对第 N 堡的主键与相关外键统一加 `(N-1)×10000`，读档减回。resources/floors 不需要偏移。这样避免不同堡子表主键冲突，也保持驻地 ID 1 的历史布局。
 
-事件历史与 ContentEventState 带 SiloID；Silo 18 的 `silo18_chain:N*` 状态防止节点读档重入。World.Silo1.Alive 与完整 Silo 1 的 DEATH 同步，N9 覆灭事实优先。
+事件历史与 ContentEventState 带 SiloID；Silo 18 的 `silo18_chain:N*` 状态防止节点读档重入。World.Silo1.Alive 与完整 Silo 1 的 DEATH 同步；Y130 锚点移除后不再有 N9 覆灭事实，世界事实只来自本地 DEATH（或旧双堡世界事实）。
 
 ## 6. Resume 校验与恢复范围
 

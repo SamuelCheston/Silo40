@@ -8,9 +8,11 @@ defineEvent({
   // key is consumed). Landing: the station drifts toward EXCLUSIONIST inertia.
   // Two beats: ① immediate — the public-order vacuum starts cooling the
   //   question now (history_burden −0.01, normalcy hardens from this moment);
-  //   ② delayed — mayor_bypass_drift (+6 months) echoes with a one-time
-  //   inertial settle (normalcy_hardens keeps firing on its own clock).
-  // No reroute back into this line; other endings stay reachable. Not a trap.
+  //   ② delayed — mayor_bypass_drift (+6 months) fires on the real content
+  //   chain; the service then requests one weighted EXCLUSIONIST evaluation if
+  //   the closed order still dominates (no calendar window).
+  // No reroute back into this line; other endings stay reachable. Not a trap:
+  // the request still goes through the normal qualification + weighted pool.
   player_action: {
     id: "MAYOR_ALLY_BYPASS",
     label: "绕过 Mayor",

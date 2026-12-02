@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 维持动作 | 既有行动与事件 | STATION_TRADE、职务行动、`grief_release_ritual`（危机后减压） | 抉择 T-A／T-C 的日常层：开放进入普通 Cohort、镇压来临时保住还能说话的人 | 资源、恐慌、楼层稳定度等既有杠杆 | 存续保持 |
 | `open_discourse_milestone` | special，REPEATABLE cd6 | `professionIdeologyGteCount("pro_foreign", 0.55, 2)` | 开放思潮取得公共表达的里程碑；读的是部门派生视图（cohort 真源的投影） | `history_burden +0.02`（sim 校准起点） | 开放计数 |
-| `pre_fall_choice` | 接触卡，ONCE，**兜底** | 门控：相对 Y7 起 + `event_completed open_discourse_milestone`；若事件链未唤起，至相对 Y7M10 强制拉起 | 抉择 T-E 三选一，各写一个完成键：**忠诚动员**／**全面暴乱**／**维持公开质询** | 见 §2 | 覆灭前快照的叙事投影 |
+| `pre_fall_choice` | ~~接触卡，ONCE，兜底~~ **dead content（2026-12-02）** | 已去掉写死年份/截止月，`canTrigger` 恒 false；不再参与流程，仅留档 | 三选一与回声代码保留为档案 | — | TIME 无稳定新局来路，接不上"覆灭前夕" |
 | ~~`silo1_destroyed_signal`~~ | 已移除（原 histories 结算触发器） | ~~覆灭锚点到达（Y8M1）~~ | 锚点已删除；不再有日历覆灭，也不再按点收局 | — | 见顶部更新说明 |
 
 ## 2. 覆灭前夕三选一的机制投影
@@ -36,13 +36,13 @@
 ## 4. 超时与失败结算
 
 - 本线没有独立超时：移除 Y130 锚点后也不存在替代时钟；终局只在覆灭事实/其他结算条件真实成立时发生。
-- 覆灭后不留内容窗口：仲裁紧随结算，本线在结算前必须完成全部节点；`pre_fall_choice` 因此设兜底强制拉起。
+- 覆灭后不留内容窗口：仲裁紧随结算，本线在结算前必须完成全部节点。Y130 锚点移除后 `pre_fall_choice` 已标 dead，不再有兜底强制拉起；未来若恢复 TIME，须先接上非日历的覆灭事实再恢复该抉择。
 - 失败不是"没等到"，而是"等到了但资格不合格"或"没等到（驻地先被处置）"。
 
 ## 5. 与结局判定的对接
 
 - 机制底座已实现：`victory_check` 对覆灭触发只**请求终局评估**；仲裁读取覆灭前夕快照与开放闸（纯种地堡绝对排除）。
-- `open_discourse_milestone` 与 `pre_fall_choice` 的完成键是快照判定的**叙事输入**：快照审计可引用这两个键作为开放建设的证据链。
+- `open_discourse_milestone` 仍是开放建设的叙事输入；`pre_fall_choice` 已 dead，不再作为快照证据链的一部分。快照审计只认引擎 `PreFallSnapshot` 与开放建设事实。
 
 ## 6. 能力缺口
 

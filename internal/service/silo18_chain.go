@@ -28,7 +28,7 @@ import (
 
 // silo18ChainNode 一个正典链条节点。节点按 Due 升序排列。
 type silo18ChainNode struct {
-	ID          string // N1..N9
+	ID          string // N1..N8
 	DueYear     int
 	DueMonth    int
 	Title       string
@@ -36,7 +36,8 @@ type silo18ChainNode struct {
 	Apply       func(s *GameService, silo18 *model.Silo, logs *[]string)
 }
 
-// silo18ChainNodes N1–N9 节点表 (设计 §2.2 映射表，错峰 >=3 月)。
+// silo18ChainNodes N1–N8 节点表 (设计 §2.2 映射表，错峰 >=3 月；N9 已随
+// Y130 终局锚点移除)。
 // 效果只投持久杠杆；对 40 号的耦合信号经跨堡队列投递 (事件见 events/special/)。
 var silo18ChainNodes = []silo18ChainNode{
 	{
@@ -148,7 +149,8 @@ var silo18ChainNodes = []silo18ChainNode{
 	{
 		ID: "N8", DueYear: 128, DueMonth: 6,
 		Title:       "18 号被终止",
-		Description: "暴乱之后，Thurman 以纳米虫终止 18 号；Lukas 死。约 200 人经隧道出逃 17 号，Shirly 封死了身后的隧道。",
+		Description: "暴乱之后，Thurman 以纳米虫终止 18 号；Lukas 死。约 200 人经隧道出逃 17 号，Shirly 封死了身后的隧道。" +
+			"一号地堡的内乱没有等来引爆的终局——它仍在原处，只是不再有声音传下来。",
 		Apply: func(s *GameService, silo18 *model.Silo, logs *[]string) {
 			killSilo18Named(silo18, "Lukas Kyle", logs)
 			silo18.TotalPopulation = 0
