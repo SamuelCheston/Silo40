@@ -7,7 +7,9 @@ package service
 //	SILO40_CLOCK_ANATOMY=1 GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
 //	  -run TestClockAnatomy -count=1 -p 1 -timeout 120m -v
 //
-// 可选落盘：SILO40_CLOCK_ANATOMY_OUT=<abs.json>。
+// 可选落盘：SILO40_CLOCK_ANATOMY_OUT=<abs.jsonl>。JSONL，每行一局，逐局
+// 追加；开跑时清空该文件，因此文件行数恒等于本次已完成的局数——即使被
+// -timeout 杀掉，已完成局仍可用于统计部分矩阵。
 //
 // 矩阵 29 种子 × 4 策略 = 116 局（≥58）。种子集与 TestEscapeAcceptanceDump
 // 一致：2401–2430 除 2410（越岭线验收扫种子，便于跨卷对齐）：
@@ -215,6 +217,36 @@ func clockAnatomyPercentileFloat(sorted []float64, p float64) float64 {
 	return sorted[rank]
 }
 
+func clockAnatomyOpenDump(t *testing.T) *os.File {
+	out := os.Getenv("SILO40_CLOCK_ANATOMY_OUT")
+	if out == "" {
+		return nil
+	}
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatalf("create clock anatomy dump %s: %v", out, err)
+	}
+	return f
+}
+
+// clockAnatomyAppendDump 每局跑完立即落一行 JSON 并 Sync：无缓冲直写，
+// 测试被 -timeout 杀掉时已写入的行不会丢。
+func clockAnatomyAppendDump(t *testing.T, f *os.File, rec clockAnatomyRecord) {
+	if f == nil {
+		return
+	}
+	line, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatalf("marshal clock anatomy record seed=%d strategy=%s: %v", rec.Seed, rec.Strategy, err)
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		t.Fatalf("write clock anatomy record seed=%d strategy=%s: %v", rec.Seed, rec.Strategy, err)
+	}
+	if err := f.Sync(); err != nil {
+		t.Fatalf("sync clock anatomy record seed=%d strategy=%s: %v", rec.Seed, rec.Strategy, err)
+	}
+}
+
 // TestClockAnatomy 只读矩阵：结算月分布、内容利用率、AP 闭合度、终局诱因。
 // 默认跳过；设置 SILO40_CLOCK_ANATOMY=1 运行。
 func TestClockAnatomy(t *testing.T) {
@@ -222,10 +254,19 @@ func TestClockAnatomy(t *testing.T) {
 		t.Skip("set SILO40_CLOCK_ANATOMY=1 to run the clock anatomy matrix")
 	}
 
+	outFile := clockAnatomyOpenDump(t)
+	defer func() {
+		if outFile != nil {
+			outFile.Close()
+		}
+	}()
+
 	var records []clockAnatomyRecord
 	for _, seed := range clockAnatomySeeds {
 		for _, policy := range clockAnatomyPolicies {
-			records = append(records, clockAnatomyRunOne(t, seed, policy))
+			rec := clockAnatomyRunOne(t, seed, policy)
+			records = append(records, rec)
+			clockAnatomyAppendDump(t, outFile, rec)
 		}
 	}
 	if len(records) < clockAnatomyMinRuns {
@@ -334,14 +375,7 @@ func TestClockAnatomy(t *testing.T) {
 		clickRuns, apSpent, apBudget,
 		100*apSpent/math.Max(apBudget, 1), 100*clockAnatomyPercentileFloat(apClosures, 50))
 
-	if out := os.Getenv("SILO40_CLOCK_ANATOMY_OUT"); out != "" {
-		data, err := json.MarshalIndent(records, "", "  ")
-		if err != nil {
-			t.Fatalf("marshal clock anatomy records: %v", err)
-		}
-		if err := os.WriteFile(out, data, 0o644); err != nil {
-			t.Fatalf("write clock anatomy dump: %v", err)
-		}
-		t.Logf("CLOCK DUMP %s (%d runs)", out, len(records))
+	if outFile != nil {
+		t.Logf("CLOCK DUMP %s (%d runs, jsonl)", outFile.Name(), len(records))
 	}
 }
