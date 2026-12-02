@@ -694,3 +694,70 @@ COVENANT contention   ending=PERSONAL_RULE settled=26 beats=88  # 决策集中�
 资源/淡忘/渗透/NPC/权威日化。若未来内容真的引入窗口内按天分配行动的选择，
 需重新裁决并另开任务，不在本次实现。
 
+## 13. 时钟解剖矩阵实测（2026-12-02，L4；判据 5）
+
+**口径**：`TestClockAnatomy`（`internal/service/clock_anatomy_test.go`，分支
+`lane/L4-clock-anatomy` = a828e05，基线 main dd2adb0 + L2 内容合入）。种子集与
+`TestEscapeAcceptanceDump` 一致：2401–2430 除 2410（29 种子）× 4 策略（idle /
+click-v0 / click-v1 / click-v2）= **116 局，全量跑完（35.8 分钟，非部分矩阵）**。
+click-* 复用 `anchorSpikeClickMonth` 确定性策略（互斥组按 variant 轮换）。censored
+= 跑满 `acceptanceMaxMonths=1200` 仍未结算。逐局数据：
+`/tmp/silo40-clock-anatomy-1202.jsonl`（116 行）。
+
+命令：
+
+```bash
+SILO40_CLOCK_ANATOMY=1 SILO40_CLOCK_ANATOMY_OUT=/tmp/silo40-clock-anatomy-1202.jsonl \
+  GOGC=50 GOMEMLIMIT=4GiB go test ./internal/service \
+  -run '^TestClockAnatomy$' -count=1 -p 1 -timeout 40m -v
+```
+
+### 13.1 总表
+
+| 策略 | 局数 | 结算 | censored | 结算月 P10/P50/P90 | min/max | 结局 |
+|---|---|---|---|---|---|---|
+| idle | 29 | 21 | **8** | 189 / 236 / 639 | 163 / 698 | 21× FRACTURE |
+| click-v0 | 29 | 29 | 0 | 12 / 12 / 12 | 12 / 12 | 27 EXCLUSIONIST, 2 PERSONAL_RULE |
+| click-v1 | 29 | 29 | 0 | 19 / 24 / 24 | 18 / 24 | 24 EXCLUSIONIST, 5 PERSONAL_RULE |
+| click-v2 | 29 | 29 | 0 | 19 / 24 / 24 | 18 / 24 | 25 EXCLUSIONIST, 4 PERSONAL_RULE |
+| **全体** | 116 | 108 | 8 | **12 / 24 / 236** | 12 / 698 | 76 EXCL, 21 FRACT, 11 P_RULE |
+
+### 13.2 终局诱因（判据 5 核心，锚点移除验证）
+
+```
+qualification(资格达成) = 87  75.0%
+hard_fact(硬失败事实)   = 21  18.1%
+time(时限, TIME)        =  0   0.0%   ← Y130 锚点移除生效：时限线已不可达
+```
+
+censored 8 局种子（全部 idle）：2401 2407 2409 2414 2419 2425 2426 2429。
+
+### 13.3 内容利用率（已触发定义 / 已加载定义，跨堡）
+
+- 全体 mean 24.0%，p50 24.8%；分策略：idle 24.3% / click-v0 17.6% /
+  click-v1 26.4% / click-v2 27.8%。
+- by source-group：rules 316/464=68.1%、histories 174/348=50.0%、
+  crisis 927/2088=44.4%、special 3470/14616=23.7%、
+  player_actions 1522/9164=16.6%（后者量大但单局极少触发）。
+- 空转月（结算月 − 最后内容点火月）：p50=0，p90=1，max=1，88% 为 0——
+  内容持续点亮到结局，不存在"内容烧完后的长空转尾巴"。
+
+### 13.4 AP 闭合度
+
+click 局 87 局合计 479.0 / 2,690,000.0 = **0.02%**（单局中位同为 0.02%）。
+ADR-0023 开发期玩家 AP=10000/月，此为**结构读数，非平衡结论**：当前动作
+消耗量级远小于月预算，闭合度读数在平衡改 AP 前不具备平衡含义。
+
+### 13.5 已知风险（如实登记，不回滚锚点移除）
+
+1. **8/29 idle 局在 1200 月护栏内永不结算**（约 28%）。这 8 局
+   `last_content_month=1200`：内容链仍在持续点火，但资格线永不达成、硬事实
+   也未发生——世界进入"内容仍活着、时钟死了"的稳态。SPEC §10 已知风险应
+   登记"部分 idle 种子无自然收束"；若需要 idle 局有保证结局，属内容侧/平衡侧
+   补法（L2/L5），不恢复 Y130 锚点。
+2. idle 结算的 21 局全部 FRACTURE（P90 达 639 月）：移除锚点后 idle 的自然
+   收束要么是迟到的硬事实，要么没有收束；"第 97 月 TIME"已不可达（13.2）。
+3. 点击策略把结局压缩到 12–24 月的 EXCLUSIONIST/PERSONAL_RULE 资格线：
+   资格线对"每月点满动作"极其敏感，属平衡侧观察（L5），本节只记录。
+
+
