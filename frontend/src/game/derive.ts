@@ -69,7 +69,8 @@ export function zhText(text: string): string {
     .replace(/\bB\s*值/g, '确信')
     .replace(/\bAP\b/g, '行动点')
     // 引擎少量文案仍写 "Silo 1"/"Silo 18"；展示层统一为中文堡名，不改引擎文本。
-    .replace(/\bSilo\s*(\d+)\b/g, '$1 号地堡');
+    .replace(/\bSilo\s*(\d+)\b/g, '$1 号地堡')
+    .replace(/\bSTATION\b/g, '驻地');
   // 历法：Year 122 Month 1 → 122 年 1 月。
   out = out
     .replace(/\bYear\s+(\d{1,4})\b/gi, '$1 年')
@@ -1163,8 +1164,8 @@ export interface StoryGroupItem {
 export function groupStories(stories: Raw[]): { silo: string; items: StoryGroupItem[] }[] {
   const bySilo = new Map<string, Map<string, StoryGroupItem>>();
   for (const story of stories || []) {
-    const silo = String(story?.silo_name || '本地');
-    const title = String(story?.title || '未命名事件');
+    const silo = zhText(String(story?.silo_name || '本地'));
+    const title = zhText(String(story?.title || '未命名事件'));
     const category = String(story?.category || '');
     if (!bySilo.has(silo)) bySilo.set(silo, new Map());
     const bucket = bySilo.get(silo)!;

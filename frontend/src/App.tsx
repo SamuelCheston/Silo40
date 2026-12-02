@@ -364,7 +364,7 @@ function App() {
           deltas: metricDeltas(before, after),
           stories: (outcome?.stories || []).map((s: Raw) => ({
             title: zhText(String(s?.title || '')),
-            silo: s?.silo_name ? String(s.silo_name) : undefined,
+            silo: s?.silo_name ? zhText(String(s.silo_name)) : undefined,
             category: s?.category ? String(s.category) : undefined,
             description: s?.description ? zhText(String(s.description)) : undefined,
           })),
