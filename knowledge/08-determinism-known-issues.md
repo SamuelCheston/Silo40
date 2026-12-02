@@ -61,8 +61,8 @@ Silo 18 正典节点、action gate 求值和情报观察不消耗 RNG。Agent �
   fixture 不加载生产 action gate。
 - 构建版本 `877db83`（2026-12-02 重建；该合并已移除 Y130 终局锚点，见
   [ADR-0022](adr/0022-no-duration-window-settle-on-terminal-event.md)；
-  `c3b9225`（L3 产品壳合入）上复跑同 harness 逐字节一致，SHA 未变——该合并的
-  后端改动是只读投影/归因展示，不改变 parity 轨迹）；
+  `c3b9225`（L3 产品壳）与 `dd2adb0`（L2 内容）上复跑同 harness 均逐字节一致，
+  SHA 未变——这两个合并都不改变 parity 轨迹）；
   harness 含 gameOver 守卫、200 月上限、独立 policy RNG；
   第 100 月存读档分支保留，当前 6 种子全部跑到 harness 的 200 月上限，
   记为 `NO_ENDING(max_months)`（这是 harness 防死循环护栏，不是游戏时长）。
