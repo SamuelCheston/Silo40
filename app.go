@@ -8,6 +8,9 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
+	"time"
+
 	"silo40/internal/api"
 	"silo40/internal/cache"
 	"silo40/internal/engine"
@@ -15,13 +18,31 @@ import (
 	"silo40/internal/model"
 	"silo40/internal/repository"
 	"silo40/internal/service"
-	"time"
 
 	"gorm.io/gorm"
 )
 
 // dbFileName 存档数据库文件名（工作目录下）。
 const dbFileName = "silo40.db"
+
+// 桌面玩家当前只能以普通居民部门开局。其余部门仍用于 NPC、剧情和本地
+// 模拟验收；限制只作用于玩家创建入口，不删除底层职业与初始化逻辑。
+var playerSelectableProfessions = []string{
+	"Medical",
+	"Supply",
+	"Mechanical",
+	"Agricultural",
+}
+
+func validatePlayerProfession(profession string) error {
+	for _, allowed := range playerSelectableProfessions {
+		if profession == allowed {
+			return nil
+		}
+	}
+	return fmt.Errorf("profession %q is not selectable by the player; choose one of: %s",
+		profession, strings.Join(playerSelectableProfessions, ", "))
+}
 
 // App struct
 type App struct {
@@ -140,7 +161,7 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 
-	a.debugHTTPAPI = api.NewDebugHTTPServer(os.Getenv("SILO40_DEBUG_HTTP_ADDR"), a)
+	a.debugHTTPAPI = api.NewDebugHTTPServer(os.Getenv("SILO40_DEBUG_HTTP_ADDR"), debugGameAPI{App: a})
 	a.debugHTTPAPI.SetLlmAPI(llmAPIAdapter{app: a})
 	a.debugHTTPAPI.SetAgentAPI(agentAPIAdapter{app: a})
 	a.debugHTTPAPI.SetSilo1AuditAPI(silo1AuditAPIAdapter{app: a})
@@ -165,9 +186,25 @@ func (a *App) shutdown(ctx context.Context) {
 
 // ============ 游戏 API (后端驱动：数据存储 + 计算逻辑均在 Go) ============
 
-// CreateGame 新建游戏：初始化地堡/特工 → 落库 SQLite → 缓存会话
+// CreateGame 新建桌面玩家游戏：先校验当前开放的玩家职业，再初始化地堡/特工。
 func (a *App) CreateGame(req model.CreateGameRequest) (*model.GameState, error) {
+	if err := validatePlayerProfession(req.Profession); err != nil {
+		return nil, err
+	}
 	return a.gameService.CreateGame(req)
+}
+
+// createDebugGame 保留本地调试、sim 与验收脚本的全职业建局能力。
+// 它不是桌面玩家入口，不应绕过玩家可选职业限制。
+func (a *App) createDebugGame(req model.CreateGameRequest) (*model.GameState, error) {
+	return a.gameService.CreateGame(req)
+}
+
+// debugGameAPI 只覆写建局入口，其余调试操作仍复用 App。
+type debugGameAPI struct{ *App }
+
+func (a debugGameAPI) CreateGame(req model.CreateGameRequest) (*model.GameState, error) {
+	return a.createDebugGame(req)
 }
 
 // GetGameState 获取当前游戏状态快照

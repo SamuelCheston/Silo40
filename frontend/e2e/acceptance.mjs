@@ -429,7 +429,7 @@ async function main() {
 
     await page.getByTestId('start-name').fill(AGENT_NAME);
     await page.getByTestId('start-seed').fill(String(FIXED_SEED));
-    await page.getByTestId('start-dept-IT').click();
+    await page.getByTestId('start-dept-Mechanical').click();
 
     const budgetToggle = page.getByTestId('start-enforce-budget');
     if (!(await budgetToggle.isChecked())) await budgetToggle.check();

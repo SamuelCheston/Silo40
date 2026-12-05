@@ -55,15 +55,12 @@ const TRAITS: TraitOption[] = [
   },
 ];
 
+// 暂只开放适合普通居民视角的部门。Mayor / Judicial / IT / Police / Mines
+// 仍作为 NPC 部门、事件角色与调试模拟职业存在，但不出现在玩家开局界面。
 const DEPARTMENTS = [
-  { id: 'Mayor', note: '身份醒目，部分行动更容易积累怀疑度。开局威望高，各阶层都有人脉。' },
-  { id: 'Judicial', note: '可签发搜查令与执行逮捕。开局威望低，各阶层都有人脉。' },
-  { id: 'IT', note: '部分行动留下的怀疑度较低；掩盖记录会增加保障风险。与司法部满人脉。' },
-  { id: 'Police', note: '部分行动留下的怀疑度较低。与市长和本部门满人脉。' },
   { id: 'Medical', note: '开局威望极低，靠精英与平民的少量人脉起步；随时间会随机获得材料。' },
   { id: 'Supply', note: '可调拨库存，或利用供应网络安抚部门并建立人脉。' },
   { id: 'Mechanical', note: '可检修设备、补充能源与材料，也能通过管道打听消息。' },
-  { id: 'Mines', note: '开局威望低；常规行动可避开身份抽样。' },
   { id: 'Agricultural', note: '可组织集中收割补充库存，也能在田间打听消息。' },
 ];
 

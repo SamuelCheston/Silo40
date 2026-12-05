@@ -3,7 +3,25 @@ package main
 import (
 	"embed"
 	"testing"
+
+	"silo40/internal/model"
 )
+
+func TestValidatePlayerProfession(t *testing.T) {
+	for _, profession := range []string{"Medical", "Supply", "Mechanical", "Agricultural"} {
+		if err := validatePlayerProfession(profession); err != nil {
+			t.Errorf("expected %q to remain selectable: %v", profession, err)
+		}
+	}
+
+	for _, profession := range []string{"Mayor", "Police", "IT", "Judicial", "Mines", "", "it"} {
+		app := &App{}
+		_, err := app.CreateGame(model.CreateGameRequest{Profession: profession})
+		if err == nil {
+			t.Errorf("expected %q to be rejected before touching game service", profession)
+		}
+	}
+}
 
 func TestHasActiveGameBeforeStartup(t *testing.T) {
 	app := &App{}

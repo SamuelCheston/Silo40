@@ -20,11 +20,12 @@ Silo40 是基于《羊毛战记》世界观的单机策略原型，技术栈为 
 
 ## 3. 一局当前怎么玩
 
-1. 输入姓名，选择部门与特质；首次试玩可选 IT 以获得更细的外部情报档位。
-2. 开局只有本职业 2 个碎片和 Gather Info。成功执行后，完成节点把阶段从 `arrival` 推到 `first_signal`。
-3. 使用 Share Info、Build Connection 等逐步出现的行动；成功 Share Info 后进入 `archive_awakened`。
-4. 根据关系、威望、宣传和阶段条件使用职业行动、驻地 operation 与 Silo 1 限定通道。
-5. 管理 AP、怀疑度、两条通道的 Exposure 和反间谍阶段，观察世界事件与派系变化，直至硬失败或历史分流结局。
+1. 输入姓名，选择部门与特质。当前玩家可选部门仅为 `Medical`、`Supply`、`Mechanical`、`Agricultural`；`Mayor`、`Police`、`IT`、`Judicial`、`Mines` 暂不开放给玩家，因为前四个精英身份过于醒目，矿业部的罪犯/政治犯背景也尚难支撑常规剧情。Wails 桌面建局入口与开局界面均只保留上述四项。
+2. 未开放部门仍作为 NPC 部门和事件角色存在。调试 HTTP、sim 与内部验收直接调用 `GameService.CreateGame`（桌面 App 的调试适配器同样保留该通道），因此仍可使用这些职业做模拟与回归；这不代表它们重新对玩家开放。
+3. 开局只有本职业 2 个碎片和 Gather Info。成功执行后，完成节点把阶段从 `arrival` 推到 `first_signal`。
+4. 使用 Share Info、Build Connection 等逐步出现的行动；成功 Share Info 后进入 `archive_awakened`。
+5. 根据关系、威望、宣传和阶段条件使用职业行动、驻地 operation 与 Silo 1 限定通道。
+6. 管理 AP、怀疑度、两条通道的 Exposure 和反间谍阶段，观察世界事件与派系变化，直至硬失败或历史分流结局。
 
 行动门控不是纯 UI 隐藏：未解锁行动不下发；已解锁但条件不足的行动以灰项和原因下发；服务端两条执行入口都会再次拒绝无效请求。只推进月份不会代替成功行动推进这两个剧情阶段。
 
