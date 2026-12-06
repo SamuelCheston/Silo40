@@ -207,6 +207,7 @@ export function StartScreen({ client, onStarted }: Props) {
                 key={t.id}
                 className={`trait-card ${on ? 'on' : ''}`}
                 disabled={!can}
+                title={can ? undefined : '可用点数不足'}
                 onClick={() => toggle(t)}
                 data-testid={`start-trait-${t.id}`}
               >

@@ -1,4 +1,5 @@
 import type { Raw } from '../game/types';
+import { placeLabel, zhText } from '../game/derive';
 
 const ENDING_TITLES: Record<string, string> = {
   INFORMATION: '《共证》',
@@ -95,10 +96,10 @@ export function VictoryScreen({ state, onRestart }: Props) {
             <div className="sheet-kicker">{won ? '任务成立' : '任务失败'}</div>
             <h2>{title}</h2>
           </div>
-          <span>{state?.silo?.name || '驻地'} · {state?.silo?.current_year} 年 {state?.silo?.current_month} 月</span>
+          <span>{placeLabel(state?.silo?.name)} · {state?.silo?.current_year} 年 {state?.silo?.current_month} 月</span>
         </div>
         <div className="sheet-body">
-          {victory?.description && <p className="ending-text">{victory.description}</p>}
+          {victory?.description && <p className="ending-text">{zhText(String(victory.description))}</p>}
 
           {score && (
             <div className="ending-stats">
@@ -153,7 +154,7 @@ export function VictoryScreen({ state, onRestart }: Props) {
                   {contributors.map((c: Raw) => (
                     <div className="contrib-row" key={String(c.entity_id)}>
                       <span className="contrib-name">
-                        {String(c.name || c.entity_id)}
+                        {zhText(String(c.name || c.entity_id))}
                         <em>{KIND_LABELS[String(c.kind || '')] || String(c.kind || '')}</em>
                       </span>
                       <b>{Number(c?.scores?.[selected] || 0).toFixed(2)}</b>
@@ -193,7 +194,7 @@ export function VictoryScreen({ state, onRestart }: Props) {
           {showNarrative && (
             <div className="ending-block">
               <h3>引擎旁白</h3>
-              <p className="body">{narrative}</p>
+              <p className="body">{zhText(narrative)}</p>
             </div>
           )}
 
@@ -206,10 +207,10 @@ export function VictoryScreen({ state, onRestart }: Props) {
                     <span className="kind">
                       {entry.year} 年 {entry.month} 月
                     </span>
-                    <span className="t">{entry.title}</span>
+                    <span className="t">{zhText(String(entry.title))}</span>
                   </div>
-                  {entry.description && <div className="body">{entry.description}</div>}
-                  {entry.consequence && <div className="body">{entry.consequence}</div>}
+                  {entry.description && <div className="body">{zhText(String(entry.description))}</div>}
+                  {entry.consequence && <div className="body">{zhText(String(entry.consequence))}</div>}
                 </div>
               ))}
             </div>
@@ -218,14 +219,14 @@ export function VictoryScreen({ state, onRestart }: Props) {
           {score?.history_influence && (
             <div className="ending-block">
               <h3>历史引导 · {score.history_influence.grade}</h3>
-              <p className="body">{score.history_influence.summary}</p>
+              <p className="body">{zhText(String(score.history_influence.summary))}</p>
               {(score.history_influence.silos || []).map((b: Raw) => (
                 <div className="beat flat" key={b.silo_id}>
                   <div className="beat-head">
-                    <span className="t">{b.name}</span>
+                    <span className="t">{zhText(String(b.name))}</span>
                     <span className="kind">+{b.points} · {b.operation_count} 次行动</span>
                   </div>
-                  <div className="body">{b.summary}</div>
+                  <div className="body">{zhText(String(b.summary))}</div>
                 </div>
               ))}
             </div>

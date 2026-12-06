@@ -1,5 +1,5 @@
 import type { MeterView, Raw } from '../game/types';
-import { yearLabel } from '../game/derive';
+import { placeLabel, yearLabel } from '../game/derive';
 
 interface Props {
   state: Raw;
@@ -25,7 +25,7 @@ export function TopBar({
   onSave,
 }: Props) {
   const seed = state?.world?.seed;
-  const place = state?.silo?.name || '驻地';
+  const place = placeLabel(state?.silo?.name);
   const archetype = state?.silo?.archetype;
   const horizon = state?.ending_horizon;
   const horizonMonths = Number(horizon?.months_to_horizon ?? -1);
@@ -95,7 +95,12 @@ export function TopBar({
         <button className="ghost" onClick={onOpenDrawer} data-testid="open-drawer">
           态势
         </button>
-        <button className="ghost" onClick={onSave} disabled={busy || clientKind === 'debug'}>
+        <button
+          className="ghost"
+          onClick={onSave}
+          disabled={busy || clientKind === 'debug'}
+          title={clientKind === 'debug' ? '调试模式由引擎进程自动落盘，无需手动存档' : '手动保存当前局面'}
+        >
           存档
         </button>
       </div>

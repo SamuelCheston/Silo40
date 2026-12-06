@@ -43,14 +43,67 @@ const DESCRIPTION_ZH: Record<string, string> = {
   IT_COVER_UP: '从部门信念里抹去 1–2 份材料；目标恐慌最多上升 5 个百分点，保障风险上升 3。',
 };
 
+// 引擎的内容/故事/回执文本里仍夹带英文部门名、历法与阶层标记。
+// 这里只在展示层做转写：不改 action id、不改结算、不改任何隐藏值。
+// 部门名按长词优先，且用词边界，避免误伤 Mayor_1 / Supply_1 这类素材键。
+const DEPT_TEXT_ZH: [RegExp, string][] = [
+  [/\bAgricultural\b/g, '农业部'],
+  [/\bMechanical\b/g, '机械部'],
+  [/\bJudicial\b/g, '司法部'],
+  [/\bMedical\b/g, '医疗部'],
+  [/\bPolice\b/g, '警察局'],
+  [/\bSupply\b/g, '补给部'],
+  [/\bMines\b/g, '矿业部'],
+  [/\bMayor\b/g, '市长办公室'],
+  // 已经是「IT 部」的不要重复成「IT 部 部」。
+  [/\bIT\b(?!\s*部)/g, 'IT 部'],
+];
+
 export function zhText(text: string): string {
-  return text
+  if (!text) return '';
+  let out = text
     .replace(/（B）/g, '（确信）')
     .replace(/\(B\)/g, '（确信）')
     .replace(/\bB\s*≥\s*/g, '确信 ≥ ')
     .replace(/\bB\s*<\s*/g, '确信 < ')
     .replace(/\bB\s*值/g, '确信')
-    .replace(/\bAP\b/g, '行动点');
+    .replace(/\bAP\b/g, '行动点')
+    // 引擎少量文案仍写 "Silo 1"/"Silo 18"；展示层统一为中文堡名，不改引擎文本。
+    .replace(/\bSilo\s*(\d+)\b/g, '$1 号地堡')
+    .replace(/\bSTATION\b/g, '驻地');
+  // 历法：Year 122 Month 1 → 122 年 1 月。
+  out = out
+    .replace(/\bYear\s+(\d{1,4})\b/gi, '$1 年')
+    .replace(/\bMonth\s+(\d{1,2})\b/gi, '$1 月');
+  // 阶层标记：COMMONER CLASS / SOCIETY RANK: ELITE 等旧壳残留。
+  out = out
+    .replace(/\bCOMMONER\s+CLASS\b/gi, '平民阶层')
+    .replace(/\bELITE\s+CLASS\b/gi, '精英阶层')
+    .replace(/\bSOCIETY\s+RANK\s*:\s*ELITE\b/gi, '社会阶层：精英层')
+    .replace(/\bSOCIETY\s+RANK\s*:\s*COMMONER\b/gi, '社会阶层：平民层')
+    .replace(/\bCOMMONER\b/g, '平民层')
+    .replace(/\bELITE\b/g, '精英层');
+  for (const [re, zh] of DEPT_TEXT_ZH) out = out.replace(re, zh);
+  return out;
+}
+
+// 阶层字段可能是 COMMONER / ELITE / "COMMONER CLASS" 等写法；统一到中文。
+export function classLabel(raw: unknown): string {
+  const key = String(raw || '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (CLASS_LABELS[key]) return CLASS_LABELS[key];
+  if (key.includes('COMMONER')) return '平民层';
+  if (key.includes('ELITE')) return '精英层';
+  return String(raw || '');
+}
+
+// 建档时引擎接收 ASSIGNED_STATION 这类占位名；真名由引擎回填，兜底不露占位符。
+export function placeLabel(raw: unknown): string {
+  const name = String(raw || '').trim();
+  if (!name || name === 'ASSIGNED_STATION') return '驻地';
+  return zhText(name);
 }
 
 export function displayDescription(action: Raw): string {
@@ -225,7 +278,7 @@ export function buildSeats(state: Raw, occupancy: Record<string, string>): SeatV
       id: Number(p.id || 0),
       name: String(p.name || ''),
       label: professionLabel(String(p.name || '')),
-      classType: CLASS_LABELS[String(p.class_type || '')] || String(p.class_type || ''),
+      classType: classLabel(p.class_type),
       population: Number(p.population || 0),
       status: status.status,
       statusLabel: status.label,
@@ -390,7 +443,7 @@ function makeOption(
     key: `${cardId}-${actionKey}-${opts.suffix || opts.presetTarget || 'x'}`,
     actionKey,
     action,
-    label: opts.label || String(action.label || action.id),
+    label: zhText(opts.label || String(action.label || action.id)),
     description: displayDescription(action),
     apCost: Number(action.ap_cost || 0),
     durationMonths: Number(action.duration_months || 0),
@@ -513,7 +566,7 @@ export function buildAgenda(
       : shareable.length;
   const strongest = shareable[0];
   const factTitle = (id: string) =>
-    String(shareable.find((f: Raw) => f.id === id)?.title || ctx.library.get(id)?.title || '一份材料');
+    zhText(String(shareable.find((f: Raw) => f.id === id)?.title || ctx.library.get(id)?.title || '一份材料'));
   const gather = actions.find((a) => a.action_type === 'GATHER_INFO');
   const share = actions.find((a) => a.action_type === 'SHARE_INFO');
   const build = actions.find((a) => a.action_type === 'BUILD_CONNECTION');
@@ -946,9 +999,9 @@ export function buildAgendaFromView(
     options.push(deferOption(id));
     cards.push({
       id,
-      kicker: String(raw.kicker || ''),
-      title: String(raw.title || ''),
-      note: String(raw.note || ''),
+      kicker: zhText(String(raw.kicker || '')),
+      title: zhText(String(raw.title || '')),
+      note: zhText(String(raw.note || '')),
       severity: agendaTone(raw.severity),
       deadline: deadlineText(raw),
       options,
@@ -983,7 +1036,7 @@ export function neighborItems(state: Raw): TimelineItem[] {
     if (n.population_band) bands.push(`人口 ${bandLabel(String(n.population_band))}`);
     return {
       id: `rumor-${n.silo_id}`,
-      title: String(n.name || `${n.silo_id} 号地堡`),
+      title: zhText(String(n.name || `${n.silo_id} 号地堡`)),
       due: bands.join(' · ') || '状态不明',
       kind: 'rumor',
       detail: n.signal_source === 'it_line' ? '专线风声' : '信号风声',
@@ -1111,8 +1164,8 @@ export interface StoryGroupItem {
 export function groupStories(stories: Raw[]): { silo: string; items: StoryGroupItem[] }[] {
   const bySilo = new Map<string, Map<string, StoryGroupItem>>();
   for (const story of stories || []) {
-    const silo = String(story?.silo_name || '本地');
-    const title = String(story?.title || '未命名事件');
+    const silo = zhText(String(story?.silo_name || '本地'));
+    const title = zhText(String(story?.title || '未命名事件'));
     const category = String(story?.category || '');
     if (!bySilo.has(silo)) bySilo.set(silo, new Map());
     const bucket = bySilo.get(silo)!;
@@ -1124,7 +1177,8 @@ export function groupStories(stories: Raw[]): { silo: string; items: StoryGroupI
     bucket.set(title, {
       title,
       category,
-      description: story?.description ? String(story.description) : undefined,
+      // 月度故事正文与回执同口径：展示层统一中文，避免中英混排。
+      description: story?.description ? zhText(String(story.description)) : undefined,
       count: 1,
     });
   }

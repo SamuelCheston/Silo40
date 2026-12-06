@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { zhText } from '../game/derive';
 import type { Raw, TimelineItem, Tone } from '../game/types';
 import { professionLabel } from '../logic/labels';
 
@@ -211,12 +212,12 @@ export function TimelineColumn({
             return (
               <div className={`tl-item ${consequenceTone(item.status)}`} key={key}>
                 <div className="t">
-                  {String(item.title || '未命名后果')}
+                  {zhText(String(item.title || '未命名后果'))}
                   {count > 1 ? <span className="tl-count"> ×{count}</span> : null}
                 </div>
                 {meta && <div className="d">{meta}</div>}
                 {origin && <div className="d tl-origin">{origin}</div>}
-                {item.description && <div className="d tl-desc">{String(item.description)}</div>}
+                {item.description && <div className="d tl-desc">{zhText(String(item.description))}</div>}
                 {effects.length > 0 && (
                   <div className="d">预计：{zhEffect(effects.join('；'))}</div>
                 )}
@@ -225,10 +226,10 @@ export function TimelineColumn({
                   <div className="d">
                     {item.rewritten_by === 'target_ended'
                       ? '已被改写：目标已结束，原样不会生效'
-                      : `已被改写：${item.rewritten_by || '来源已变化'}`}
+                      : `已被改写：${zhText(String(item.rewritten_by || '来源已变化'))}`}
                   </div>
                 )}
-                {item.resolution && <div className="d">{String(item.resolution)}</div>}
+                {item.resolution && <div className="d">{zhText(String(item.resolution))}</div>}
               </div>
             );
           })}
@@ -258,7 +259,7 @@ export function TimelineColumn({
               resolvedGroups.map((g) => (
                 <div className={`tl-item ${g.tone}`} key={`resolved-${g.title}`}>
                   <div className="t">
-                    {g.title}
+                    {zhText(g.title)}
                     {g.count > 1 ? <span className="tl-count"> ×{g.count}</span> : null}
                   </div>
                   <div className="d">
@@ -295,11 +296,11 @@ export function TimelineColumn({
                 <span className="tl-when">
                   {ev?.year} 年 {ev?.month} 月
                 </span>
-                {String(ev?.title || ev?.event_id || '未命名事件')}
+                {ev?.title ? zhText(String(ev.title)) : '未命名事件'}
               </div>
               <div className="d">
                 {sourceLabel(String(ev?.source || ''))}
-                {ev?.description ? ` · ${String(ev.description)}` : ''}
+                {ev?.description ? ` · ${zhText(String(ev.description))}` : ''}
               </div>
             </div>
           ))}
@@ -440,12 +441,19 @@ function sourceLabel(source: string): string {
   if (source.startsWith('ACTION:SHARE_INFO')) return '你的分享';
   if (source.startsWith('ACTION:GATHER_INFO')) return '你的探查';
   if (source.startsWith('ACTION:')) return '你的行动';
-  if (source.startsWith('COMPLETION:player_action')) return '你的行动后续';
+  if (source.startsWith('COMPLETION:')) return '你的行动后续';
   if (source === 'SCHEDULED') return '排期后果';
   if (source.startsWith('PASS_TIME')) return '世界推进';
   if (source.startsWith('INTEL') || source === 'CROSS_SIGNAL') return '外部信号';
   if (source.startsWith('SILO18')) return '邻堡动向';
-  return source || '来源未记录';
+  if (source.startsWith('OPERATION_REPORT:SILO1')) return '1 号行动回执';
+  if (source.startsWith('OPERATION_REPORT:STATION')) return '驻地行动回执';
+  if (source.startsWith('CROSS_EFFECT')) return '跨堡影响';
+  if (source.startsWith('SHADOW:')) return '影子行动';
+  if (source.startsWith('SILO1_STEWARD')) return '1 号管控';
+  if (source.startsWith('CONTENT') || source === 'static' || source === 'STATIC') return '内容事件';
+  // 内部 source 标识不直接给玩家看；未知来源统一中文兜底。
+  return '来源未记录';
 }
 
 function eventTone(category: string): Tone {

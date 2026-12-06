@@ -1,5 +1,5 @@
 import type { InfoSummary } from '../game/derive';
-import { fmtB, fmtInt, fmtPct } from '../game/derive';
+import { fmtB, fmtInt, fmtPct, zhText } from '../game/derive';
 import type { Raw, SeatView } from '../game/types';
 import { categoryLabel } from '../logic/labels';
 
@@ -56,7 +56,7 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   seat.facts.map((f) => (
                     <div className="beat flat" key={f.factId}>
                       <div className="beat-head">
-                        <span className="t">{f.displayTitle || f.title || f.factId}</span>
+                        <span className="t">{zhText(String(f.displayTitle || f.title || f.factId))}</span>
                         <span className="kind">
                           {factKindLabel(f.kind)}
                           {` · 确信 ${f.b.toFixed(2)}`}
@@ -79,11 +79,11 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
               <section className="drawer-section">
                 <div className="settle-head">
                   <h3>主线</h3>
-                  <span>{info.mainLine}</span>
+                  <span>{zhText(String(info.mainLine))}</span>
                 </div>
                 {lines.map((l: Raw) => (
                   <div className="line-row" key={l.line}>
-                    <span className="line-title">{l.title}</span>
+                    <span className="line-title">{zhText(String(l.title))}</span>
                     <span className="line-bar">
                       <i style={{ width: `${Math.min(100, Number(l.depth || 0) * 25)}%` }} />
                     </span>
@@ -92,7 +92,7 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                       {l.regressed ? ' · 回摆' : ''}
                       {l.qualified ? ' · 资格成立' : ''}
                     </span>
-                    {!l.qualified && l.qual_note && <div className="line-why">{l.qual_note}</div>}
+                    {!l.qualified && l.qual_note && <div className="line-why">{zhText(String(l.qual_note))}</div>}
                   </div>
                 ))}
               </section>
@@ -114,7 +114,7 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                 <div className="node-list">
                   {info.nodes.map((n) => (
                     <span key={n.title} className={`node ${n.lit ? 'lit' : ''}`}>
-                      {n.title}
+                      {zhText(String(n.title))}
                       {n.count > 1 ? ` ×${n.count}` : ''}
                     </span>
                   ))}
@@ -167,7 +167,7 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   {(world.neighbors || []).map((n: Raw) => (
                     <div className="beat flat" key={n.silo_id}>
                       <div className="beat-head">
-                        <span className="t">{n.name}</span>
+                        <span className="t">{zhText(String(n.name))}</span>
                         <span className="kind">
                           叛乱 {band(n.rebellion_band)} · 人口 {band(n.population_band)}
                         </span>
@@ -187,14 +187,14 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   const lit = (b.nodes || []).filter((n: Raw) => n.lit);
                   return (
                     <div className="tree-branch" key={b.branch}>
-                      <div className="tree-title">{b.title}</div>
+                      <div className="tree-title">{zhText(String(b.title))}</div>
                       {lit.length === 0 ? (
                         <div className="empty">还没有节点被事实点亮。</div>
                       ) : (
                         <div className="node-list">
                           {lit.map((n: Raw) => (
                             <span className="node lit" key={n.id}>
-                              {n.title}
+                              {zhText(String(n.title))}
                               {n.count > 1 ? ` ×${n.count}` : ''}
                             </span>
                           ))}
@@ -214,7 +214,7 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                   {omens.map((o: Raw) => (
                     <div className="beat bad" key={o.key}>
                       <div className="beat-head">
-                        <span className="t">{o.title}</span>
+                        <span className="t">{zhText(String(o.title))}</span>
                         <span className="kind">
                           {o.year ? `${o.year} 年 ${o.month} 月` : ''}
                           {o.count > 1 ? ` · ×${o.count}` : ''}
@@ -237,9 +237,9 @@ export function DetailSheet({ state, info, seat, history, onClose }: Props) {
                       <span className="kind">
                         {e.year} 年 {e.month} 月 · {categoryLabel(e.category)}
                       </span>
-                      <span className="t">{e.title}</span>
+                      <span className="t">{zhText(String(e.title))}</span>
                     </div>
-                    {e.description && <div className="body">{e.description}</div>}
+                    {e.description && <div className="body">{zhText(String(e.description))}</div>}
                   </div>
                 ))}
               </section>

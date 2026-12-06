@@ -23,7 +23,9 @@ import {
   metricDeltas,
   monthKey,
   neighborItems,
+  placeLabel,
   yearLabel,
+  zhText,
 } from './game/derive';
 import type { GameClient, OptionView, Raw, Receipt, SeatView, SettlementView } from './game/types';
 
@@ -358,13 +360,13 @@ function App() {
         const receipt: Receipt = {
           kind: failed ? 'fail' : result.executed === false ? 'warn' : 'ok',
           title: failed ? '这次没有办成' : result.executed === false ? '引擎没有执行' : '已经写入并结算',
-          message: String(result.message || '动作已结算。'),
+          message: zhText(String(result.message || '动作已结算。')),
           deltas: metricDeltas(before, after),
           stories: (outcome?.stories || []).map((s: Raw) => ({
-            title: String(s?.title || ''),
-            silo: s?.silo_name ? String(s.silo_name) : undefined,
+            title: zhText(String(s?.title || '')),
+            silo: s?.silo_name ? zhText(String(s.silo_name)) : undefined,
             category: s?.category ? String(s.category) : undefined,
-            description: s?.description ? String(s.description) : undefined,
+            description: s?.description ? zhText(String(s.description)) : undefined,
           })),
           spawnedCount: Array.isArray(result.spawned_consequence_ids)
             ? result.spawned_consequence_ids.length
@@ -458,7 +460,7 @@ function App() {
     if (!client) return;
     try {
       await client.saveGame();
-      showToast(`已保存 ${state?.silo?.name || '驻地'}（${yearLabel(state || {})}）。`);
+      showToast(`已保存 ${placeLabel(state?.silo?.name)}（${yearLabel(state || {})}）。`);
     } catch (err) {
       showToast(`保存失败：${errText(err)}`);
     }
