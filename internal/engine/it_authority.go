@@ -35,14 +35,6 @@ const (
 	rOpOneActionMin   = 12
 	lowIntensityCost  = 7 // <12 时只做负担得起的低强度动作
 	auditActionKeeper = 12
-
-	// §5.5 反查节奏 (怀疑税结构修复)：反查是对"新近可见威胁"的一次性反应，
-	// 不是对旧账的常设税收。公开证据的"新闻窗"与反查冷却同刻度 (取 T1-3
-	// counterRelationMonths 同款 12 个月"世界反制记忆"量级)：一次公开证据
-	// 登记至多引发一次 counter_investigate_player；持续威胁 (核验名单/成形
-	// 曝光) 下该动作每冷却期至多 +0.08。TODO(balance): 量级继承既有反制口径。
-	counterEvidenceRecencyMonths     = 12
-	counterInvestigateCooldownMonths = 12
 )
 
 // ItAction IT 候选动作 (§5.1 维护 + §5.3 七类隐蔽动作 + 反击)。结构性边界
@@ -147,35 +139,10 @@ func applyItMaintenance(state *model.ItAuthorityState, group, method string) {
 	}
 }
 
-// itCalendarMonth 堡历绝对月 (year*12+month，month∈[1,12])。
-func itCalendarMonth(year, month int) int {
-	return year*12 + month
-}
-
-// publicEvidenceRecentlyRegistered 只把"新近登记"的公开证据当作可见威胁：
-// 登记簿本身永久保留 (Q/E/共证读它)，但 IT 反查只响应新闻，不对旧账每月
-// 收税。零值时间戳的旧档/手工记录按"登记于堡历起点"处理——超出窗口即
-// 不再触发反查 (怀疑税读路径修复，登记记录不删)。
-func publicEvidenceRecentlyRegistered(silo *model.Silo) bool {
-	now := itCalendarMonth(silo.CurrentYear, silo.CurrentMonth)
-	for i := range silo.PublicEvidence {
-		age := now - itCalendarMonth(silo.PublicEvidence[i].Year, silo.PublicEvidence[i].Month)
-		if age < 0 {
-			age = 0 // 登记时间超前于本堡日历 (不该发生) 时按新近处理
-		}
-		if age < counterEvidenceRecencyMonths {
-			return true
-		}
-	}
-	return false
-}
-
-// playerThreatVisible IT 可观察到的玩家进展 (§5.5 反击触发)：新近公开证据、
-// 核验名单或已成形的曝光。IT 读不到玩家私人信念。公开证据一项是"新近登记"
-// 读路径而非登记簿存在性——永久登记簿不再让反击候选对旧账常开 (怀疑税
-// 结构修复)。
+// playerThreatVisible IT 可观察到的玩家进展 (§5.5 反击触发)：公开证据、
+// 核验名单或已成形的曝光。IT 读不到玩家私人信念。
 func playerThreatVisible(silo *model.Silo) bool {
-	return publicEvidenceRecentlyRegistered(silo) || len(silo.VerifiedEvidence) > 0 || silo.Authority.E >= 0.2
+	return len(silo.PublicEvidence) > 0 || len(silo.VerifiedEvidence) > 0 || silo.Authority.E >= 0.2
 }
 
 // itUtility §5.5 双动机 utility。IT 读自己的预测 (believed 一侧)，不读真实
@@ -233,12 +200,6 @@ func (e *GameEngine) RunITAuthorityMonthly(silo *model.Silo, agent *model.Agent)
 	state.BailiffFear = clamp01(state.BailiffFear * (1 - fearReversion))
 	state.ITInternalFear = clamp01(state.ITInternalFear * (1 - fearReversion))
 
-	// 1.5 反查冷却月初递减一格 (T1-3 RelationCooldown 同款口径)：执行后置满，
-	// 冷却期内 counter_investigate_player 不入候选。
-	if state.CounterInvestigateCooldown > 0 {
-		state.CounterInvestigateCooldown--
-	}
-
 	// 2. 反击上限 (§5.5 末段)。
 	maxActions := 0
 	lowIntensityOnly := false
@@ -275,9 +236,6 @@ func (e *GameEngine) RunITAuthorityMonthly(silo *model.Silo, agent *model.Agent)
 	for _, action := range catalog {
 		if lowIntensityOnly && action.BaseCost > lowIntensityCost {
 			continue
-		}
-		if action.ID == "counter_investigate_player" && state.CounterInvestigateCooldown > 0 {
-			continue // 反查冷却期内不入候选 (怀疑税结构修复)
 		}
 		cost := ItCostCurve(action.BaseCost, silo.Authority.W)
 		if cost > budget {
@@ -335,9 +293,6 @@ func (e *GameEngine) executeItAction(silo *model.Silo, agent *model.Agent, actio
 		if agent != nil {
 			agent.SuspicionLevel = math.Max(0, agent.SuspicionLevel+0.08)
 		}
-		// 反查冷却：一次反查后置满冷却余月，冷却期内不再入候选
-		// (怀疑税结构修复——反查是调查行动，出结果需要时间)。
-		state.CounterInvestigateCooldown = counterInvestigateCooldownMonths
 	case "counter_seize_materials":
 		for i := range silo.Professions {
 			prof := &silo.Professions[i]
