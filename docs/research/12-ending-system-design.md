@@ -680,6 +680,83 @@ GOGC=50 GOMEMLIMIT=4GiB \
 
 **语义孤儿处置**：`pre_fall_choice` / `pre_fall_echo` 标记为 dead content（触发条件去掉写死年份/截止月，`canTrigger` 恒 false，内容保留档案，不再参与流程）；`silo1_fallout` 保留，仍随 1 号本地 DEATH 的 `silo1_destroyed` 偶发触发。详见 31 号研究 §11.5。
 
+### 10.2.5 58 局 dump 只读汇总：常规/对照臂结局分布与结算月分位（2026-12-02）
+
+**性质**：本节是对既有验收 dump 文件的只读汇总，只报数——结局计数、`settled_month` 分位、护栏/截局如实计数；不构成平衡结论，不含调参建议；汇总过程未执行任何 `go` 命令。dump 由 58 局 escape 验收 harness 产出（`SILO40_ESCAPE_ACCEPTANCE_DUMP` 机制）；臂配置（环境变量开关）未记录在 dump 行内，`r045`/`l045` 的臂指认沿用交付时的文件命名。
+
+**数据文件清单**（JSONL，每行一局）：
+
+| 文件 | 行数 | 口径 | 状态 |
+| --- | --- | --- | --- |
+| `/tmp/r045.jsonl` | 58 | 常规臂，full+sparse 各 29 | 完整 58 行；其中 18 行为空记录（见下） |
+| `/tmp/l045.jsonl` | 58 | 另一臂，full+sparse 各 29 | 完整 58 行 |
+| `/tmp/p045a.jsonl` | 29 | p 臂 full 半边 | 完整（29 种子 × full） |
+| `/tmp/p045b.jsonl` | 29 | p 臂 sparse 半边 | 完整（29 种子 × sparse） |
+| `/tmp/d045.jsonl` | 29 | d 臂 full 半边 | 完整（29 种子 × full） |
+| `/tmp/d045b.jsonl` | 29 | d 臂 sparse 半边 | 完整（29 种子 × sparse） |
+| `/tmp/r045-shard0.jsonl` | 29 | 常规臂 full sweep 分片 | **PARTIAL，仅参考，不并入主口径** |
+| `/tmp/r045-shard1a.jsonl` | 8 | 常规臂 sparse 分片 | **PARTIAL，仅参考，不并入主口径** |
+| `/tmp/r045-shard1b.jsonl` | 10 | 常规臂 sparse 分片 | **PARTIAL，仅参考，不并入主口径** |
+
+**种子集说明**：所有文件使用同一种子集——2401–2430 中缺 2410，共 29 个种子；职业全部为 `Mechanical`；每臂 58 局 = 29 种子 × {`full`, `sparse`} 两种备装。`r045` 与 `l045` 种子集完全相同（29/29），属两个臂配置在同一矩阵上的两次运行。
+
+**p/d 臂合并前种子核对**：`p045a` ∩ `p045b` = 29/29 种子完全相交；`d045` ∩ `d045b` = 29/29 完全相交。相交仅发生在同一种子的两种备装之间：a 文件全为 `full`、b 文件全为 `sparse`，以 (seed, prep_level) 为去重键时两两零相交，**不存在重复局记录**；合并后即标准 58 局矩阵（与 `r045`/`l045` 内部结构同构）。为避免歧义，下表同时保留 a/b 文件分项读数。
+
+**分位口径**：P10/P50/P90 对 `settled_month` 升序线性插值（idx = p/100×(n−1)）。护栏判据：`settled_month ≥ 1200`（`acceptanceMaxMonths` 防死循环护栏）；截局口径：`ending` 为空且 `settled_month=0` 的空记录行，如实计数，不计入有效局分位。
+
+**表 1 · r045 常规臂（58 行；有效局 40）**
+
+| 项 | 读数 |
+| --- | --- |
+| 结局分布（全 58 行） | `AGENT_COMPROMISED` 36 / `FRACTURE` 4 / 空记录 18；`won` 0/58 |
+| 结局分布（有效局 40） | `AGENT_COMPROMISED` 36 / `FRACTURE` 4 |
+| `settled_month` 全体 58 行（含空记录） | P10 0.0 / P50 106.0 / P90 653.3（min 0，max 845） |
+| `settled_month` 有效局 40 | P10 96.1 / P50 268.5 / P90 655.0（min 88，max 845） |
+| `AGENT_COMPROMISED`（n=36） | P10 92.5 / P50 237.0 / P90 659.0 |
+| `FRACTURE`（n=4） | P10 257.0 / P50 268.5 / P90 280.0 |
+| full / sparse 切分 | 有效局各 20，结局分布相同（AC 18 / FRACTURE 2），分位相同（96.1 / 268.5 / 655.0）；空记录各 9（种子 2404/2411/2412/2414/2418/2423/2425/2427/2428） |
+| 护栏（≥1200）命中 | 0 |
+| 空记录（截局口径） | 18/58 |
+
+**表 2 · l045 另一臂（58 行）**
+
+| 项 | 读数 |
+| --- | --- |
+| 结局分布 | `AGENT_COMPROMISED` 58/58；`won` 0/58 |
+| `settled_month` 全体 | P10 42.1 / P50 123.0 / P90 164.6（min 39，max 564） |
+| full（n=29）/ sparse（n=29） | 两者分位相同：P10 42.4 / P50 123.0 / P90 163.4 |
+| 护栏（≥1200）命中 | 0 |
+| 空记录 | 0 |
+
+**表 3 · p 臂（p045a 29 full + p045b 29 sparse）**
+
+| 文件/口径 | 结局分布 | `won` | P10/P50/P90 | min/max |
+| --- | --- | --- | --- | --- |
+| p045a（full，29） | FRACTURE 18 / REBELLION 11 | 11/29 | 22.0 / 26.0 / 59.0 | 22 / 64 |
+| p045b（sparse，29） | FRACTURE 25 / REBELLION 4 | 4/29 | 23.0 / 24.0 / 27.0 | 21 / 49 |
+| 合并（58） | FRACTURE 43 / REBELLION 15 | 15/58 | 22.0 / 25.0 / 59.0 | 21 / 64 |
+
+p 臂分结局分位：合并口径 `FRACTURE`（n=43）22.0 / 24.0 / 27.8；`REBELLION`（n=15）23.4 / 59.0 / 60.2。护栏命中 0；空记录 0。
+
+**表 4 · d 臂（d045 29 full + d045b 29 sparse）**
+
+| 文件/口径 | 结局分布 | `won` | P10/P50/P90 | min/max |
+| --- | --- | --- | --- | --- |
+| d045（full，29） | FRACTURE 17 / REBELLION 12 | 12/29 | 22.0 / 68.0 / 135.2 | 21 / 157 |
+| d045b（sparse，29） | FRACTURE 20 / REBELLION 9 | 9/29 | 23.6 / 111.0 / 115.0 | 18 / 116 |
+| 合并（58） | FRACTURE 37 / REBELLION 21 | 21/58 | 22.0 / 69.5 / 115.3 | 18 / 157 |
+
+d 臂分结局分位：合并口径 `FRACTURE`（n=37）22.0 / 112.0 / 126.8；`REBELLION`（n=21）24.0 / 27.0 / 69.0。护栏命中 0；空记录 0。
+
+**护栏与截局如实计数**：主口径 232 行 + shard 参考 47 行 = 279 行中，`settled_month` 最大值 845（r045），**无任何 ≥1200 护栏命中**。空记录仅 r045 一处 18 行（`ending` 空、`settled_month=0`、`won=false`、`departed=0`，带 `willingness_month` 等过程字段，如 seed 2404 sparse 的 `willingness_month=187`）；l045 与 p/d 两臂 0 行。
+
+**schema 备注**（不影响结局计数与分位）：r045 的 18 空行缺 `pool`/`excluded`/`scores`/`reason` 字段；p/d 臂中 `REBELLION` 局有部分缺 `pool`/`excluded`/`scores`（p 合并 15 行、d045 2 行、d045b 7 行），`ending`/`settled_month` 等核心字段齐全；d 臂另含 `willingness_month`/`window_*`/`stances` 等额外字段，r045/l045 无。r045 行内 `line` 取值同时存在 `escapefull`/`escapesparse` 与 `sweep-NNNN`/`sparse-NNNN` 两套命名。
+
+**shard 参考件**：shard0+shard1a+shard1b 共 47 行与 r045 对应 (seed, prep_level) 记录逐条一致（结局与结算月 0 不一致），佐证 r045 主体完整；shard1a+1b 合计仅覆盖 sparse 18/29 种子（缺 sparse-2418/2420/2422–2430 共 11 行），故标 PARTIAL，不并入主口径。
+
+**口径遗留**：r045 的 18 行空记录意味着常规臂"58 局验收"实际只有 40 个有效结局读数；如需补齐须重跑该臂产出。本节不更新 §10.2.1–§10.2.3 的既有基线。
+
+
 ## 11. 明确不做
 
 1. 不增加第四条玩家胜利路线；《公议》《人治》只是中性收束。
