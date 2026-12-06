@@ -223,6 +223,10 @@ type ItAuthorityState struct {
 	ITInternalFear    float64  `json:"it_internal_fear"`
 	DispatchCount     int      `json:"dispatch_count"`         // 法警调度次数 (暴露事实编号用)
 	LastActions       []string `json:"last_actions,omitempty"` // 审计：最近动作 (升序追加，截断保留)
+	// CounterInvestigateCooldown counter_investigate_player 的冷却余月 (>0 不可
+	// 再选)：执行后置 counterInvestigateCooldownMonths，IT 回合月初递减一格。
+	// 旧档零值 = 无冷却在途，读档安全，不升存档版本。
+	CounterInvestigateCooldown int `json:"counter_investigate_cooldown,omitempty"`
 }
 
 // ProtocolState 堡级 Protocol 运行时状态 (持久化)。
