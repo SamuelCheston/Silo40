@@ -35,6 +35,6 @@
 
 ## 4. 门禁与现场
 
-- 整仓验收唯一入口：`./scripts/verify-all.sh`（build → vet → `go test -p 1 -count=1 -timeout 30m`，内置 `GOGC=50 GOMEMLIMIT=4GiB`；跑前确认全机仅一路 `go test`）。本轮收尾后最终读数见本文件提交时的验证记录。
+- 整仓验收唯一入口：`./scripts/verify-all.sh`（build → vet → `go test -p 1 -count=1 -timeout 30m`，内置 `GOGC=50 GOMEMLIMIT=4GiB`；跑前确认全机仅一路 `go test`）。**本轮收尾最终读数：ACCEPTANCE PASSED（build 5s / vet 2s / test 1228s，2026-12-06，`GOGC=50 GOMEMLIMIT=4GiB -p 1`）**。
 - 前端门禁：`npm --prefix frontend run build`（本轮通过）；5 步自动验收 `test:acceptance` 需在浏览器/无头宿主环境重启。
 - 本机保留区（勿删）：`/home/lnb/Silo40-Backup`（11-29 独立内容档案）、`/home/lnb/Silo40-data`（非 git 数据目录）、`.git/backups/cleanup-20261206/`。
