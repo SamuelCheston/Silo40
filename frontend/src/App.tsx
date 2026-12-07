@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './App.css';
-import { AgendaColumn } from './components/AgendaColumn';
+import { BriefColumn } from './components/BriefColumn';
+import { DetailPanel } from './components/DetailPanel';
 import { DetailSheet } from './components/DetailSheet';
-import { SeatColumn } from './components/SeatColumn';
+import { MapPanel } from './components/MapPanel';
 import { SettlementScreen } from './components/SettlementScreen';
 import { StartScreen } from './components/StartScreen';
 import { TimelineColumn, type IssuedInstruction } from './components/TimelineColumn';
@@ -15,7 +16,7 @@ import {
   SLOT_LIMIT,
   buildAgenda,
   buildAgendaFromView,
-  buildSeats,
+  buildMapModel,
   buildSettlement,
   headMeters,
   infoSummary,
@@ -70,6 +71,16 @@ function App() {
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [toast, setToast] = useState('');
+  // 议事状态从 AgendaColumn 提升到 App：左栏选、右栏详情，跨卡唯一选中。
+  const [selected, setSelected] = useState<string>('');
+  const [targets, setTargets] = useState<Record<string, string>>({});
+  const [fragments, setFragments] = useState<Record<string, string[]>>({});
+  const [fakeOpen, setFakeOpen] = useState<Record<string, boolean>>({});
+  const [deferred, setDeferred] = useState<Set<string>>(new Set());
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  // 地图选中地点：纯展示层状态，不参与引擎判定。
+  const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+  const lastReceiptRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   const agendaMonthRef = useRef<string | null>(null);
   const resolvedMonthRef = useRef('');
@@ -180,10 +191,6 @@ function App() {
     return out;
   }, [occupancy, budget]);
 
-  const seats = useMemo(
-    () => (state ? buildSeats(state, effectiveOccupancy) : []),
-    [state, effectiveOccupancy],
-  );
   const cards = useMemo(() => {
     if (!state) return [];
     const fresh =
@@ -232,6 +239,96 @@ function App() {
     changeKnown &&
     !agendaChange?.changed &&
     cards.some((c) => !c.catalog);
+
+  // ---------- 议事状态（原 AgendaColumn 内部逻辑，语义原样上移） ----------
+  const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
+  const newestReceiptKey = Object.keys(receipts).slice(-1)[0];
+
+  // 月份推进后清空「按住」标记；这是本月议事状态，不跨月。
+  useEffect(() => {
+    setDeferred(new Set());
+  }, [mk]);
+
+  // 策展选项可以预设「交给谁 / 哪份材料」；只在玩家还没改过时写入默认值。
+  useEffect(() => {
+    setTargets((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const o of allOptions) {
+        if (next[o.key] === undefined && o.presetTarget) {
+          next[o.key] = o.presetTarget;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    setFragments((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const o of allOptions) {
+        if (next[o.key] === undefined && o.presetFragments && o.presetFragments.length > 0) {
+          next[o.key] = o.presetFragments;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [allOptions]);
+
+  // 回执在右栏详情体内；执行后把它滚进视野，避免玩家以为点击没反应。
+  useEffect(() => {
+    if (!newestReceiptKey) return;
+    lastReceiptRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [newestReceiptKey]);
+
+  // 默认展开第一张卡的第一项：玩家一进来就看见「谁去做」，而不是一张标题墙。
+  useEffect(() => {
+    if (allOptions.length === 0) return;
+    if (!allOptions.some((o) => o.key === selected)) {
+      setSelected(allOptions[0].key);
+    }
+  }, [allOptions, selected]);
+
+  const slotsExhausted = budgetUsed >= budgetLimit;
+
+  const executeReason = (option: OptionView): string | null => {
+    if (option.defer) return null;
+    if (busy) return '正在结算上一条指令';
+    if (executed.has(option.actionKey)) return '本月已写入这条指令';
+    if (slotsExhausted) return '本月指令已用尽——结束本月，或保留给下个月';
+    if (!option.enabled) return option.disabledReason || '当前状态不可执行';
+    if (option.targetType === 'DEPT' && !targets[option.key]) return '先选择一个部门';
+    if (option.targetType === 'RESOURCE' && !targets[option.key]) return '先选择一项资源';
+    if (option.action.action_type === 'SHARE_INFO' && (fragments[option.key] || []).length === 0) {
+      return '先选择至少一份要交出去的材料';
+    }
+    return null;
+  };
+
+  const toggleFragment = (key: string, id: string) => {
+    setFragments((prev) => {
+      const cur = prev[key] || [];
+      return { ...prev, [key]: cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id] };
+    });
+  };
+
+  const toggleDefer = (cardId: string) => {
+    setDeferred((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardId)) next.delete(cardId);
+      else next.add(cardId);
+      return next;
+    });
+  };
+
+  const mapModel = useMemo(
+    () => buildMapModel(state, cards),
+    [state, cards],
+  );
+  const place = useMemo(
+    () => mapModel.zones.find((z) => z.id === selectedPlace) || null,
+    [mapModel, selectedPlace],
+  );
 
   const queued = useMemo(
     () =>
@@ -512,11 +609,9 @@ function App() {
         onSave={onSave}
       />
 
-      <main className="layout">
-        <SeatColumn seats={seats} onSelect={(seat) => setDrawer({ seat })} />
-        <AgendaColumn
+      <main className="workspace">
+        <BriefColumn
           cards={cards}
-          monthKey={monthKey(state)}
           slotsUsed={budgetUsed}
           slotLimit={budgetLimit}
           enforced={budgetEnforced}
@@ -528,35 +623,84 @@ function App() {
           calmMonth={calmMonth}
           shareableCount={shareableCount}
           shareableFacts={shareableFacts}
-          onExecute={onExecute}
+          selected={selected}
+          targets={targets}
+          deferred={deferred}
+          catalogOpen={catalogOpen}
+          onSelect={setSelected}
+          onToggleDefer={toggleDefer}
+          onCatalogToggle={setCatalogOpen}
         />
-        <TimelineColumn
-          issued={issued}
-          queued={queued}
-          pending={pending}
-          resolved={resolvedPending}
-          resolvedLoading={resolvedLoading}
-          onLoadResolved={loadResolvedConsequences}
-          rumors={rumors}
-          history={history}
-          monthKey={monthKey(state)}
-          historyHasMore={historyHasMore}
-          historyLoading={historyLoading}
-          onLoadMoreHistory={loadMoreHistory}
-          suspicion={Number(state?.agent?.suspicion_level || 0)}
+        <MapPanel
+          model={mapModel}
+          placeName={placeLabel(state?.silo?.name)}
+          selectedPlace={selectedPlace}
+          onSelectPlace={setSelectedPlace}
+        />
+        <DetailPanel
+          place={place}
+          cards={cards}
+          selected={selected}
+          onSelect={setSelected}
           busy={busy}
-          clientKind={client?.kind || 'debug'}
-          onEndMonth={onEndMonth}
-          onSave={onSave}
-          onOpenDrawer={openSituation}
-        />
+          targets={targets}
+          fragments={fragments}
+          fakeOpen={fakeOpen}
+          receipts={receipts}
+          executedKeys={executed}
+          executeReason={executeReason}
+          newestReceiptKey={newestReceiptKey}
+          receiptRef={lastReceiptRef}
+          onTarget={(key, value) => setTargets((prev) => ({ ...prev, [key]: value }))}
+          onToggleFragment={toggleFragment}
+          onToggleFake={(key) => setFakeOpen((prev) => ({ ...prev, [key]: !prev[key] }))}
+          onExecute={onExecute}
+          onClearFragments={(key) => setFragments((prev) => ({ ...prev, [key]: [] }))}
+        >
+          <TimelineColumn
+            issued={issued}
+            queued={queued}
+            pending={pending}
+            resolved={resolvedPending}
+            resolvedLoading={resolvedLoading}
+            onLoadResolved={loadResolvedConsequences}
+            rumors={rumors}
+            history={history}
+            monthKey={monthKey(state)}
+            historyHasMore={historyHasMore}
+            historyLoading={historyLoading}
+            onLoadMoreHistory={loadMoreHistory}
+            suspicion={Number(state?.agent?.suspicion_level || 0)}
+          />
+        </DetailPanel>
       </main>
 
-      <footer className="foot">
-        <span>引擎出数，界面不掷骰 · 同种子同一串选择 = 同一局</span>
-        <span>
-          {client?.kind === 'debug' ? '浏览器联调 · 同一引擎进程' : '桌面版 · Wails 绑定'}
-        </span>
+      <footer className="footer">
+        <div className="month">
+          <span>当前回合</span>
+          <b>{yearLabel(state)}</b>
+        </div>
+        <div className="footer-mid">
+          <div className="budget">
+            <span>本月指令{budgetEnforced ? ' · 服务端门槛' : ''}</span>
+            <span className="dots" aria-hidden="true">
+              {Array.from({ length: budgetLimit }).map((_, i) => (
+                <i key={i} className={i < budgetUsed ? 'used' : ''} />
+              ))}
+            </span>
+            <b>
+              {budgetUsed}/{budgetLimit}
+            </b>
+          </div>
+          <div className="due" aria-live="polite">
+            {queued.length > 0
+              ? `${queued[0].due} 待回执 · ${queued[0].title}`
+              : '未指派的议题不会等你；结束本月后世界自己走一步。'}
+          </div>
+        </div>
+        <button className="endbtn" onClick={onEndMonth} disabled={busy} data-testid="end-month">
+          {busy ? '结算中…' : '结束本月'}
+        </button>
       </footer>
 
       {toast && <div className="toast">{toast}</div>}

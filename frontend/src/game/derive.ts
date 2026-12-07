@@ -5,6 +5,9 @@ import { categoryLabel, professionLabel } from '../logic/labels';
 import type {
   AgendaCardView,
   FragmentChoice,
+  MapModel,
+  MapRelation,
+  MapZone,
   MeterView,
   OptionView,
   Raw,
@@ -179,14 +182,15 @@ function lowGood(v: number, okAt: number, warnAt: number): Tone {
   return 'bad';
 }
 
-// 顶栏只保留 5 个读数：合法性、叛乱、补给、怀疑、本月指令。
-// 能源/材料/人口/威望/宣传/1 号读数收进「态势」抽屉。
+// 顶栏只保留 5 个读数：合法性、补给、怀疑、行动点、本月指令。
+// 叛乱/能源/材料/人口/威望/宣传/1 号读数收进「态势」抽屉。
 export function headMeters(state: Raw): MeterView[] {
   const silo = state?.silo || {};
   const agent = state?.agent || {};
   const supplies = resourceAmount(state, 'Supplies');
   const suppliesNet = Number(resourceOf(state, 'Supplies')?.net_balance || 0);
   const suspicion = Number(agent.suspicion_level || 0);
+  const ap = Number(state?.agent?.action_points || 0);
   return [
     {
       key: 'legitimacy',
@@ -197,12 +201,12 @@ export function headMeters(state: Raw): MeterView[] {
       hint: '低于 0.35 会进入危险区',
     },
     {
-      key: 'rebellion',
-      label: '叛乱',
-      value: fmtPct(Number(silo.rebellion || 0)),
-      ratio: clamp01(Number(silo.rebellion || 0)),
-      tone: lowGood(Number(silo.rebellion || 0), 0.25, 0.5),
-      hint: '上街的人越多，秩序越难维持',
+      key: 'ap',
+      label: '行动点',
+      value: fmtOne(ap),
+      ratio: clamp01((Math.min(100, (ap / 45) * 100)) / 100),
+      tone: ap >= 20 ? 'ok' : ap >= 10 ? 'warn' : 'bad',
+      hint: '执行指令由你承担的行动点，按月上限 45 归一',
     },
     {
       key: 'supplies',
@@ -1378,4 +1382,195 @@ export function infoSummary(state: Raw): InfoSummary {
     lines,
     nodes,
   };
+}
+
+// ---------- 地图模型（纯展示层） ----------
+// 按 state.silo.floors 的 function 连续段聚合功能区；floors 为空时只保留地表。
+
+const FUNCTION_META: Record<
+  string,
+  { id: string; name: string; room: MapZone['room']; departments: string[] }
+> = {
+  Administrative: { id: 'administrative', name: '行政中枢', room: 'court', departments: ['Mayor', 'Judicial', 'IT', 'Police'] },
+  'Public Facilities': { id: 'public-facilities', name: '公共设施', room: 'servers', departments: [] },
+  'Residential A': { id: 'residential-a', name: '居住区 A', room: 'housing', departments: [] },
+  'Residential B': { id: 'residential-b', name: '居住区 B', room: 'housing', departments: [] },
+  Hydroponics: { id: 'hydroponics', name: '水培农场', room: 'grow', departments: ['Agricultural'] },
+  Medical: { id: 'medical', name: '医疗层', room: 'grow', departments: ['Medical'] },
+  'Cafeteria & Supply': { id: 'cafeteria-supply', name: '食堂与补给', room: 'water', departments: ['Supply'] },
+  'Residential C': { id: 'residential-c', name: '居住区 C', room: 'housing', departments: [] },
+  Mechanical: { id: 'mechanical', name: '机械层', room: 'water', departments: ['Mechanical'] },
+  Maintenance: { id: 'maintenance', name: '维护层', room: 'servers', departments: [] },
+  Mines: { id: 'mines', name: '矿井', room: 'mining', departments: ['Mines'] },
+};
+
+const DEPT_FUNCTION: Record<string, string> = {
+  Mayor: 'Administrative',
+  Judicial: 'Administrative',
+  IT: 'Administrative',
+  Police: 'Administrative',
+  Medical: 'Medical',
+  Supply: 'Cafeteria & Supply',
+  Agricultural: 'Hydroponics',
+  Mechanical: 'Mechanical',
+  Mines: 'Mines',
+};
+
+function zoneNumber(v: unknown): number {
+  const n = Number(v || 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function zoneFloorLabel(min: number, max: number): string {
+  const pad = (n: number) => String(n).padStart(3, '0');
+  return min === max ? pad(min) : `${pad(min)}–${pad(max)}`;
+}
+
+export function buildMapModel(state: Raw, cards: AgendaCardView[]): MapModel {
+  const floors: Raw[] = Array.isArray(state?.silo?.floors) ? state.silo.floors.slice() : [];
+  floors.sort((a, b) => zoneNumber(a?.level) - zoneNumber(b?.level));
+
+  // function 连续段聚合
+  const runs: {
+    fn: string;
+    min: number;
+    max: number;
+    population: number;
+    stabilitySum: number;
+    count: number;
+    depts: Set<string>;
+  }[] = [];
+  for (const f of floors) {
+    const fn = String(f?.function || '');
+    const level = zoneNumber(f?.level);
+    if (!fn || !level) continue;
+    const last = runs[runs.length - 1];
+    if (last && last.fn === fn && level === last.max + 1) {
+      last.max = level;
+      last.population += zoneNumber(f?.population);
+      last.stabilitySum += zoneNumber(f?.stability);
+      last.count += 1;
+      if (f?.department) last.depts.add(String(f.department));
+    } else {
+      runs.push({
+        fn,
+        min: level,
+        max: level,
+        population: zoneNumber(f?.population),
+        stabilitySum: zoneNumber(f?.stability),
+        count: 1,
+        depts: new Set(f?.department ? [String(f.department)] : []),
+      });
+    }
+  }
+
+  const usedIds = new Set<string>();
+  const zoneByFunction = new Map<string, MapZone>();
+  const zones: MapZone[] = runs.map((run, i) => {
+    const meta = FUNCTION_META[run.fn] || {
+      id: run.fn.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name: run.fn,
+      room: 'housing' as const,
+      departments: [],
+    };
+    let id = meta.id || `zone-${i}`;
+    if (usedIds.has(id)) id = `${id}-${i}`;
+    usedIds.add(id);
+    const departments = run.depts.size > 0 ? Array.from(run.depts) : meta.departments;
+    const zone: MapZone = {
+      id,
+      name: meta.name,
+      floorLabel: zoneFloorLabel(run.min, run.max),
+      minLevel: run.min,
+      maxLevel: run.max,
+      population: run.population,
+      stability: run.count > 0 ? run.stabilitySum / run.count : 0,
+      departments,
+      room: meta.room,
+      tone: 'flat',
+      hasIntel: false,
+      statusLabel: '按部就班',
+      cardIds: [],
+      x: i % 2 === 0 ? 44 : 56,
+      y: Math.round(((100 + i * 41 + 17) / 620) * 1000) / 10,
+    };
+    if (!zoneByFunction.has(run.fn)) zoneByFunction.set(run.fn, zone);
+    return zone;
+  });
+
+  // 地表始终存在（墙外卡与 SECTION A–A 剖面顶端）
+  const surface: MapZone = {
+    id: 'surface',
+    name: '地表 · 墙外',
+    floorLabel: '地表',
+    minLevel: 0,
+    maxLevel: 0,
+    population: 0,
+    stability: 0,
+    departments: [],
+    room: 'court',
+    tone: 'flat',
+    hasIntel: false,
+    statusLabel: '按部就班',
+    cardIds: [],
+    x: 50,
+    y: 12,
+  };
+  const allZones = [surface, ...zones];
+
+  // 卡片 → 地点映射：ground/people/wall/office
+  const cardById = new Map(cards.map((c) => [c.id, c]));
+  const addCard = (zone: MapZone | undefined, cardId: string) => {
+    if (zone && cardById.has(cardId) && !zone.cardIds.includes(cardId)) zone.cardIds.push(cardId);
+  };
+  const officeZone = zoneByFunction.get(DEPT_FUNCTION[String(state?.agent?.profession || '')] || '');
+  for (const card of cards) {
+    if (card.id === 'ground') {
+      for (const fn of ['Mechanical', 'Maintenance', 'Cafeteria & Supply', 'Hydroponics']) {
+        addCard(zoneByFunction.get(fn), card.id);
+      }
+    } else if (card.id === 'people') {
+      for (const zone of zones) if (zone.departments.length > 0) addCard(zone, card.id);
+    } else if (card.id === 'wall') {
+      addCard(surface, card.id);
+    } else if (card.id === 'office') {
+      addCard(officeZone, card.id);
+    }
+  }
+
+  // tone：态势看映射卡最高 severity；情报看部门已掌握 facts
+  const deptProgress: Raw[] = state?.information_progress?.departments || [];
+  for (const zone of allZones) {
+    const mapped = zone.cardIds
+      .map((id) => cardById.get(id))
+      .filter(Boolean) as AgendaCardView[];
+    const warn = mapped.some((c) => c.severity === 'bad' || c.severity === 'warn');
+    zone.hasIntel = zone.departments.some((d) =>
+      deptProgress.some((p) => p?.name === d && Array.isArray(p?.facts) && p.facts.length > 0),
+    );
+    zone.tone = warn ? 'warn' : zone.hasIntel ? 'intel' : 'flat';
+    zone.statusLabel = warn ? '有告急局势' : zone.hasIntel ? '有已知线索' : '按部就班';
+  }
+
+  // 部门关系矩阵：只保留双方都落到功能区的条目，无序对去重
+  const zoneByDept = new Map<string, MapZone>();
+  for (const zone of zones) {
+    for (const d of zone.departments) if (!zoneByDept.has(d)) zoneByDept.set(d, zone);
+  }
+  const relations: MapRelation[] = [];
+  const seenPairs = new Set<string>();
+  for (const p of state?.silo?.professions || []) {
+    const from = String(p?.name || '');
+    if (!zoneByDept.has(from)) continue;
+    for (const [to, value] of Object.entries(p?.relations || {})) {
+      const v = zoneNumber(value);
+      if (!v || !zoneByDept.has(to)) continue;
+      const pair = [from, to].sort().join('|');
+      if (seenPairs.has(pair)) continue;
+      seenPairs.add(pair);
+      relations.push({ from, to, value: v });
+    }
+  }
+
+  return { zones: allZones, relations };
 }

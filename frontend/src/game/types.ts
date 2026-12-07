@@ -134,6 +134,37 @@ export interface AgendaCardView {
   deadline?: string;
 }
 
+// ---------- 地图模型（纯展示层，不参与引擎判定） ----------
+
+export interface MapZone {
+  id: string;
+  name: string;
+  floorLabel: string;
+  minLevel: number;
+  maxLevel: number;
+  population: number;
+  stability: number;
+  departments: string[];
+  room: 'court' | 'servers' | 'housing' | 'grow' | 'water' | 'mining';
+  tone: 'warn' | 'intel' | 'flat';
+  hasIntel: boolean;
+  statusLabel: string;
+  cardIds: string[];
+  x: number; // 百分比坐标（相对 900×620 剖面）
+  y: number;
+}
+
+export interface MapRelation {
+  from: string; // 部门 id
+  to: string;
+  value: number;
+}
+
+export interface MapModel {
+  zones: MapZone[];
+  relations: MapRelation[];
+}
+
 export interface TimelineItem {
   id: string;
   title: string;

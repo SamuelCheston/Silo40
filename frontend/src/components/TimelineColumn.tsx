@@ -26,11 +26,6 @@ interface Props {
   historyLoading: boolean;
   onLoadMoreHistory: () => void;
   suspicion: number;
-  busy: boolean;
-  clientKind: 'engine' | 'debug';
-  onEndMonth: () => void;
-  onSave: () => void;
-  onOpenDrawer: () => void;
 }
 
 // 仍在排期里的状态；其余（triggered/resolved/failed/...）视为已经落地的历史。
@@ -50,11 +45,6 @@ export function TimelineColumn({
   historyLoading,
   onLoadMoreHistory,
   suspicion,
-  busy,
-  clientKind,
-  onEndMonth,
-  onSave,
-  onOpenDrawer,
 }: Props) {
   const items: Raw[] = pending?.items || [];
   const hasPending = pending !== null;
@@ -331,27 +321,6 @@ export function TimelineColumn({
         ))}
       </div>
 
-      <div className="box endbox">
-        <button className="endbtn" onClick={onEndMonth} disabled={busy} data-testid="end-month">
-          {busy ? '结算中…' : '结束本月'}
-        </button>
-        <div className="hint">
-          未指派的议题不会等你；结束本月后，世界按自己的逻辑走一步。
-        </div>
-        <div className="end-links">
-          <button className="ghost" onClick={onOpenDrawer}>
-            态势与记录
-          </button>
-          <button
-            className="ghost"
-            onClick={onSave}
-            disabled={busy || clientKind === 'debug'}
-            title={clientKind === 'debug' ? '调试模式由引擎进程自动落盘' : '手动保存当前局面'}
-          >
-            存档
-          </button>
-        </div>
-      </div>
     </aside>
   );
 }
