@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silo40 · 地堡态势</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #131612;
+  --pane: #1a1d18;
+  --panel: #20231c;
+  --line: #373b30;
+  --text: #ece6d7;
+  --muted: #a49f8e;
+  --gold: #edbd72;
+  --orange: #ff986c;
+  --mint: #a7c6aa;
+  --mono: "IBM Plex Mono", "Roboto Mono", monospace;
+  --serif: "Noto Serif CJK SC", "Songti SC", "SimSun", serif;
+  --sans: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 300px; background: var(--bg); color: var(--text); font: 14px/1.6 var(--sans); }
+button { color: inherit; font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+button:disabled { cursor: default; opacity: .55; }
+h1, h2, h3, p { margin: 0; }
+button, .outline { border-radius: 3px; }
+.frame { max-width: 1800px; min-height: 100dvh; margin: auto; display: grid; grid-template-rows: auto 1fr auto; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 18px; min-height: 74px; padding: 12px 27px; border-bottom: 1px solid var(--line); background: #1a1c17; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.emblem { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid #9b7545; background: #272319; color: var(--gold); font: bold 15px var(--mono); }
+.brand strong { font: 700 24px/1 Georgia, serif; letter-spacing: .07em; }
+.brand span:last-child { color: var(--muted); margin-left: 9px; font-size: 12px; white-space: nowrap; }
+.stats { display: flex; gap: clamp(13px, 2.5vw, 38px); align-items: center; }
+.stat { display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 12px; min-width: 89px; }
+.stat span { color: var(--muted); font-size: 11px; }
+.stat b { font: 600 13px var(--mono); text-align: right; }
+.stat i { display: block; height: 2px; grid-column: 1 / -1; background: #383a30; margin-top: 5px; }
+.stat i::before { content: ""; display: block; height: 100%; width: var(--value); background: var(--color); }
+.outline { border: 1px solid #444537; background: transparent; padding: 6px 10px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.outline:hover { border-color: var(--gold); color: var(--text); }
+.workspace { display: grid; grid-template-columns: minmax(180px, 232px) minmax(0, 1fr) minmax(300px, 355px); }
+.brief { padding: 25px 19px; border-right: 1px solid var(--line); background: var(--pane); }
+.eyebrow { color: var(--gold); font: 600 11px/1.4 var(--mono); letter-spacing: .11em; }
+.brief h2 { font: 700 24px/1.25 var(--serif); margin: 8px 0 17px; }
+.brief-title { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 11px; margin: 0 0 8px; letter-spacing: .03em; }
+.brief-title span:last-child { font-family: var(--mono); }
+.lead { position: relative; width: 100%; text-align: left; padding: 12px 11px; margin-bottom: 7px; background: #20231d; border: 1px solid var(--line); }
+.lead:hover, .lead[aria-pressed="true"] { background: #2b261d; border-color: #886637; }
+.lead[aria-pressed="true"]::before { content: ""; position: absolute; left: -1px; top: 9px; bottom: 9px; width: 2px; background: var(--gold); }
+.lead strong { font-size: 14px; }
+.lead span, .lead small { display: block; }
+.lead span { font-size: 11px; margin-bottom: 3px; }
+.lead small { color: var(--muted); font-size: 11px; margin-top: 4px; }
+.warn { color: var(--orange); }
+.intel { color: var(--mint); }
+.record-head { margin-top: 31px; }
+.record { padding: 11px 0; border-top: 1px solid var(--line); }
+.record span { display: block; color: var(--muted); font-size: 11px; }
+.record strong { font-size: 13px; font-weight: 500; }
+.map-panel { display: flex; flex-direction: column; position: relative; min-width: 0; background: #1c211b; }
+.map-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding: 24px 24px 0; z-index: 1; }
+.map-head h1 { font: 700 clamp(27px, 2.8vw, 43px)/1.2 var(--serif); margin-top: 5px; letter-spacing: .02em; }
+.map-head p:last-child { color: var(--muted); font-size: 12px; margin-top: 5px; }
+.layers { display: flex; padding: 3px; background: #151914; border: 1px solid var(--line); border-radius: 4px; }
+.layers button { border: 0; background: transparent; padding: 4px 9px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.layers button[aria-pressed="true"] { background: #39392b; color: var(--gold); }
+.map-view { flex: 1; display: grid; place-items: center; min-height: 510px; overflow: hidden; padding: 6px 10px 2px; background: radial-gradient(ellipse at 48% 60%, #303429 0%, transparent 66%); }
+.blueprint { width: min(100%, 940px); position: relative; aspect-ratio: 900/620; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.marker { --accent: var(--mint); position: absolute; top: var(--y); left: var(--x); display: flex; align-items: center; gap: 6px; transform: translate(0,-50%); padding: 5px 8px 5px 6px; font-size: 12px; line-height: 1.2; white-space: nowrap; color: #eae2d2; background: #1a1f18f2; border: 1px solid #586056; box-shadow: 0 2px 8px #090c09aa; z-index: 1; }
+.marker::before { content: ""; width: 7px; height: 7px; border: 1px solid var(--accent); transform: rotate(45deg); flex: none; }
+.marker.urgent { --accent: var(--orange); }
+.marker.urgent::before, .marker.signal::before { background: var(--accent); }
+.marker[aria-pressed="true"], .marker:hover { border-color: var(--accent); color: var(--accent); z-index: 2; }
+.marker[aria-pressed="true"] { box-shadow: 0 0 20px color-mix(in srgb, var(--accent), transparent 72%); }
+.marker small { font: 10px var(--mono); color: var(--accent); }
+.map-key { display: flex; gap: 14px; justify-content: center; padding: 12px 13px 15px; color: var(--muted); font-size: 11px; border-top: 1px solid #343930; }
+.map-key i { display: inline-block; width: 6px; height: 6px; margin-right: 5px; background: var(--key); transform: rotate(45deg); vertical-align: 1px; }
+.detail { display: flex; flex-direction: column; background: var(--pane); padding: 25px 23px 20px; border-left: 1px solid var(--line); }
+.detail-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.flag { padding: 2px 7px; border: 1px solid #585046; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.flag.warn { border-color: #794a37; background: #39281f; color: var(--orange); }
+.flag.intel { border-color: #486450; background: #27362a; color: var(--mint); }
+.detail h2 { margin: 14px 0 8px; font: 700 clamp(20px, 2vw, 30px)/1.28 var(--serif); }
+.detail p { color: #bdb6a4; font-size: 13px; }
+.context { border-block: 1px solid var(--line); margin: 19px 0; padding: 10px 0; display: grid; gap: 5px; }
+.context div, .facts div { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.context span, .facts span { color: var(--muted); flex: none; }
+.context b, .facts b { font-weight: 500; }
+.detail h3 { font-size: 13px; margin-bottom: 8px; }
+.order { text-align: left; width: 100%; background: #23261e; border: 1px solid var(--line); padding: 10px 11px; margin-bottom: 7px; }
+.order:hover:not(:disabled), .order[aria-pressed="true"] { border-color: #9a7949; background: #2c291e; }
+.order strong { font-size: 13px; }
+.order small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+.facts { display: grid; gap: 4px; padding: 8px 2px 11px; }
+.facts b { text-align: right; }
+.primary { padding: 9px 13px; background: var(--gold); border: 1px solid var(--gold); color: #231d13; font-weight: 700; }
+.primary:hover:not(:disabled) { background: #ffd696; border-color: #ffd696; }
+.commit { width: 100%; }
+.quiet { margin: 5px 0 11px; }
+.footer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; background: #20221b; border-top: 1px solid #484738; padding: 11px 25px; position: sticky; bottom: 0; z-index: 3; }
+.month { padding-right: 17px; border-right: 1px solid var(--line); white-space: nowrap; }
+.month span { display: block; color: var(--muted); font-size: 11px; }
+.month b { color: var(--text); font: 700 17px/1.4 var(--serif); }
+.budget { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 12px; }
+.dots { display: flex; gap: 5px; }
+.dots i { display: block; height: 8px; width: 8px; transform: rotate(45deg); border: 1px solid #8a744d; }
+.dots .used { background: var(--gold); border-color: var(--gold); }
+.due { margin: 2px 0 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.next { min-width: 142px; padding: 8px 12px; }
+.next span { margin-left: 14px; }
+dialog { width: min(526px, calc(100% - 28px)); color: var(--text); background: #22251e; border: 1px solid #80653f; border-radius: 4px; padding: 25px; box-shadow: 0 24px 96px #0009; }
+dialog::backdrop { background: #10120fbb; }
+dialog h2 { margin: 5px 0 15px; font: 700 27px/1.3 var(--serif); }
+.result { border-top: 1px solid var(--line); padding: 11px 0; }
+.result strong { font-size: 14px; }
+.result p { color: #c2baa6; font-size: 13px; margin-top: 2px; }
+dialog form { text-align: right; margin-top: 14px; }
+@media (max-width: 1050px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) 310px; }
+  .brief { display: none; }
+}
+@media (max-width: 680px) {
+  .workspace { grid-template-columns: minmax(0,1fr); }
+  .top { min-height: auto; padding: 10px 12px; gap: 8px; flex-wrap: wrap; }
+  .brand strong { font-size: 21px; }
+  .brand span:last-child { margin-left: 3px; }
+  .stats { order: 3; width: 100%; justify-content: space-between; gap: 4px; }
+  .stat { min-width: 0; gap: 0 6px; }
+  .map-head { padding: 15px 12px 0; flex-wrap: wrap; }
+  .map-view { min-height: 280px; padding-inline: 0; }
+  .marker { font-size: 10px; gap: 3px; padding: 3px 4px; }
+  .marker::before { width: 5px; height: 5px; }
+  .marker small { display: none; }
+  .map-key { padding: 7px; }
+  .detail { border-left: 0; border-top: 1px solid var(--line); padding: 18px 14px 20px; }
+  .footer { padding: 8px 10px; gap: 8px; }
+  .month { padding-right: 8px; }
+  .month b { font-size: 12px; }
+  .budget { gap: 5px; }
+  .budget > span:first-child { display: none; }
+  .dots { gap: 3px; }
+  .dots i { width: 6px; height: 6px; }
+  .due { line-height: 1.3; }
+  .next { min-width: 0; padding: 7px 8px; font-size: 12px; }
+  .next span { margin-left: 4px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .marker.urgent::before { animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 8px #ff986c; } }
+}
+</style>
+</head>
+<body>
+<div class="frame">
+  <header class="top">
+    <div class="brand"><span class="emblem" aria-hidden="true">40</span><div><strong>SILO40</strong><span>外派特工 · 15 号驻地</span></div></div>
+    <div class="stats" id="stats" aria-label="关键指标"></div>
+    <button class="outline" id="reset" type="button">重置演示</button>
+  </header>
+
+  <main class="workspace">
+    <aside class="brief" aria-label="本月简报">
+      <p class="eyebrow" id="briefMonth"></p>
+      <h2>本月简报</h2>
+      <div class="brief-title"><span>待关注</span><span id="leadCount"></span></div>
+      <div id="leads"></div>
+      <div class="brief-title record-head"><span>截获通讯</span></div>
+      <div class="record"><span>来源 · 1 号地堡</span><strong>档案审计信号增强</strong></div>
+      <div class="record"><span>来源 · 18 号地堡</span><strong>例行广播中断</strong></div>
+    </aside>
+
+    <section class="map-panel" aria-labelledby="mapTitle">
+      <div class="map-head">
+        <div><p class="eyebrow">SILO 15 / SECTION A</p><h1 id="mapTitle">驻地态势</h1><p>15 号地堡纵剖面</p></div>
+        <div class="layers" role="group" aria-label="地图图层">
+          <button type="button" data-layer="situation" aria-pressed="true">态势</button>
+          <button type="button" data-layer="intel" aria-pressed="false">情报</button>
+        </div>
+      </div>
+      <div class="map-view">
+        <div class="blueprint">
+          <canvas width="1800" height="1240" id="terrain" aria-hidden="true"></canvas>
+          <div id="markers" aria-label="地堡地点"></div>
+        </div>
+      </div>
+      <div class="map-key" id="legend"></div>
+    </section>
+
+    <aside class="detail" id="detail" aria-label="选中地点与行动"></aside>
+  </main>
+
+  <footer class="footer">
+    <div class="month"><span>当前回合</span><b id="date"></b></div>
+    <div>
+      <div class="budget"><span>本月指令</span><div class="dots" id="dots" aria-hidden="true"></div><b id="budget"></b></div>
+      <div class="due" id="due" aria-live="polite"></div>
+    </div>
+    <button type="button" class="primary next" id="advance">结束本月 <span aria-hidden="true">→</span></button>
+  </footer>
+</div>
+
+<dialog id="settlement" aria-labelledby="resultTitle">
+  <p class="eyebrow">月度结算</p>
+  <h2 id="resultTitle"></h2>
+  <div id="results"></div>
+  <form method="dialog"><button class="primary">返回地堡</button></form>
+</dialog>
+<div id="announcement" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const places = {
+  justice: { name: '司法部', floor: '06', x: 51, y: 24, room: 0, summary: '司法官罗岑正在追查一次越区执法。你截获的签收页能证实警察局曾绕过司法授权。', contact: '司法官 · 罗岑', stake: '越区执法签收页', lead: '越区执法记录', tone: 'intel' },
+  it: { name: 'IT 部', floor: '18', x: 52, y: 36, room: 1, summary: 'IT 部开始复核档案访问记录。异常查询会进入当月审计。', contact: '档案主管 · 沈黎', stake: '本月档案审计', tone: 'normal' },
+  homes: { name: '居住区', floor: '40–64', x: 36, y: 47, room: 2, summary: '邻近底层的住户已经听说供水管线出了问题。补给部正在核实下一批配给。', contact: '补给联络 · 陈桥', stake: '居民配给', tone: 'normal' },
+  farm: { name: '水培农场', floor: '79', x: 50, y: 59, room: 3, summary: '温室仍在轮灌。底层供水变化会在下一轮灌溉前传到这里。', contact: '农场领班 · 唐沅', stake: '轮灌储水', tone: 'normal' },
+  pump: { name: '主泵房', floor: '112', x: 49, y: 71, room: 4, summary: '回水管裂开，压力还在下降。再拖一个月，下层会先限水，水培农场也会受影响。', contact: '机械领班 · 杜冶', stake: '本月内处理', lead: '供水管线泄漏', tone: 'warn' },
+  mines: { name: '矿井入口', floor: '142', x: 51, y: 83, room: 5, summary: '矿井仍按常规时刻开放。入口的物资交接由底层工头负责。', contact: '矿业工头 · 陆舟', stake: '底层物资交接', tone: 'normal' }
+};
+const orders = {
+  repair: { place: 'pump', name: '托机械部抢修管线', actor: '机械部 · 杜冶', cost: 20, delay: 1, effect: '稳住供水；补给 +8', risk: '低 · 借例行维护调度', result: '杜冶带人封住裂口。压力回升，底层恢复正常配给。' },
+  ration: { place: 'pump', name: '让补给部启动应急配给', actor: '补给部 · 陈桥', cost: 10, delay: 1, effect: '动用储备；减轻本月限水', risk: '低 · 管线仍需维修', result: '陈桥把储备水转给底层，争取了时间。裂口仍在漏。' },
+  evidence: { place: 'justice', name: '把签收页交给司法官', actor: '司法部 · 罗岑', cost: 15, delay: 2, effect: '形成独立调查；合法性 +5', risk: '中 · IT 可能发现材料外流', result: '罗岑提交了独立调查申请。签收页进入司法案卷，IT 开始追查来源。' },
+  audit: { place: 'it', name: '查清谁在复核访问记录', actor: 'IT 部线人 · 沈黎', cost: 10, delay: 1, effect: '获知本月审计范围', risk: '中 · 留下一次查询痕迹', result: '沈黎确认审计目前只覆盖司法与警察楼层。你的查询进入访问记录。' },
+  reserve: { place: 'homes', name: '查阅下层配给账本', actor: '补给部 · 陈桥', cost: 5, delay: 1, effect: '核实居民的实际库存', risk: '低 · 可用职务查阅', result: '账本证实下层还能维持一次配给，备用水源已经见底。' },
+  buffer: { place: 'farm', name: '查验温室储水', actor: '农场 · 唐沅', cost: 5, delay: 1, effect: '确定温室的储水缓冲', risk: '低 · 例行巡检', result: '唐沅确认温室还能撑过下一次轮灌。' }
+};
+
+function newState() {
+  return {
+    turn: 0, selection: 'pump', choice: 'repair', layer: 'situation',
+    budget: 0, ap: 45, ordered: [], done: [], repair: false,
+    supplies: 67, legitimacy: 76, suspicion: 12,
+    notices: [], outcomes: []
+  };
+}
+let game = newState();
+const date = (turn) => `${122 + Math.floor((turn + 2) / 12)} 年 ${(turn + 2) % 12 + 1} 月`;
+const shortMonth = (turn) => `${(turn + 2) % 12 + 1} 月`;
+const byPlace = (id) => Object.entries(orders).filter(([, order]) => order.place === id);
+const actionable = (id) => !game.done.includes(id) && !game.ordered.some((entry) => entry.id === id);
+const blocked = (id) => {
+  if (!actionable(id)) return '已写入';
+  if (game.repair && (id === 'repair' || id === 'ration')) return '管线已修复';
+  if (game.budget >= 3) return '本月指令用尽';
+  if (game.ap < orders[id].cost) return '行动点不足';
+  const dept = orders[id].actor.split(' · ')[0];
+  if (game.ordered.some((entry) => entry.created === game.turn && orders[entry.id].actor.split(' · ')[0] === dept)) return '本月已调度该部门';
+  return '';
+};
+
+function placeStatus(id) {
+  if (id === 'pump') {
+    if (game.repair) return { tone: 'intel', label: '供水恢复' };
+    if (game.ordered.some(({ id }) => id === 'repair')) return { tone: 'intel', label: '抢修进行中' };
+    return { tone: 'warn', label: '供水告急' };
+  }
+  if (id === 'justice') {
+    if (game.done.includes('evidence')) return { tone: 'intel', label: '调查立案' };
+    if (game.ordered.some(({ id }) => id === 'evidence')) return { tone: 'intel', label: '司法复核中' };
+    return { tone: 'intel', label: '可交付证据' };
+  }
+  return { tone: 'normal', label: id === 'it' ? '审计中' : '可观察' };
+}
+
+function selectPlace(id) {
+  if (id !== game.selection) {
+    game.selection = id;
+    game.choice = byPlace(id).find(([key]) => !blocked(key))?.[0] || null;
+    render();
+  }
+  if (matchMedia('(max-width: 680px)').matches) $('detail').scrollIntoView({ block: 'start' });
+}
+
+function render() {
+  renderSummary();
+  renderMarkers();
+  renderDetail();
+  drawMap();
+}
+
+function renderSummary() {
+  const metrics = [
+    ['合法性', game.legitimacy, '%', '#aab98c'],
+    ['补给', game.supplies, '%', game.supplies < 50 ? '#e78665' : '#c49e61'],
+    ['怀疑', game.suspicion, '%', '#e1986e'],
+    ['行动点', game.ap, '', '#c6b07a']
+  ];
+  $('stats').innerHTML = metrics.map(([label, value, unit, color]) =>
+    `<div class="stat"><span>${label}</span><b>${value}${unit}</b><i style="--value:${unit ? value : value / 45 * 100}%;--color:${color}"></i></div>`
+  ).join('');
+  $('briefMonth').textContent = date(game.turn);
+  const leads = ['pump', 'justice'].filter((id) => id === 'pump' ? !game.repair : !game.done.includes('evidence'));
+  $('leadCount').textContent = leads.length;
+  $('leads').innerHTML = leads.length ? leads.map((id) => {
+    const { tone, label } = placeStatus(id);
+    return `<button type="button" class="lead" data-place="${id}" aria-pressed="${game.selection === id}"><span class="${tone}">${label}</span><strong>${places[id].lead}</strong><small>${places[id].name} · ${places[id].floor} 层</small></button>`;
+  }).join('') : '<p class="quiet">两条要事均已处理。</p>';
+  $('date').textContent = date(game.turn);
+  $('budget').textContent = `${game.budget} / 3`;
+  $('dots').innerHTML = [0, 1, 2].map((index) => `<i class="${index < game.budget ? 'used' : ''}"></i>`).join('');
+  const soon = game.ordered.toSorted((a, b) => a.due - b.due)[0];
+  $('due').textContent = soon
+    ? `${shortMonth(soon.due)}待回执 · ${orders[soon.id].name}`
+    : game.repair ? '暂无待回执行动' : '未修复的供水问题将在月末影响底层。';
+}
+
+function renderMarkers() {
+  $('markers').innerHTML = Object.entries(places).map(([id, place]) => {
+    const status = placeStatus(id);
+    const key = game.layer === 'intel' && ['justice', 'it'].includes(id);
+    const active = game.layer === 'situation' && status.tone === 'warn';
+    const showStatus = active || key || (game.layer === 'situation' && id === 'pump');
+    return `<button type="button" class="marker ${active ? 'urgent' : (key || id === 'justice') ? 'signal' : ''}" data-place="${id}" aria-label="${place.name}，${place.floor} 层，${status.label}" aria-pressed="${game.selection === id}" style="--x:${place.x}%;--y:${place.y}%">${place.name}${showStatus ? `<small>${active ? '!' : '•'}</small>` : ''}</button>`;
+  }).join('');
+  $('legend').innerHTML = game.layer === 'intel'
+    ? '<span><i style="--key:#a7c6aa"></i>有已知线索</span><span><i style="--key:#687261"></i>普通区域</span>'
+    : '<span><i style="--key:#ff986c"></i>紧急</span><span><i style="--key:#a7c6aa"></i>线索 / 处理中</span><span><i style="--key:#687261"></i>其他部门</span>';
+  document.querySelectorAll('[data-layer]').forEach((button) => {
+    button.setAttribute('aria-pressed', String(game.layer === button.dataset.layer));
+  });
+}
+
+function renderDetail() {
+  const place = places[game.selection];
+  const status = placeStatus(game.selection);
+  const options = byPlace(game.selection);
+  const selected = orders[game.choice];
+  const latestNotice = game.notices.findLast((entry) => entry.place === game.selection);
+  const heading = place.lead || place.name;
+  $('detail').innerHTML = `
+    <div class="detail-head"><span class="eyebrow">${place.floor} 层 / ${place.name}</span><span class="flag ${status.tone}">${status.label}</span></div>
+    <h2>${heading}</h2>
+    <p>${latestNotice?.text || place.summary}</p>
+    <div class="context"><div><span>接头人</span><b>${place.contact}</b></div><div><span>${status.tone === 'warn' ? '时限' : '关注点'}</span><b class="${status.tone}">${game.repair && game.selection === 'pump' ? '当前供水稳定' : place.stake}</b></div></div>
+    <h3>可选行动</h3>
+    ${options.length ? options.map(([id, order]) => {
+      const reason = blocked(id);
+      return `<button type="button" class="order" data-order="${id}" aria-pressed="${game.choice === id}" ${reason ? 'disabled' : ''}>
+        <strong>${order.name}</strong><small>${reason || `${order.cost} 行动点 · ${order.delay} 月后回执`}</small>
+      </button>`;
+    }).join('') : '<p class="quiet">本月没有可下达的指令。</p>'}
+    ${selected && !blocked(game.choice) ? `
+      <div class="facts"><div><span>执行者</span><b>${selected.actor}</b></div><div><span>预计结果</span><b>${selected.effect}</b></div><div><span>已知风险</span><b>${selected.risk}</b></div></div>
+      <button type="button" class="primary commit" id="commit">写入本月指令 <span aria-hidden="true">↗</span></button>
+    ` : ''}
+  `;
+}
+
+function issueOrder() {
+  const id = game.choice;
+  if (!id || blocked(id)) return;
+  const order = orders[id];
+  game.ordered.push({ id, created: game.turn, due: game.turn + order.delay });
+  game.budget += 1;
+  game.ap -= order.cost;
+  game.notices.push({ place: order.place, text: `${order.actor}已收下指令。预计 ${shortMonth(game.turn + order.delay)}收到回执。` });
+  game.choice = null;
+  $('announcement').textContent = `已写入：${order.name}。剩余 ${3 - game.budget} 条指令。`;
+  render();
+  $('advance').focus({ preventScroll: true });
+}
+
+function resolveOrder(id) {
+  if (id === 'repair') {
+    game.repair = true;
+    game.supplies += 8;
+  }
+  if (id === 'ration') game.supplies += 4;
+  if (id === 'evidence') {
+    game.legitimacy += 5;
+    game.suspicion += 6;
+  }
+  if (id === 'audit') game.suspicion += 3;
+}
+
+function advance() {
+  game.turn += 1;
+  game.budget = 0;
+  game.ap = 45;
+  const completed = game.ordered.filter(({ due }) => due <= game.turn);
+  game.ordered = game.ordered.filter(({ due }) => due > game.turn);
+  const results = completed.map(({ id }) => {
+    const order = orders[id];
+    game.done.push(id);
+    resolveOrder(id);
+    game.notices.push({ place: order.place, text: order.result });
+    return { title: order.name, text: order.result };
+  });
+  if (!game.repair) {
+    const loss = completed.some(({ id }) => id === 'ration') ? 3 : 9;
+    game.supplies = Math.max(0, game.supplies - loss);
+    results.push({ title: '下层开始限水', text: `主泵房的管线仍在泄漏。补给减少 ${loss} 个百分点。` });
+  }
+  game.ordered.forEach(({ id, due }) => {
+    results.push({ title: orders[id].name, text: `行动进行中。预计 ${shortMonth(due)}收到回执。` });
+  });
+  if (!results.length) results.push({ title: '局势平稳', text: '本月未收到新的行动回执。' });
+  game.choice = byPlace(game.selection).find(([key]) => !blocked(key))?.[0] || null;
+  $('resultTitle').textContent = date(game.turn);
+  $('results').innerHTML = results.map(({ title, text }) => `<div class="result"><strong>${title}</strong><p>${text}</p></div>`).join('');
+  render();
+  $('settlement').showModal();
+}
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.place) {
+    selectPlace(button.dataset.place);
+    document.querySelector(`.marker[data-place="${button.dataset.place}"]`)?.focus({ preventScroll: true });
+  }
+  if (button.dataset.order) {
+    game.choice = button.dataset.order;
+    renderDetail();
+    document.querySelector(`[data-order="${game.choice}"]`)?.focus({ preventScroll: true });
+  }
+  if (button.dataset.layer) {
+    game.layer = button.dataset.layer;
+    renderMarkers();
+    drawMap();
+  }
+  if (button.id === 'commit') issueOrder();
+});
+$('reset').addEventListener('click', () => {
+  game = newState();
+  $('announcement').textContent = '演示已重置。';
+  render();
+});
+$('advance').addEventListener('click', advance);
+
+const canvas = $('terrain');
+const ctx = canvas.getContext('2d');
+const W = 900;
+const H = 620;
+const floors = [
+  { left: 273, right: 590, y: 110, name: '行政层', depth: '006', type: 'court' },
+  { left: 253, right: 621, y: 184, name: '档案层', depth: '018', type: 'servers' },
+  { left: 227, right: 646, y: 254, name: '居住层', depth: '040–064', type: 'housing' },
+  { left: 252, right: 623, y: 328, name: '农业层', depth: '079', type: 'grow' },
+  { left: 263, right: 635, y: 402, name: '机械层', depth: '112', type: 'water' },
+  { left: 289, right: 593, y: 476, name: '矿业层', depth: '142', type: 'mining' }
+];
+const shaft = 433;
+
+function path(points, fill, stroke, width = 1) {
+  ctx.beginPath();
+  points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  if (fill) {
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+function rect(x, y, w, h, fill, stroke) {
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, w, h);
+  }
+}
+
+function circle(x, y, radius, fill, stroke, width = 1) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+}
+
+function text(value, x, y, color = '#a6a390', font = '11px monospace') {
+  ctx.fillStyle = color;
+  ctx.font = font;
+  ctx.fillText(value, x, y);
+}
+
+function lamp(x, y, color = '#dfc383') {
+  const light = ctx.createRadialGradient(x, y, 0, x, y, 24);
+  light.addColorStop(0, color + '58');
+  light.addColorStop(1, color + '00');
+  rect(x - 24, y - 24, 48, 48, light);
+  rect(x - 4, y - 1, 8, 2, color);
+}
+
+function windowPane(x, y, w, h, color) {
+  rect(x, y, w, h, color, '#6a6753');
+  path([[x + w / 2, y], [x + w / 2, y + h]], null, '#494b3e');
+  path([[x, y + h / 2], [x + w, y + h / 2]], null, '#494b3e');
+}
+
+function roomFits({ left, right, y, type }) {
+  const s = '#6a7060';
+  if (type === 'court') {
+    for (let x = left + 24; x < right - 15; x += 52) windowPane(x, y + 13, 24, 22, '#3d4032');
+    for (const x of [left + 68, right - 59]) {
+      rect(x, y + 36, 42, 6, '#6a5c46');
+      rect(x + 4, y + 42, 3, 13, '#716854');
+      rect(x + 35, y + 42, 3, 13, '#716854');
+    }
+  } else if (type === 'servers') {
+    for (let x = left + 15; x < right - 28; x += 31) {
+      if (Math.abs(x - shaft) < 32) continue;
+      rect(x, y + 12, 19, 42, '#242d2a', s);
+      for (let yy = y + 18; yy < y + 49; yy += 5) {
+        rect(x + 4, yy, 10, 1, '#626c63');
+        rect(x + 15, yy, 1, 1, yy % 3 ? '#71ac91' : '#d4aa66');
+      }
+    }
+  } else if (type === 'housing') {
+    for (let x = left + 13; x < right - 34; x += 44) {
+      rect(x - 4, y + 7, 39, 47, '#34372e', '#555849');
+      windowPane(x, y + 15, 17, 17, (x % 3) ? '#776647' : '#4b574b');
+      rect(x + 21, y + 27, 9, 27, '#2a2b23', '#60604d');
+      rect(x + 25, y + 40, 1, 1, '#c0a071');
+    }
+  } else if (type === 'grow') {
+    for (let x = left + 14; x < right - 30; x += 36) {
+      lamp(x + 11, y + 15, '#88b89a');
+      rect(x, y + 44, 26, 9, '#455b43', '#667a5b');
+      for (let i = 0; i < 4; i++) {
+        const xx = x + 4 + i * 5;
+        path([[xx, y + 45], [xx + 1, y + 31 - (i % 2) * 4], [xx + 3, y + 37]], null, '#859361');
+        path([[xx, y + 40], [xx - 2, y + 36]], null, '#6b8d66');
+      }
+    }
+  } else if (type === 'water') {
+    const wet = game.repair ? '#91a995' : '#bc7c5a';
+    path([[left + 16, y + 18], [right - 21, y + 18], [right - 21, y + 46]], null, '#1c211b', 9);
+    path([[left + 16, y + 18], [right - 21, y + 18], [right - 21, y + 46]], null, wet, 4);
+    [left + 50, left + 116, right - 74].forEach((x) => {
+      path([[x, y + 18], [x, y + 33]], null, wet, 4);
+      rect(x - 16, y + 43, 32, 9, '#485349', s);
+      circle(x, y + 38, 12, '#37483d', wet, 2);
+      circle(x, y + 38, 4, wet);
+    });
+    if (!game.repair) {
+      path([[right - 25, y + 17], [right - 20, y + 20], [right - 26, y + 23]], null, '#ffad75', 2);
+      path([[right - 25, y + 28], [right - 27, y + 35], [right - 31, y + 43]], null, '#a4bdaf');
+      circle(right - 32, y + 46, 2, '#a4bdaf');
+    }
+  } else {
+    path([[left + 18, y + 54], [right - 11, y + 54]], null, '#84816d', 2);
+    for (let x = left + 20; x < right - 32; x += 53) {
+      path([[x - 8, y + 55], [x + 7, y + 12], [x + 40, y + 12], [x + 48, y + 55]], null, '#6a6352', 3);
+    }
+    path([[left + 27, y + 34], [left + 63, y + 34], [left + 58, y + 46], [left + 34, y + 46]], '#6f6652', '#918570');
+    circle(left + 37, y + 50, 3, '#b2a17c');
+    circle(left + 55, y + 50, 3, '#b2a17c');
+  }
+}
+
+function drawRock() {
+  for (let xx = 98; xx < 819; xx += 36) path([[xx, 64], [xx, 563]], null, '#41433845');
+  for (let yy = 86; yy < 559; yy += 28) path([[98, yy], [818, yy]], null, '#41433845');
+  let seed = 999;
+  const rand = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 29; i++) {
+    for (const side of [-1, 1]) {
+      const y = 76 + i * 17;
+      const x = shaft + side * (205 + rand() * 112);
+      const length = 30 + rand() * 95;
+      path([[x, y], [x + side * length * .29, y - 9 - rand() * 12],
+        [x + side * length * .69, y + rand() * 10], [x + side * length, y - 6]], null, i % 5 ? '#6063543f' : '#8f8b615a');
+    }
+  }
+  for (let i = 0; i < 1800; i++) {
+    const x = 70 + rand() * 760;
+    const y = 62 + rand() * 492;
+    if (Math.abs(x - shaft) < 110) continue;
+    rect(x, y, rand() > .93 ? 4 : 1, 1, rand() > .7 ? '#a3a58b32' : '#848b7334');
+  }
+}
+
+function drawMap() {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  drawRock();
+  const start = floors[0];
+  path([[109, 91], [251, 91], [277, 82], [369, 82], [391, 88], [468, 88],
+    [503, 77], [597, 77], [625, 91], [792, 91]], null, '#83816c', 2);
+  path([[402, 86], [402, 72], [413, 64], [454, 64], [466, 72], [466, 86]], '#42483b', '#8d8f74');
+  for (let x = 409; x < 462; x += 8) path([[x, 70], [x, 85]], null, '#666e57');
+  text('SECTION A–A', 109, 76, '#afa68e', '12px monospace');
+  text('SURFACE', 725, 76, '#8e9783');
+
+  const first = [start.left - 12, start.y - 9];
+  const last = floors.at(-1);
+  const body = [
+    first,
+    ...floors.flatMap((f, index) => index === 0 ? [[f.left - 12, f.y + 59]] : [[f.left - 12, f.y - 9], [f.left - 12, f.y + 59]]),
+    [last.left + 12, last.y + 80], [last.right - 12, last.y + 80],
+    ...floors.toReversed().flatMap((f) => [[f.right + 11, f.y + 59], [f.right + 11, f.y - 9]]),
+    first,
+  ];
+  path(body, '#252a23', '#727a67', 2);
+  const worldHighlight = places[game.selection].room;
+  floors.forEach((floor, index) => {
+    const { left, right, y, name, depth } = floor;
+    const sel = worldHighlight === index;
+    const warning = index === 4 && !game.repair && game.layer === 'situation';
+    const highlight = game.layer === 'intel' && index < 2;
+    const line = warning ? '#d28a5a' : highlight ? '#a5c09e' : sel ? '#b1b78c' : '#677463';
+    const ground = ctx.createLinearGradient(0, y, 0, y + 56);
+    ground.addColorStop(0, '#353c31');
+    ground.addColorStop(1, warning ? '#624332' : highlight ? '#465746' : '#3e4739');
+    rect(left, y, right - left, 56, ground, line);
+    rect(left - 3, y - 4, right - left + 6, 6, '#697265');
+    rect(left - 3, y + 54, right - left + 6, 5, line);
+    for (let x = left + 8; x < right; x += 14) rect(x, y + 56, 3, 1, '#262b23');
+    roomFits(floor);
+    lamp(left + 18, y + 7, warning ? '#ffc080' : '#baac7c');
+    lamp(right - 17, y + 7, warning ? '#ff9759' : '#baac7c');
+    path([[143, y + 32], [left - 15, y + 32]], null, sel ? line : '#565c4e');
+    circle(left - 15, y + 32, 2, line);
+    text(depth, 104, y + 26, sel ? line : '#a49e89', '11px monospace');
+    text(name, 104, y + 42, sel ? '#eee2c7' : '#b2af9b', '12px "Noto Sans CJK SC", sans-serif');
+  });
+  rect(shaft - 20, 95, 40, 453, '#282e27', '#9aa087');
+  rect(shaft - 20, 95, 3, 453, '#858b73');
+  rect(shaft + 18, 95, 3, 453, '#858b73');
+  path([[shaft - 4, 98], [shaft - 4, 544]], null, '#686e5a');
+  path([[shaft + 3, 98], [shaft + 3, 544]], null, '#686e5a');
+  for (let y = 105, i = 0; y < 523; y += 22, i++) {
+    const start = shaft + (i % 2 ? 14 : -14);
+    const end = shaft - (i % 2 ? 14 : -14);
+    path([[start, y], [end, y + 17]], null, '#919578', 1.4);
+    for (let j = 0; j < 6; j++) {
+      const x = start + (end - start) * j / 6;
+      const stair = y + j * 17 / 6;
+      path([[x - 2, stair], [x + 3, stair]], null, '#a6a78b');
+    }
+  }
+  floors.forEach(({ y }) => {
+    rect(shaft - 18, y + 53, 36, 4, '#9b9f83');
+    rect(shaft - 9, y + 5, 18, 3, '#9b9270');
+  });
+  path([[143, 102], [143, 541]], null, '#565c4e');
+  path([[748, 108], [748, 541]], null, '#565c4e');
+  for (let y = 112; y < 547; y += 12) path([[748, y], [755 + (y % 60 === 52 ? 7 : 0), y]], null, '#697360');
+  text('144F', 759, 548, '#a39d86');
+  path([[108, 568], [792, 568]], null, '#575d4f');
+  text('15 / A', 109, 588, '#908f7c', '11px monospace');
+  text('SILO 15', 735, 588, '#908f7c', '11px monospace');
+}
+
+render();
+</script>
+</body>
+</html>
