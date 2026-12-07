@@ -4635,8 +4635,7 @@ func (s *GameService) publicSiloSnapshot() model.Silo {
 	// Residents stay in the backend/session snapshot for simulation, but we avoid
 	// returning the full resident list on every UI round-trip.
 	snap.Residents = nil
-	// Floors are simulation-only (floor stability mechanics read the in-memory
-	// silo); the UI never renders them, so keep them out of every wire snapshot.
-	snap.Floors = nil
+	// Floors 随快照下发：地图优先前端按 function 连续段聚合地下功能区（buildMapModel），
+	// 需要真实楼层数据；楼层稳定性机制仍读内存 silo，这里只读共享切片不做修改。
 	return snap
 }
