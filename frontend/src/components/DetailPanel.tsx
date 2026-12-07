@@ -1,13 +1,18 @@
 import { useMemo } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { AgendaCardView, MapZone, OptionView, Receipt } from '../game/types';
-import { fmtOne } from '../game/derive';
+import type { AgendaCardView, MapZone, OptionView, Raw, Receipt } from '../game/types';
+import { fmtB, fmtOne, zhText } from '../game/derive';
 import { professionLabel } from '../logic/labels';
 import { OptionBody } from './OptionBody';
 
 interface Props {
   place: MapZone | null;
   cards: AgendaCardView[];
+  intel: 'silo1' | 'station' | null;
+  world?: Raw;
+  stationName: string;
+  deceiveOption?: OptionView | null;
+  onCloseIntel: () => void;
   selected: string;
   onSelect: (key: string) => void;
   busy: boolean;
@@ -37,6 +42,11 @@ interface Props {
 export function DetailPanel({
   place,
   cards,
+  intel,
+  world,
+  stationName,
+  deceiveOption,
+  onCloseIntel,
   selected,
   onSelect,
   busy,
@@ -79,6 +89,20 @@ export function DetailPanel({
     return out;
   }, [cards, place]);
 
+  // 截获通讯情报：1 号=world.silo1_*；驻地=world.station_*（纯情报，无行动）。
+  const intelData = useMemo(() => {
+    if (!intel || !world) return null;
+    const isS1 = intel === 'silo1';
+    return {
+      alive: isS1 ? Boolean(world.silo1_alive) : true,
+      exposure: Number(isS1 ? world.silo1_exposure : world.station_exposure) || 0,
+      stage: Number(isS1 ? world.silo1_counterintel_stage : world.station_counterintel_stage) || 0,
+      departments: (isS1 ? world.silo1_departments : []) || [],
+      report: String((isS1 ? world.silo1_last_report : world.station_last_report) || ''),
+      operations: (isS1 ? world.silo1_operations : world.station_operations) || [],
+    };
+  }, [intel, world]);
+
   const target = selectedEntry ? targets[selectedEntry.option.key] : undefined;
   const isExecuted = selectedEntry
     ? executedKeys.has(`${selectedEntry.option.key}@${target || ''}`)
@@ -86,7 +110,103 @@ export function DetailPanel({
 
   return (
     <aside className="detail" aria-label="地点详情与行动">
-      {place && (
+      {intel && (
+        <div className="place-head">
+          <div className="detail-head">
+            <span className="eyebrow">
+              截获通讯 / {intel === 'silo1' ? '1 号地堡' : stationName}
+            </span>
+            <span className="flag intel">情报</span>
+          </div>
+          <div className="intel-title-row">
+            <h2>{intel === 'silo1' ? '1 号地堡' : stationName}</h2>
+            <button className="intel-close" data-testid="intel-close" onClick={onCloseIntel}>
+              关闭
+            </button>
+          </div>
+          {intelData ? (
+            <>
+              <div className="facts">
+                <div>
+                  <span>状态</span>
+                  <b>{intel === 'silo1' ? (intelData.alive ? '活跃' : '静默') : '本站'}</b>
+                </div>
+                <div>
+                  <span>曝光</span>
+                  <b>{fmtB(intelData.exposure)}</b>
+                </div>
+                <div>
+                  <span>反情报</span>
+                  <b>阶段 {intelData.stage}</b>
+                </div>
+              </div>
+              {intelData.departments.length > 0 && (
+                <div className="intel-depts">
+                  {intelData.departments.map((d: string) => (
+                    <span className="chip" key={d}>
+                      {zhText(d)}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {intelData.report ? (
+                <div className="intel-report">{zhText(intelData.report)}</div>
+              ) : (
+                <p className="quiet">信道静默：本月没有截获到月报。</p>
+              )}
+              {intelData.operations.length > 0 && (
+                <div className="intel-ops">
+                  <div className="targets-head">行动排期</div>
+                  {intelData.operations.map((op: Raw) => (
+                    <div className="intel-op" key={String(op?.id)}>
+                      <b>{zhText(String(op?.label || op?.action_id || ''))}</b>
+                      <span>
+                        {String(op?.status || '')} · {Number(op?.due_year)} 年{' '}
+                        {Number(op?.due_month)} 月到期
+                      </span>
+                      {op?.resolution && <span>{zhText(String(op.resolution))}</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {intel === 'silo1' &&
+                (deceiveOption ? (
+                  <div className="place-orders">
+                    <div className="targets-head">跨堡行动</div>
+                    <button
+                      className={`order ${selected === deceiveOption.key ? 'on' : ''}`}
+                      data-testid="intel-action-SILO1_DECEIVE"
+                      aria-pressed={selected === deceiveOption.key}
+                      disabled={busy}
+                      onClick={() =>
+                        onSelect(selected === deceiveOption.key ? '' : deceiveOption.key)
+                      }
+                    >
+                      <b>{deceiveOption.label}</b>
+                      <span>
+                        {deceiveOption.apCost} 行动点
+                        {deceiveOption.durationMonths > 0
+                          ? ` · 耗时 ${deceiveOption.durationMonths} 月`
+                          : ' · 延迟回执'}
+                      </span>
+                      {!deceiveOption.enabled && (
+                        <span>
+                          当前不可执行：{deceiveOption.disabledReason || '条件未满足'}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="quiet">1 号跨堡信道尚未建立。</p>
+                ))}
+            </>
+          ) : (
+            <p className="quiet">暂无截获通讯。</p>
+          )}
+        </div>
+      )}
+
+      {place && !intel && (
         <div className="place-head">
           <div className="detail-head">
             <span className="eyebrow">

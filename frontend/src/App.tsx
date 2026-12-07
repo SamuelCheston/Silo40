@@ -80,6 +80,8 @@ function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   // 地图选中地点：纯展示层状态，不参与引擎判定。
   const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+  // 截获通讯情报面板：与地图选点互斥，右栏承载。
+  const [intelPanel, setIntelPanel] = useState<'silo1' | 'station' | null>(null);
   const lastReceiptRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   const agendaMonthRef = useRef<string | null>(null);
@@ -242,6 +244,29 @@ function App() {
 
   // ---------- 议事状态（原 AgendaColumn 内部逻辑，语义原样上移） ----------
   const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
+  // 职务行动常驻组：跨卡按 actionKey 去重，优先 catalog 版本（无预设目标）。
+  const professionOptions = useMemo(() => {
+    const byAction = new Map<string, OptionView>();
+    for (const card of cards) {
+      for (const o of card.options) {
+        if (o.defer || o.action?.action_type !== 'PROFESSION_ACTION') continue;
+        if (!byAction.has(o.actionKey) || card.catalog) byAction.set(o.actionKey, o);
+      }
+    }
+    return [...byAction.values()];
+  }, [cards]);
+  const deceiveOption = useMemo(
+    () => allOptions.find((o) => o.actionKey === 'SILO1_OPERATION:SILO1_DECEIVE') || null,
+    [allOptions],
+  );
+  const openIntel = useCallback((kind: 'silo1' | 'station') => {
+    setIntelPanel((prev) => (prev === kind ? null : kind));
+    setSelectedPlace(null);
+  }, []);
+  const selectPlace = useCallback((id: string | null) => {
+    setSelectedPlace(id);
+    setIntelPanel(null);
+  }, []);
   const newestReceiptKey = Object.keys(receipts).slice(-1)[0];
 
   // 月份推进后清空「按住」标记；这是本月议事状态，不跨月。
@@ -630,16 +655,26 @@ function App() {
           onSelect={setSelected}
           onToggleDefer={toggleDefer}
           onCatalogToggle={setCatalogOpen}
+          professionOptions={professionOptions}
+          intelPanel={intelPanel}
+          onOpenIntel={openIntel}
+          stationName={placeLabel(state?.silo?.name)}
+          world={state?.world}
         />
         <MapPanel
           model={mapModel}
           placeName={placeLabel(state?.silo?.name)}
           selectedPlace={selectedPlace}
-          onSelectPlace={setSelectedPlace}
+          onSelectPlace={selectPlace}
         />
         <DetailPanel
           place={place}
           cards={cards}
+          intel={intelPanel}
+          world={state?.world}
+          stationName={placeLabel(state?.silo?.name)}
+          deceiveOption={deceiveOption}
+          onCloseIntel={() => setIntelPanel(null)}
           selected={selected}
           onSelect={setSelected}
           busy={busy}

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { AgendaCardView, Raw, Receipt } from '../game/types';
-import { fmtOne } from '../game/derive';
+import type { AgendaCardView, OptionView, Raw, Receipt } from '../game/types';
+import { fmtOne, zhText } from '../game/derive';
 import { ReceiptBlock } from './OptionBody';
 
 interface Props {
@@ -23,6 +23,21 @@ interface Props {
   onSelect: (key: string) => void;
   onToggleDefer: (cardId: string) => void;
   onCatalogToggle: (open: boolean) => void;
+  professionOptions: OptionView[];
+  intelPanel: 'silo1' | 'station' | null;
+  onOpenIntel: (kind: 'silo1' | 'station') => void;
+  stationName: string;
+  world?: Raw;
+}
+
+// 截获通讯摘要：月报首句；无月报=信道静默；无 world=暂无截获。
+function intelSummary(world: Raw, report: unknown): string {
+  if (!world) return '暂无截获';
+  const text = zhText(String(report || '')).trim();
+  if (!text) return '信道静默';
+  const m = text.match(/^[^。！？!?\n]*[。！？!?]?/);
+  const first = (m ? m[0] : text).trim();
+  return first.length > 42 ? `${first.slice(0, 42)}…` : first;
 }
 
 // 左栏「本月简报」：卡片头 + 选项按钮（不含 opt-body，详情体在右栏 DetailPanel）。
@@ -46,6 +61,11 @@ export function BriefColumn({
   onSelect,
   onToggleDefer,
   onCatalogToggle,
+  professionOptions,
+  intelPanel,
+  onOpenIntel,
+  stationName,
+  world,
 }: Props) {
   const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
   // 动作执行后卡组可能重排（例如第一次探查会解锁整套动作），
@@ -223,15 +243,67 @@ export function BriefColumn({
         );
       })}
 
-      {/* 阶段2预留：职务行动分组与截获通讯入口（本阶段仅占位结构，无交互 testid）。 */}
       <div className="brief-extra">
         <div className="brief-group">
           <div className="brief-group-head">职务行动</div>
-          <p className="quiet">常驻职务行动将在下一阶段接入此处；当前请在「职务」卡内执行。</p>
+          {professionOptions.length === 0 && (
+            <p className="quiet">本月没有可用的职务行动。</p>
+          )}
+          {professionOptions.map((option) => {
+            const isSelected = selected === option.key;
+            const isExecuted = executedKeys.has(
+              `${option.key}@${targets[option.key] || ''}`,
+            );
+            return (
+              <button
+                key={option.actionKey}
+                className={`opt brief-prof ${isSelected ? 'selected' : ''}`}
+                data-testid={`prof-action-${option.action.id}`}
+                disabled={busy}
+                aria-pressed={isSelected}
+                onClick={() => onSelect(isSelected ? '' : option.key)}
+              >
+                <span className="line1">
+                  <span className="label">{option.label}</span>
+                  <span className="band">
+                    {option.apCost} 行动点
+                    {option.durationMonths > 0
+                      ? ` · 耗时 ${option.durationMonths} 月`
+                      : ' · 本月结算'}
+                    {isExecuted ? ' · 已写入' : ''}
+                  </span>
+                </span>
+                <span className="who">
+                  {option.enabled
+                    ? option.targetType === 'NONE'
+                      ? '由你亲自执行'
+                      : '交给部门执行'
+                    : `当前不可执行：${option.disabledReason || '条件未满足'}`}
+                </span>
+              </button>
+            );
+          })}
         </div>
         <div className="brief-group">
           <div className="brief-group-head">截获通讯</div>
-          <p className="quiet">1 号 / 18 号情报入口将在下一阶段接入此处。</p>
+          <button
+            className="record-btn"
+            data-testid="intel-silo1"
+            aria-pressed={intelPanel === 'silo1'}
+            onClick={() => onOpenIntel('silo1')}
+          >
+            <span>来源 · 1 号地堡</span>
+            <strong>{intelSummary(world, world?.silo1_last_report)}</strong>
+          </button>
+          <button
+            className="record-btn"
+            data-testid="intel-station"
+            aria-pressed={intelPanel === 'station'}
+            onClick={() => onOpenIntel('station')}
+          >
+            <span>来源 · {stationName}</span>
+            <strong>{intelSummary(world, world?.station_last_report)}</strong>
+          </button>
         </div>
       </div>
     </section>

@@ -686,3 +686,34 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .dots i { display: block; height: 8px; width: 8px; transform: rotate(45deg); border: 1px solid #8a744d; }
 .dots i.used { background: var(--amber); border-color: var(--amber); }
 .due { margin: 2px 0 0; color: var(--ink-dim); font-size: 11px; overflow-wrap: anywhere; }
+
+/* ---------- 阶段2：职务行动分组 + 截获通讯情报面板 ---------- */
+.brief-prof { margin-bottom: 7px; }
+.record-btn {
+  display: block; width: 100%; text-align: left; background: transparent;
+  border: 0; border-top: 1px solid var(--line); padding: 11px 0; cursor: pointer;
+}
+.brief-group-head + .record-btn { border-top: 0; padding-top: 6px; }
+.record-btn span { display: block; color: var(--ink-dim); font-size: 11px; }
+.record-btn strong { font-size: 13px; font-weight: 500; color: var(--ink); }
+.record-btn:hover strong, .record-btn[aria-pressed="true"] strong { color: var(--amber); }
+
+.intel-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.intel-close {
+  border: 1px solid var(--line); background: transparent; color: var(--ink-dim);
+  font-size: 11px; padding: 3px 9px; cursor: pointer; flex: none;
+}
+.intel-close:hover { color: var(--ink); border-color: #586056; }
+.intel-depts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.intel-depts .chip {
+  border: 1px solid #486450; background: #27362a; color: var(--teal);
+  font-size: 11px; padding: 2px 7px;
+}
+.intel-report {
+  white-space: pre-wrap; font-size: 12px; line-height: 1.65; color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; margin: 8px 0;
+}
+.intel-ops { margin: 8px 0; }
+.intel-op { border-top: 1px solid var(--line); padding: 7px 0; }
+.intel-op b { display: block; font-size: 12px; font-weight: 600; }
+.intel-op span { display: block; color: var(--ink-dim); font-size: 11px; margin-top: 2px; }
