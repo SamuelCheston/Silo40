@@ -9,6 +9,7 @@ interface Props {
   placeName: string;
   selectedPlace: string | null;
   onSelectPlace: (id: string) => void;
+  changedZoneIds: Set<string>;
 }
 
 const W = 900;
@@ -25,7 +26,7 @@ interface Band {
 
 // 纵剖面绘制移植自 docs/research/30-game-interaction-redesign/prototype/map-mock.html，
 // rooms 改为按 state.silo.floors 聚合出的动态功能区 bands。
-export function MapPanel({ model, placeName, selectedPlace, onSelectPlace }: Props) {
+export function MapPanel({ model, placeName, selectedPlace, onSelectPlace, changedZoneIds }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [layer, setLayer] = useState<Layer>('situation');
 
@@ -246,6 +247,14 @@ export function MapPanel({ model, placeName, selectedPlace, onSelectPlace }: Pro
       circle(left - 15, y + 17, 2, line);
       text(zone.floorLabel, 104, y + 13, sel ? line : '#a49e89', '10px monospace');
       text(zone.name, 104, y + 27, sel ? '#eee2c7' : '#b2af9b', '11px "Noto Sans CJK SC", sans-serif');
+      // 换月高亮：所有图层都画，金色虚线框 + 右侧标注。
+      if (changedZoneIds.has(zone.id)) {
+        ctx.save();
+        ctx.setLineDash([5, 3]);
+        rect(left - 5, y - 5, right - left + 10, BAND_H + 10, null, '#edbd72');
+        ctx.restore();
+        text('本月有变化', right + 16, y + 21, '#edbd72', '10px "Noto Sans CJK SC", sans-serif');
+      }
     });
 
     // 竖井与楼梯
@@ -306,7 +315,7 @@ export function MapPanel({ model, placeName, selectedPlace, onSelectPlace }: Pro
       }
       ctx.restore();
     }
-  }, [model, layer, selectedPlace, placeName]);
+  }, [model, layer, selectedPlace, placeName, changedZoneIds]);
 
   const legend =
     layer === 'situation'
@@ -314,6 +323,7 @@ export function MapPanel({ model, placeName, selectedPlace, onSelectPlace }: Pro
           { cls: 'warn', label: '有告急局势' },
           { cls: 'flat', label: '按部就班' },
           { cls: 'sel', label: '当前地点' },
+          ...(changedZoneIds.size > 0 ? [{ cls: 'changed', label: '本月有变化' }] : []),
         ]
       : layer === 'intel'
         ? [
@@ -359,13 +369,14 @@ export function MapPanel({ model, placeName, selectedPlace, onSelectPlace }: Pro
             const urgent = layer === 'situation' && zone.tone === 'warn';
             const signal = layer === 'intel' && zone.hasIntel;
             const sel = selectedPlace === zone.id;
+            const changed = changedZoneIds.has(zone.id);
             return (
               <button
                 key={zone.id}
-                className={`marker ${urgent ? 'urgent' : ''} ${signal ? 'signal' : ''} ${sel ? 'selected' : ''}`}
+                className={`marker ${urgent ? 'urgent' : ''} ${signal ? 'signal' : ''} ${sel ? 'selected' : ''} ${changed ? 'changed' : ''}`}
                 style={{ '--x': `${zone.x}%`, '--y': `${zone.y}%` } as CSSProperties}
                 aria-pressed={sel}
-                title={`${zone.name} · ${zone.statusLabel}`}
+                title={`${zone.name} · ${zone.statusLabel}${changed ? ' · 本月有变化' : ''}`}
                 data-testid={`map-marker-${zone.id}`}
                 onClick={() => onSelectPlace(zone.id)}
               >

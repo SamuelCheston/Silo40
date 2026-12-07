@@ -4,7 +4,6 @@ import { BriefColumn } from './components/BriefColumn';
 import { DetailPanel } from './components/DetailPanel';
 import { DetailSheet } from './components/DetailSheet';
 import { MapPanel } from './components/MapPanel';
-import { SettlementScreen } from './components/SettlementScreen';
 import { StartScreen } from './components/StartScreen';
 import { TimelineColumn, type IssuedInstruction } from './components/TimelineColumn';
 import { TopBar } from './components/TopBar';
@@ -354,6 +353,16 @@ function App() {
     () => mapModel.zones.find((z) => z.id === selectedPlace) || null,
     [mapModel, selectedPlace],
   );
+  // 换月首份议程的 changed_card_ids → 功能区：地图高亮与左栏 changed-tag 同源，月内常驻。
+  const changedZoneIds = useMemo(
+    () =>
+      new Set(
+        mapModel.zones
+          .filter((z) => z.cardIds.some((id) => changedCards.has(id)))
+          .map((z) => z.id),
+      ),
+    [mapModel, changedCards],
+  );
 
   const queued = useMemo(
     () =>
@@ -522,6 +531,9 @@ function App() {
             ),
           );
           resetMonthLedger();
+          // 换月回地图：清掉地点/情报选中，让玩家看到高亮变化。
+          setSelectedPlace(null);
+          setIntelPanel(null);
         } else {
           setReceipts((prev) => ({ ...prev, [option.key]: receipt }));
           setExecuted((prev) => new Set(prev).add(`${option.key}@${target || ''}`));
@@ -570,6 +582,8 @@ function App() {
         ),
       );
       resetMonthLedger();
+      setSelectedPlace(null);
+      setIntelPanel(null);
       void refreshHistory();
     } catch (err) {
       showToast(`时间推进失败：${errText(err)}`);
@@ -666,6 +680,7 @@ function App() {
           placeName={placeLabel(state?.silo?.name)}
           selectedPlace={selectedPlace}
           onSelectPlace={selectPlace}
+          changedZoneIds={changedZoneIds}
         />
         <DetailPanel
           place={place}
@@ -675,6 +690,9 @@ function App() {
           stationName={placeLabel(state?.silo?.name)}
           deceiveOption={deceiveOption}
           onCloseIntel={() => setIntelPanel(null)}
+          settlement={settlement}
+          pendingEnding={Boolean(victory)}
+          onSettlementContinue={() => setSettlement(null)}
           selected={selected}
           onSelect={setSelected}
           busy={busy}
@@ -740,13 +758,6 @@ function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
-      {settlement && (
-        <SettlementScreen
-          settlement={settlement}
-          pendingEnding={Boolean(victory)}
-          onContinue={() => setSettlement(null)}
-        />
-      )}
       {drawer && info && (
         <DetailSheet
           state={state}

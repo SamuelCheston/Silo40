@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { AgendaCardView, MapZone, OptionView, Raw, Receipt } from '../game/types';
+import type { AgendaCardView, MapZone, OptionView, Raw, Receipt, SettlementView } from '../game/types';
 import { fmtB, fmtOne, zhText } from '../game/derive';
 import { professionLabel } from '../logic/labels';
 import { OptionBody } from './OptionBody';
+import { SettlementScreen } from './SettlementScreen';
 
 interface Props {
   place: MapZone | null;
@@ -13,6 +14,9 @@ interface Props {
   stationName: string;
   deceiveOption?: OptionView | null;
   onCloseIntel: () => void;
+  settlement: SettlementView | null;
+  pendingEnding: boolean;
+  onSettlementContinue: () => void;
   selected: string;
   onSelect: (key: string) => void;
   busy: boolean;
@@ -47,6 +51,9 @@ export function DetailPanel({
   stationName,
   deceiveOption,
   onCloseIntel,
+  settlement,
+  pendingEnding,
+  onSettlementContinue,
   selected,
   onSelect,
   busy,
@@ -110,6 +117,14 @@ export function DetailPanel({
 
   return (
     <aside className="detail" aria-label="地点详情与行动">
+      {settlement && (
+        <SettlementScreen
+          key={`${settlement.fromLabel}→${settlement.toLabel}`}
+          settlement={settlement}
+          pendingEnding={pendingEnding}
+          onContinue={onSettlementContinue}
+        />
+      )}
       {intel && (
         <div className="place-head">
           <div className="detail-head">
