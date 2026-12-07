@@ -743,3 +743,21 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
 .marker.changed { border-color: var(--amber); box-shadow: 0 0 14px color-mix(in srgb, var(--amber), transparent 70%); }
 .marker.changed i { background: var(--amber); border-color: var(--amber); }
 .key-item.changed { --key: var(--amber); }
+
+/* ---------- 阶段4：简报折叠/重开（5B 三栏优先，窄屏才折叠） ---------- */
+.brief .section-head { align-items: center; grid-template-columns: minmax(0, 1fr) auto; }
+.brief .section-head h2 { white-space: nowrap; }
+.brief .section-head span { grid-column: 1 / -1; }
+.brief-collapse {
+  border: 1px solid var(--line); background: transparent; color: var(--ink-dim);
+  font-size: 11px; padding: 2px 8px; cursor: pointer; white-space: nowrap; border-radius: 3px;
+}
+.brief-collapse:hover { color: var(--amber); border-color: #9a7949; }
+.workspace.brief-collapsed { grid-template-columns: 38px minmax(0, 1fr) minmax(300px, 355px); }
+.brief-rail {
+  writing-mode: vertical-rl; text-orientation: upright;
+  border: 0; border-right: 1px solid var(--line); background: #1a1d18;
+  color: var(--amber); font-size: 12px; letter-spacing: 0.25em; cursor: pointer;
+  padding: 16px 0; min-height: 0;
+}
+.brief-rail:hover { background: #23261e; }

@@ -79,12 +79,23 @@ function App() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   // 地图选中地点：纯展示层状态，不参与引擎判定。
   const [selectedPlace, setSelectedPlace] = useState<string | null>(null);
+  // 简报折叠：宽屏保留三栏；窄于 1020px 三栏放不下时自动折叠，可手动重开。
+  const [briefCollapsed, setBriefCollapsed] = useState(false);
   // 截获通讯情报面板：与地图选点互斥，右栏承载。
   const [intelPanel, setIntelPanel] = useState<'silo1' | 'station' | null>(null);
   const lastReceiptRef = useRef<HTMLDivElement | null>(null);
   const toastTimer = useRef<number | null>(null);
   const agendaMonthRef = useRef<string | null>(null);
   const resolvedMonthRef = useRef('');
+
+  // 5B：优先三栏，只有三栏放不下（<1020px）时才折叠简报；回到宽屏自动展开。
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1020px)');
+    const apply = () => setBriefCollapsed(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -648,7 +659,18 @@ function App() {
         onSave={onSave}
       />
 
-      <main className="workspace">
+      <main className={`workspace ${briefCollapsed ? 'brief-collapsed' : ''}`}>
+        {briefCollapsed ? (
+          <button
+            className="brief-rail"
+            data-testid="brief-reopen"
+            onClick={() => setBriefCollapsed(false)}
+            aria-label="展开本月简报"
+            title="展开本月简报"
+          >
+            展开简报
+          </button>
+        ) : (
         <BriefColumn
           cards={cards}
           slotsUsed={budgetUsed}
@@ -674,7 +696,9 @@ function App() {
           onOpenIntel={openIntel}
           stationName={placeLabel(state?.silo?.name)}
           world={state?.world}
+          onCollapse={() => setBriefCollapsed(true)}
         />
+        )}
         <MapPanel
           model={mapModel}
           placeName={placeLabel(state?.silo?.name)}

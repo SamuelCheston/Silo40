@@ -28,6 +28,7 @@ interface Props {
   onOpenIntel: (kind: 'silo1' | 'station') => void;
   stationName: string;
   world?: Raw;
+  onCollapse: () => void;
 }
 
 // 截获通讯摘要：月报首句；无月报=信道静默；无 world=暂无截获。
@@ -66,6 +67,7 @@ export function BriefColumn({
   onOpenIntel,
   stationName,
   world,
+  onCollapse,
 }: Props) {
   const allOptions = useMemo(() => cards.flatMap((c) => c.options), [cards]);
   // 动作执行后卡组可能重排（例如第一次探查会解锁整套动作），
@@ -78,6 +80,15 @@ export function BriefColumn({
     <section className="panel agenda brief" aria-label="本月简报">
       <div className="section-head">
         <h2>本月简报</h2>
+        <button
+          className="brief-collapse"
+          data-testid="brief-collapse"
+          onClick={onCollapse}
+          aria-label="折叠本月简报"
+          title="折叠本月简报"
+        >
+          ‹ 折叠
+        </button>
         <span>
           已写入 {slotsUsed}/{slotLimit} 条 · 未指派的局势不会自动办好
           {enforced ? ' · 服务端门槛' : ''}
