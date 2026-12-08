@@ -12,9 +12,9 @@ export function CreateGame(arg1:model.CreateGameRequest):Promise<model.GameState
 
 export function ExecuteAction(arg1:model.AgentAction):Promise<model.ActionOutcome>;
 
-export function GetAllFragments():Promise<Array<string>>;
+export function GetAgendaView():Promise<model.AgendaView>;
 
-export function GetFragmentLibrary():Promise<Array<model.FragmentTemplateMeta>>;
+export function GetAllFragments():Promise<Array<string>>;
 
 export function GetEndingNarrative():Promise<string>;
 
@@ -22,17 +22,17 @@ export function GetEventHistory(arg1:number):Promise<model.EventHistoryResult>;
 
 export function GetEventHistoryBefore(arg1:number,arg2:number):Promise<model.EventHistoryResult>;
 
+export function GetFragmentLibrary():Promise<Array<model.FragmentTemplateMeta>>;
+
 export function GetGameState():Promise<model.GameState>;
-
-export function GetAgendaView():Promise<any>;
-
-export function GetPendingConsequences():Promise<any>;
-
-export function GetPendingConsequencesFiltered(arg1:any):Promise<any>;
 
 export function GetLlmDecisions(arg1:number):Promise<Array<llm.DecisionLog>>;
 
 export function GetLlmStatus():Promise<service.LlmStatus>;
+
+export function GetPendingConsequences():Promise<model.PendingConsequences>;
+
+export function GetPendingConsequencesFiltered(arg1:model.PendingConsequenceFilter):Promise<model.PendingConsequences>;
 
 export function GetProfessionAction(arg1:string):Promise<model.ProfessionActionMeta>;
 

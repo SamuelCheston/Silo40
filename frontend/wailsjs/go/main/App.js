@@ -18,12 +18,12 @@ export function ExecuteAction(arg1) {
   return window['go']['main']['App']['ExecuteAction'](arg1);
 }
 
-export function GetAllFragments() {
-  return window['go']['main']['App']['GetAllFragments']();
+export function GetAgendaView() {
+  return window['go']['main']['App']['GetAgendaView']();
 }
 
-export function GetFragmentLibrary() {
-  return window['go']['main']['App']['GetFragmentLibrary']();
+export function GetAllFragments() {
+  return window['go']['main']['App']['GetAllFragments']();
 }
 
 export function GetEndingNarrative() {
@@ -38,20 +38,12 @@ export function GetEventHistoryBefore(arg1, arg2) {
   return window['go']['main']['App']['GetEventHistoryBefore'](arg1, arg2);
 }
 
+export function GetFragmentLibrary() {
+  return window['go']['main']['App']['GetFragmentLibrary']();
+}
+
 export function GetGameState() {
   return window['go']['main']['App']['GetGameState']();
-}
-
-export function GetAgendaView() {
-  return window['go']['main']['App']['GetAgendaView']();
-}
-
-export function GetPendingConsequences() {
-  return window['go']['main']['App']['GetPendingConsequences']();
-}
-
-export function GetPendingConsequencesFiltered(arg1) {
-  return window['go']['main']['App']['GetPendingConsequencesFiltered'](arg1);
 }
 
 export function GetLlmDecisions(arg1) {
@@ -60,6 +52,14 @@ export function GetLlmDecisions(arg1) {
 
 export function GetLlmStatus() {
   return window['go']['main']['App']['GetLlmStatus']();
+}
+
+export function GetPendingConsequences() {
+  return window['go']['main']['App']['GetPendingConsequences']();
+}
+
+export function GetPendingConsequencesFiltered(arg1) {
+  return window['go']['main']['App']['GetPendingConsequencesFiltered'](arg1);
 }
 
 export function GetProfessionAction(arg1) {
