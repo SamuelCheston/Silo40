@@ -2,6 +2,7 @@
 // 数值格式与定性标签只是呈现层选择，门槛不在这里裁决。
 
 import { categoryLabel, professionLabel } from '../logic/labels';
+import { BAND_HEIGHT, MAP_HEIGHT, bandY } from './map/layout';
 import type {
   AgendaCardView,
   FragmentChoice,
@@ -1492,7 +1493,7 @@ export function buildMapModel(state: Raw, cards: AgendaCardView[]): MapModel {
       statusLabel: '按部就班',
       cardIds: [],
       x: i % 2 === 0 ? 44 : 56,
-      y: Math.round(((100 + i * 41 + 17) / 620) * 1000) / 10,
+      y: ((bandY(i) + BAND_HEIGHT / 2) / MAP_HEIGHT) * 100,
     };
     if (!zoneByFunction.has(run.fn)) zoneByFunction.set(run.fn, zone);
     return zone;

@@ -612,7 +612,8 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, monospace; color: var
   width: min(100%, 940px, calc((100vh - 280px) * 1.4516));
   position: relative; aspect-ratio: 900 / 620;
 }
-.blueprint canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.map-scene { position: absolute; inset: 0; }
+.map-error { position: absolute; inset: auto 0 0; text-align: center; color: var(--ink-dim); }
 .marker {
   --accent: var(--teal);
   position: absolute; top: var(--y); left: var(--x);

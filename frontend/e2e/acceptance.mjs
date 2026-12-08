@@ -1,4 +1,4 @@
-// L3 自动验收：一条命令走完关键路径，断言只用「可见文本 ↔ 真实宿主返回值」。
+// L3 自动验收：用真实宿主验证地图、界面反馈与结算结果。
 //
 // 运行（在仓库任意位置）：
 //   npm --prefix frontend run test:acceptance
@@ -423,7 +423,7 @@ async function main() {
 
   const total = 5;
 
-  await runStep(1, total, '开局：固定种子 + 服务端预算', async () => {
+  await runStep(1, total, '开局：固定种子、服务端预算与驻地地图', async () => {
     await page.goto(appUrl, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('start-seed').waitFor({ state: 'visible', timeout: 20000 });
 
@@ -449,6 +449,31 @@ async function main() {
     assert(slot.includes(`0/${MONTHLY_LIMIT}`), `顶栏指令计数应为 0/${MONTHLY_LIMIT}，实际「${slot}」`);
     const text = await visibleText();
     assert(text.includes(`种子 ${FIXED_SEED}`), `页面未显示种子 ${FIXED_SEED}`);
+
+    const canvas = page.locator('.map-scene canvas');
+    await canvas.waitFor({ state: 'visible' });
+    const marker = page.locator('.marker').nth(1);
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 1280, height: 720 }]) {
+      await page.setViewportSize(viewport);
+      const surface = page.getByTestId('map-marker-surface');
+      await surface.focus();
+      await surface.press('Enter');
+      assert(await surface.getAttribute('aria-pressed') === 'true', '地图地点按钮应支持键盘选择');
+
+      await waitFor('Phaser 地图尺寸与点击区域就绪', async () => {
+        const bounds = await canvas.boundingBox();
+        if (!bounds) return false;
+        // 第一功能区内的图形，刻意避开 HTML 地点按钮。
+        await page.mouse.click(bounds.x + bounds.width * 300 / 900, bounds.y + bounds.height * 117 / 620);
+        return await marker.getAttribute('aria-pressed') === 'true';
+      });
+    }
+    for (const layer of ['intel', 'relations', 'situation']) {
+      const button = page.locator(`[data-layer="${layer}"]`);
+      await button.click();
+      assert(await button.getAttribute('aria-pressed') === 'true', `应可切换到地图图层 ${layer}`);
+    }
+    assert(await canvas.count() === 1, '切换图层应复用同一个 Phaser 画布');
   });
 
   await runStep(2, total, '写入 3 条指令并看到 n/3 递增', async () => {

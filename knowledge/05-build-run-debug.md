@@ -8,6 +8,8 @@
 - Linux 桌面需要 GTK3、WebKitGTK 4.1 和 CGO；纯 headless 环境不能打开 Wails UI。
 - 当前试玩产物只承诺 Linux amd64，Windows/macOS 未制作。
 
+Linux 上若遇到 X11 窗口黑屏并在终端看到 GBM 或 EGL 错误，可用 `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./start-playable.sh` 启动。此路径已在 WebKitGTK 2.54.2 实测驻地地图可显示，问题背景见 [Linux 前端渲染审计](../docs/research/08-linux-frontend-rendering-perf.md#5-需要作者在自己桌面上-ab-确认唯一未验证项)。
+
 ## 2. 开发、构建与测试
 
 ```bash

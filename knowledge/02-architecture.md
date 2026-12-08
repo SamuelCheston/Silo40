@@ -32,9 +32,11 @@ Wails UI 使用 Begin/ProcessNext 队列接口；普通 debug HTTP 与 sim 使�
 | `internal/engine/` | 本地管线、统一 Actor、NPC、派系、脚本宿主与 mutation |
 | `internal/api/` | 普通 game、LLM 和 Agent 的 debug HTTP 路由 |
 | `events/` | 内容事件、核心 mechanic、行动公式与 action gate 注册表 |
-| `frontend/` | 快照展示、操作输入、门控灰项原因和结局解释 |
+| `frontend/` | React 展示快照并提交操作，Phaser 4 绘制驻地剖面和图层、处理剖面点击 |
 | `cmd/sim/` | 通过普通 HTTP 驱动批量游戏 |
 | `cmd/agenthost/` | 无 GUI 的真实游戏服务与 Agent HTTP surface |
+
+驻地地图从现有玩家可见快照构建 `MapModel`。`frontend/src/game/map/` 用 Phaser 绘制和缩放剖面，其点击事件只将地点 ID 返回给 React。原生地点按钮保留键盘操作入口。地图按快照、图层或选中状态更新纹理，地形纹理在场景启动时生成。
 
 ## 3. Go、JS 与声明式 JSON 的边界
 
